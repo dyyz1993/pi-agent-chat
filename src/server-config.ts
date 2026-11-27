@@ -186,6 +186,20 @@ function lookupPiInPath(env: NodeJS.ProcessEnv): string {
   }
 }
 
+/**
+ * upstream 后端 CLI 路径（PI_BACKEND=upstream 时由 createRpcClient 使用）。
+ * UPSTREAM_PI_CLI_PATH 优先；默认 app 根下的 node_modules 安装（bun install
+ * @earendil-works/pi-coding-agent 精确版本）。不在这里抛错：pi/ion 后端
+ * 不需要它，路径校验放在真正 spawn 的 createRpcClient 分支里。
+ */
+export function resolveUpstreamPiCliPath(
+  env: NodeJS.ProcessEnv = process.env,
+  cwd: string = process.cwd(),
+): string {
+  if (env.UPSTREAM_PI_CLI_PATH) return resolve(env.UPSTREAM_PI_CLI_PATH);
+  return join(cwd, "node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js");
+}
+
 export const config = {
   port: parseInt(process.env.PORT ?? "3100"),
   authToken: process.env.AUTH_TOKEN ?? "",
@@ -206,12 +220,18 @@ export const config = {
    */
   warmProcessPoolEnabled: process.env.PI_WARM_POOL !== "off",
   /**
-   * Agent runtime 后端选择：pi（默认，Node CLI stdin/stdout）| ion（Rust host，Unix socket）。
-   * 见 docs/plans/2026-09-25-ion-backend-adoption-plan.md。
+   * Agent runtime 后端选择：pi（默认，Node CLI stdin/stdout）| ion（Rust host，Unix socket）
+   * | upstream（上游原装 @earendil-works/pi-coding-agent，零产品插件）。
+   * 见 docs/plans/2026-09-25-ion-backend-adoption-plan.md 与 AGENTS.md "Upstream backend"。
    */
-  agentBackend: (process.env.PI_BACKEND ?? "pi").toLowerCase() as "pi" | "ion",
+  agentBackend: (process.env.PI_BACKEND ?? "pi").toLowerCase() as "pi" | "ion" | "upstream",
   /** ion 后端：socket 不在时自动 spawn `ion serve`（ION_BIN 可覆盖二进制） */
   ionAutoSpawnHost: process.env.ION_AUTO_SPAWN !== "off",
+  /**
+   * upstream 后端：上游 pi CLI 入口（dist/cli.js）。UPSTREAM_PI_CLI_PATH 优先，
+   * 默认 app 根 node_modules 下的安装产物；存在性校验在 createRpcClient 分支。
+   */
+  upstreamPiCliPath: resolveUpstreamPiCliPath(),
   /** 沙盒/远程后端类型: local | sandbox-box | ssh | cloudflare */
   sandboxProvider: (process.env.SANDBOX_PROVIDER ?? "local") as
     | "local"

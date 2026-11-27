@@ -1,0 +1,897 @@
+{
+  "source": "upstream-161",
+  "samples": {
+    "session_info_changed": [
+      {
+        "type": "session_info_changed",
+        "name": "contract capture"
+      }
+    ],
+    "agent_start": [
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      }
+    ],
+    "turn_start": [
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      }
+    ],
+    "message_start:system": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "system",
+          "content": "",
+          "sections": {
+            "preamble": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.",
+            "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwr…<truncated>",
+            "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect PI_* environment variables for current model and session details.\n- Use edit for targeted chan…<truncated>",
+            "docs": "<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: <path>\n- Additional docs: <path>\n- Examples: <path> (extensions, custom …<truncated>",
+            "project_context": "<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"<path>\">\nOUTSIDE_GIT_SHOULD_NOT_LOAD\n</project_instructions>\n</project_context>",
+            "skills": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (par…<truncated>",
+            "cwd": "<cwd>\n<path>\n</cwd>"
+          },
+          "timestamp": 1795803260340,
+          "toolsAdded": [
+            {
+              "name": "read",
+              "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit…<truncated>",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to read (relative or absolute)"
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Line number to start reading from (1-indexed)"
+                  },
+                  "limit": {
+                    "type": "number",
+                    "description": "Maximum number of lines to read"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "bash",
+              "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally p…<truncated>",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "description": "Shell command to execute"
+                  },
+                  "timeout": {
+                    "type": "number",
+                    "description": "Timeout in seconds (optional, no default timeout)"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "edit",
+              "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit inst…<truncated>",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "edits"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to edit (relative or absolute)"
+                  },
+                  "edits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "oldText",
+                        "newText"
+                      ],
+                      "properties": {
+                        "oldText": {
+                          "type": "string",
+                          "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                        },
+                        "newText": {
+                          "type": "string",
+                          "description": "Replacement text for this targeted edit."
+                        }
+                      }
+                    },
+                    "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one e…<truncated>"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "write",
+              "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to write (relative or absolute)"
+                  },
+                  "content": {
+                    "type": "string",
+                    "description": "Content to write to the file"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "message_end:system": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "system",
+          "content": "",
+          "sections": {
+            "preamble": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.",
+            "tools": "<tools>\n- read: Read file contents\n- bash: Execute bash commands (ls, grep, find, etc.)\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\n- write: Create or overwr…<truncated>",
+            "rules": "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- You can inspect PI_* environment variables for current model and session details.\n- Use edit for targeted chan…<truncated>",
+            "docs": "<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: <path>\n- Additional docs: <path>\n- Examples: <path> (extensions, custom …<truncated>",
+            "project_context": "<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path=\"<path>\">\nOUTSIDE_GIT_SHOULD_NOT_LOAD\n</project_instructions>\n</project_context>",
+            "skills": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (par…<truncated>",
+            "cwd": "<cwd>\n<path>\n</cwd>"
+          },
+          "timestamp": 1795803260340,
+          "toolsAdded": [
+            {
+              "name": "read",
+              "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit…<truncated>",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to read (relative or absolute)"
+                  },
+                  "offset": {
+                    "type": "number",
+                    "description": "Line number to start reading from (1-indexed)"
+                  },
+                  "limit": {
+                    "type": "number",
+                    "description": "Maximum number of lines to read"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "bash",
+              "description": "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally p…<truncated>",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "description": "Shell command to execute"
+                  },
+                  "timeout": {
+                    "type": "number",
+                    "description": "Timeout in seconds (optional, no default timeout)"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "edit",
+              "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit inst…<truncated>",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "edits"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to edit (relative or absolute)"
+                  },
+                  "edits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "oldText",
+                        "newText"
+                      ],
+                      "properties": {
+                        "oldText": {
+                          "type": "string",
+                          "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                        },
+                        "newText": {
+                          "type": "string",
+                          "description": "Replacement text for this targeted edit."
+                        }
+                      }
+                    },
+                    "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one e…<truncated>"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            },
+            {
+              "name": "write",
+              "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+              "parameters": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path to the file to write (relative or absolute)"
+                  },
+                  "content": {
+                    "type": "string",
+                    "description": "Content to write to the file"
+                  }
+                }
+              },
+              "constrainedSampling": {
+                "type": "json_schema",
+                "strict": "prefer"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "message_start:user": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "hello"
+            }
+          ],
+          "timestamp": 1795803260338
+        }
+      }
+    ],
+    "message_end:user": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "hello"
+            }
+          ],
+          "timestamp": 1795803260338
+        }
+      }
+    ],
+    "message_start:assistant": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "assistant",
+          "content": [],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "pending",
+          "timestamp": 1795803260607
+        }
+      }
+    ],
+    "message_update:text_start": [
+      {
+        "type": "message_update",
+        "usage": {
+          "input": 4,
+          "output": 4,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 8,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_start",
+          "contentIndex": 0
+        }
+      }
+    ],
+    "message_update:text_delta": [
+      {
+        "type": "message_update",
+        "usage": {
+          "input": 4,
+          "output": 4,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 8,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "Hello "
+        }
+      }
+    ],
+    "message_update:text_end": [
+      {
+        "type": "message_update",
+        "usage": {
+          "input": 4,
+          "output": 4,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 8,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "Hello from mock model. "
+        }
+      }
+    ],
+    "message_end:assistant": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803260607,
+          "responseId": "chatcmpl-mock-1",
+          "rawStopReason": "stop",
+          "durationMs": 59,
+          "thinkingLevel": "off"
+        }
+      }
+    ],
+    "turn_end": [
+      {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803260607,
+          "responseId": "chatcmpl-mock-1",
+          "rawStopReason": "stop",
+          "durationMs": 59,
+          "thinkingLevel": "off"
+        },
+        "toolResults": []
+      },
+      {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "call_mock_3",
+              "name": "bash",
+              "arguments": {
+                "command": "echo mock-tool-ran"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 1,
+            "output": 3,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 4,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0,
+              "totalFromProvider": false
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795803262134,
+          "responseId": "chatcmpl-mock-2",
+          "rawStopReason": "tool_calls",
+          "durationMs": 41,
+          "thinkingLevel": "off"
+        },
+        "toolResults": [
+          {
+            "role": "toolResult",
+            "toolCallId": "call_mock_3",
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "mock-tool-ran\n"
+              }
+            ],
+            "isError": false,
+            "durationMs": 51,
+            "timestamp": 1795803262274
+          }
+        ]
+      }
+    ],
+    "agent_end": [
+      {
+        "type": "agent_end",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "SLOW:400"
+              }
+            ],
+            "timestamp": 1795803273248
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "tok0 "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "aborted",
+            "timestamp": 1795803273266,
+            "responseId": "chatcmpl-mock-9",
+            "errorMessage": "Request was aborted",
+            "durationMs": 68,
+            "thinkingLevel": "off"
+          }
+        ],
+        "willRetry": false
+      }
+    ],
+    "agent_settled": [
+      {
+        "type": "agent_settled",
+        "aborted": false
+      },
+      {
+        "type": "agent_settled",
+        "aborted": false
+      },
+      {
+        "type": "agent_settled",
+        "aborted": false
+      },
+      {
+        "type": "agent_settled",
+        "aborted": false
+      },
+      {
+        "type": "agent_settled",
+        "aborted": true
+      }
+    ],
+    "message_update:toolcall_start": [
+      {
+        "type": "message_update",
+        "usage": {
+          "input": 1,
+          "output": 3,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 4,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_start",
+          "contentIndex": 0,
+          "id": "call_mock_3",
+          "toolName": "bash"
+        }
+      }
+    ],
+    "message_update:toolcall_delta": [
+      {
+        "type": "message_update",
+        "usage": {
+          "input": 1,
+          "output": 3,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 4,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"command\":\"echo mock-tool-ran\"}"
+        }
+      }
+    ],
+    "message_update:toolcall_end": [
+      {
+        "type": "message_update",
+        "usage": {
+          "input": 1,
+          "output": 3,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 4,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+            "totalFromProvider": false
+          }
+        },
+        "assistantMessageEvent": {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "call_mock_3",
+            "name": "bash",
+            "arguments": {
+              "command": "echo mock-tool-ran"
+            }
+          }
+        }
+      }
+    ],
+    "tool_execution_start": [
+      {
+        "type": "tool_execution_start",
+        "toolCallId": "call_mock_3",
+        "toolName": "bash",
+        "args": {
+          "command": "echo mock-tool-ran"
+        }
+      }
+    ],
+    "tool_execution_update": [
+      {
+        "type": "tool_execution_update",
+        "toolCallId": "call_mock_3",
+        "toolName": "bash",
+        "args": {
+          "command": "echo mock-tool-ran"
+        },
+        "partialResult": {
+          "content": []
+        }
+      },
+      {
+        "type": "tool_execution_update",
+        "toolCallId": "call_mock_3",
+        "toolName": "bash",
+        "args": {
+          "command": "echo mock-tool-ran"
+        },
+        "partialResult": {
+          "content": [
+            {
+              "type": "text",
+              "text": "mock-tool-ran\n"
+            }
+          ],
+          "details": {}
+        }
+      }
+    ],
+    "tool_execution_end": [
+      {
+        "type": "tool_execution_end",
+        "toolCallId": "call_mock_3",
+        "toolName": "bash",
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "mock-tool-ran\n"
+            }
+          ],
+          "structuredContent": {
+            "output": "mock-tool-ran\n",
+            "truncated": false,
+            "exit_code": 0,
+            "wall_time_seconds": 0
+          }
+        },
+        "isError": false,
+        "durationMs": 51
+      }
+    ],
+    "message_start:toolResult": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "call_mock_3",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "mock-tool-ran\n"
+            }
+          ],
+          "isError": false,
+          "durationMs": 51,
+          "timestamp": 1795803262274
+        }
+      }
+    ],
+    "message_end:toolResult": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "call_mock_3",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "mock-tool-ran\n"
+            }
+          ],
+          "isError": false,
+          "durationMs": 51,
+          "timestamp": 1795803262274
+        }
+      }
+    ],
+    "queue_update": [
+      {
+        "type": "queue_update",
+        "steering": [],
+        "followUp": [
+          "and then answer this follow-up"
+        ]
+      },
+      {
+        "type": "queue_update",
+        "steering": [],
+        "followUp": []
+      },
+      {
+        "type": "queue_update",
+        "steering": [
+          "STEER change of plan"
+        ],
+        "followUp": []
+      },
+      {
+        "type": "queue_update",
+        "steering": [],
+        "followUp": []
+      }
+    ],
+    "bash_execution_update": [
+      {
+        "type": "bash_execution_update",
+        "id": "cap-269-3ewpp7",
+        "delta": "bash-ran\n"
+      }
+    ]
+  }
+}

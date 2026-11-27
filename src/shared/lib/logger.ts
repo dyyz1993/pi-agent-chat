@@ -42,6 +42,7 @@ export type LogModule =
   | "ion-transport"
   | "ion-subscribe"
   | "ion-client"
+  | "upstream-client"
   | "usage-index"
   | "usage-store"
   | "model-proxy"

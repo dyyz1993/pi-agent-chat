@@ -21,7 +21,7 @@ interface ChannelCapabilityInfo {
 }
 
 interface CapabilityState {
-  backend: "pi" | "ion";
+  backend: "pi" | "ion" | "upstream";
   channels: Record<string, ChannelCapabilityInfo>;
   fetchedSessionId: string | null;
   fetchCapabilities: (sessionId: string | null) => Promise<void>;

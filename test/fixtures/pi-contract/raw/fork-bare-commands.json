@@ -1,0 +1,2544 @@
+{
+  "source": "fork-bare",
+  "responses": {
+    "get_state": {
+      "command": "get_state",
+      "success": true,
+      "data": {
+        "model": {
+          "id": "mock-1",
+          "name": "Mock Model",
+          "api": "openai-completions",
+          "provider": "mock",
+          "baseUrl": "http://127.0.0.1:<mock>/v1",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8192
+        },
+        "thinkingLevel": "off",
+        "isStreaming": false,
+        "isCompacting": false,
+        "steeringMode": "one-at-a-time",
+        "followUpMode": "one-at-a-time",
+        "permissionMode": "normal",
+        "sessionFile": "<path>",
+        "sessionId": "01a21e38-57ce-74f8-820b-2ad5165be409",
+        "autoCompactionEnabled": true,
+        "messageCount": 0,
+        "pendingMessageCount": 0,
+        "pendingUIRequests": []
+      }
+    },
+    "get_available_models": {
+      "command": "get_available_models",
+      "success": true,
+      "data": {
+        "models": [
+          {
+            "id": "mock-1",
+            "name": "Mock Model",
+            "api": "openai-completions",
+            "provider": "mock",
+            "baseUrl": "http://127.0.0.1:<mock>/v1",
+            "reasoning": false,
+            "input": [
+              "text"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 8192
+          }
+        ]
+      }
+    },
+    "set_model": {
+      "command": "set_model",
+      "success": true,
+      "data": {
+        "id": "mock-1",
+        "name": "Mock Model",
+        "api": "openai-completions",
+        "provider": "mock",
+        "baseUrl": "http://127.0.0.1:<mock>/v1",
+        "reasoning": false,
+        "input": [
+          "text"
+        ],
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0
+        },
+        "contextWindow": 128000,
+        "maxTokens": 8192
+      }
+    },
+    "set_session_name": {
+      "command": "set_session_name",
+      "success": true
+    },
+    "prompt": {
+      "command": "prompt",
+      "success": true
+    },
+    "get_messages": {
+      "command": "get_messages",
+      "success": true,
+      "data": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "timestamp": 1795803340188
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hello from mock model. "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 4,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 8,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 1795803340601,
+            "responseId": "chatcmpl-mock-1"
+          }
+        ]
+      }
+    },
+    "get_full_messages": {
+      "command": "get_full_messages",
+      "success": true,
+      "data": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ],
+            "timestamp": 1795803340188,
+            "entryId": "859cd4e3"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hello from mock model. "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 4,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 8,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 1795803340601,
+            "responseId": "chatcmpl-mock-1",
+            "entryId": "ee4432cd"
+          }
+        ],
+        "hasMore": false,
+        "totalCount": 2,
+        "nextCursor": null,
+        "tree": {
+          "entries": [
+            {
+              "id": "1b799c41",
+              "parentId": null,
+              "type": "model_change"
+            },
+            {
+              "id": "1fc93f54",
+              "parentId": "1b799c41",
+              "type": "system_event"
+            },
+            {
+              "id": "7b226989",
+              "parentId": "1fc93f54",
+              "type": "thinking_level_change"
+            },
+            {
+              "id": "24c4d26e",
+              "parentId": "7b226989",
+              "type": "model_change"
+            },
+            {
+              "id": "842cb949",
+              "parentId": "24c4d26e",
+              "type": "system_event"
+            },
+            {
+              "id": "b6d8676e",
+              "parentId": "842cb949",
+              "type": "session_info"
+            },
+            {
+              "id": "859cd4e3",
+              "parentId": "b6d8676e",
+              "type": "message",
+              "label": "user"
+            },
+            {
+              "id": "9a73894e",
+              "parentId": "859cd4e3",
+              "type": "custom",
+              "label": "provider_request_context_usage"
+            },
+            {
+              "id": "ee4432cd",
+              "parentId": "9a73894e",
+              "type": "message",
+              "label": "assistant"
+            }
+          ],
+          "leafId": "ee4432cd"
+        },
+        "customEntries": [
+          {
+            "id": "9a73894e",
+            "customType": "provider_request_context_usage",
+            "data": {
+              "version": 1,
+              "provider": "mock",
+              "modelId": "mock-1",
+              "api": "openai-completions",
+              "timestamp": "2026-11-27T18:15:40.604Z",
+              "payloadChars": 71437,
+              "payloadTokens": 17860,
+              "topLevelKeys": [
+                "messages",
+                "model",
+                "prompt_cache_key",
+                "prompt_cache_retention",
+                "store",
+                "stream",
+                "stream_options",
+                "tools"
+              ],
+              "sections": [
+                {
+                  "id": "system",
+                  "label": "Provider system/instructions",
+                  "chars": 4,
+                  "tokens": 1
+                },
+                {
+                  "id": "messages",
+                  "label": "Provider messages/input",
+                  "chars": 67887,
+                  "tokens": 16972,
+                  "count": 2
+                },
+                {
+                  "id": "tools",
+                  "label": "Provider tools",
+                  "chars": 3443,
+                  "tokens": 861,
+                  "count": 4
+                },
+                {
+                  "id": "options",
+                  "label": "Provider options/metadata",
+                  "chars": 86,
+                  "tokens": 22
+                }
+              ],
+              "toolDefinitions": [
+                {
+                  "name": "edit",
+                  "chars": 1252,
+                  "tokens": 313
+                },
+                {
+                  "name": "bash",
+                  "chars": 1047,
+                  "tokens": 262
+                },
+                {
+                  "name": "read",
+                  "chars": 694,
+                  "tokens": 174
+                },
+                {
+                  "name": "write",
+                  "chars": 445,
+                  "tokens": 112
+                }
+              ]
+            },
+            "timestamp": 1795803340605
+          }
+        ],
+        "compactionEntries": []
+      }
+    },
+    "get_tree": {
+      "command": "get_tree",
+      "success": true,
+      "data": {
+        "entries": [
+          {
+            "id": "1b799c41",
+            "parentId": null,
+            "type": "model_change"
+          },
+          {
+            "id": "1fc93f54",
+            "parentId": "1b799c41",
+            "type": "system_event"
+          },
+          {
+            "id": "7b226989",
+            "parentId": "1fc93f54",
+            "type": "thinking_level_change"
+          },
+          {
+            "id": "24c4d26e",
+            "parentId": "7b226989",
+            "type": "model_change"
+          },
+          {
+            "id": "842cb949",
+            "parentId": "24c4d26e",
+            "type": "system_event"
+          },
+          {
+            "id": "b6d8676e",
+            "parentId": "842cb949",
+            "type": "session_info"
+          },
+          {
+            "id": "859cd4e3",
+            "parentId": "b6d8676e",
+            "type": "message",
+            "label": "user"
+          },
+          {
+            "id": "9a73894e",
+            "parentId": "859cd4e3",
+            "type": "custom",
+            "label": "provider_request_context_usage"
+          },
+          {
+            "id": "ee4432cd",
+            "parentId": "9a73894e",
+            "type": "message",
+            "label": "assistant"
+          }
+        ]
+      }
+    },
+    "get_tree_with_leaf": {
+      "command": "get_tree_with_leaf",
+      "success": true,
+      "data": {
+        "entries": [
+          {
+            "id": "1b799c41",
+            "parentId": null,
+            "type": "model_change"
+          },
+          {
+            "id": "1fc93f54",
+            "parentId": "1b799c41",
+            "type": "system_event"
+          },
+          {
+            "id": "7b226989",
+            "parentId": "1fc93f54",
+            "type": "thinking_level_change"
+          },
+          {
+            "id": "24c4d26e",
+            "parentId": "7b226989",
+            "type": "model_change"
+          },
+          {
+            "id": "842cb949",
+            "parentId": "24c4d26e",
+            "type": "system_event"
+          },
+          {
+            "id": "b6d8676e",
+            "parentId": "842cb949",
+            "type": "session_info"
+          },
+          {
+            "id": "859cd4e3",
+            "parentId": "b6d8676e",
+            "type": "message",
+            "label": "user"
+          },
+          {
+            "id": "9a73894e",
+            "parentId": "859cd4e3",
+            "type": "custom",
+            "label": "provider_request_context_usage"
+          },
+          {
+            "id": "ee4432cd",
+            "parentId": "9a73894e",
+            "type": "message",
+            "label": "assistant"
+          }
+        ],
+        "leafId": "ee4432cd"
+      }
+    },
+    "get_last_assistant_text": {
+      "command": "get_last_assistant_text",
+      "success": true,
+      "data": {
+        "text": "Hello from mock model."
+      }
+    },
+    "get_session_stats": {
+      "command": "get_session_stats",
+      "success": true,
+      "data": {
+        "sessionFile": "<path>",
+        "sessionId": "01a21e38-57ce-74f8-820b-2ad5165be409",
+        "userMessages": 1,
+        "assistantMessages": 1,
+        "toolCalls": 0,
+        "toolResults": 0,
+        "totalMessages": 2,
+        "tokens": {
+          "input": 4,
+          "output": 4,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 8
+        },
+        "cost": 0,
+        "contextUsage": {
+          "tokens": 4,
+          "contextWindow": 128000,
+          "percent": 0.003125,
+          "breakdown": [
+            {
+              "id": "system_base",
+              "label": "系统提示词",
+              "tokens": 623,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "tools",
+              "label": "内置/扩展工具定义",
+              "tokens": 974,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "mcp_tools",
+              "label": "MCP 工具定义",
+              "tokens": 0,
+              "source": "extension",
+              "estimated": true
+            },
+            {
+              "id": "context_files",
+              "label": "项目上下文文件",
+              "tokens": 59,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "skills",
+              "label": "Skills",
+              "tokens": 15693,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "agents",
+              "label": "Agents",
+              "tokens": 331,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "conversation",
+              "label": "对话历史",
+              "tokens": 59,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "tool_inputs",
+              "label": "工具输入/调用参数",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "tool_outputs",
+              "label": "工具输出/结果",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "thinking",
+              "label": "思考",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "memory",
+              "label": "记忆",
+              "tokens": 0,
+              "source": "extension",
+              "estimated": true
+            },
+            {
+              "id": "rules",
+              "label": "规则",
+              "tokens": 0,
+              "source": "extension",
+              "estimated": true
+            },
+            {
+              "id": "lsp",
+              "label": "LSP 诊断",
+              "tokens": 0,
+              "source": "extension",
+              "estimated": true
+            },
+            {
+              "id": "provider_system",
+              "label": "Provider 系统包装/转换差额",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "provider_messages",
+              "label": "Provider 消息包装/转换差额",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "provider_tools",
+              "label": "Provider 工具 schema 差额",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            },
+            {
+              "id": "provider_options",
+              "label": "Provider 选项/元数据",
+              "tokens": 0,
+              "source": "core",
+              "estimated": true
+            }
+          ],
+          "providerRequest": {
+            "version": 1,
+            "provider": "mock",
+            "modelId": "mock-1",
+            "api": "openai-completions",
+            "timestamp": "2026-11-27T18:15:40.604Z",
+            "payloadChars": 71437,
+            "payloadTokens": 17860,
+            "topLevelKeys": [
+              "messages",
+              "model",
+              "prompt_cache_key",
+              "prompt_cache_retention",
+              "store",
+              "stream",
+              "stream_options",
+              "tools"
+            ],
+            "sections": [
+              {
+                "id": "system",
+                "label": "Provider system/instructions",
+                "chars": 4,
+                "tokens": 1
+              },
+              {
+                "id": "messages",
+                "label": "Provider messages/input",
+                "chars": 67887,
+                "tokens": 16972,
+                "count": 2
+              },
+              {
+                "id": "tools",
+                "label": "Provider tools",
+                "chars": 3443,
+                "tokens": 861,
+                "count": 4
+              },
+              {
+                "id": "options",
+                "label": "Provider options/metadata",
+                "chars": 86,
+                "tokens": 22
+              }
+            ],
+            "toolDefinitions": [
+              {
+                "name": "edit",
+                "chars": 1252,
+                "tokens": 313
+              },
+              {
+                "name": "bash",
+                "chars": 1047,
+                "tokens": 262
+              },
+              {
+                "name": "read",
+                "chars": 694,
+                "tokens": 174
+              },
+              {
+                "name": "write",
+                "chars": 445,
+                "tokens": 112
+              }
+            ]
+          }
+        }
+      }
+    },
+    "get_context_usage": {
+      "command": "get_context_usage",
+      "success": true,
+      "data": {
+        "tokens": 4,
+        "contextWindow": 128000,
+        "percent": 0.003125,
+        "breakdown": [
+          {
+            "id": "system_base",
+            "label": "系统提示词",
+            "tokens": 623,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "tools",
+            "label": "内置/扩展工具定义",
+            "tokens": 974,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "mcp_tools",
+            "label": "MCP 工具定义",
+            "tokens": 0,
+            "source": "extension",
+            "estimated": true
+          },
+          {
+            "id": "context_files",
+            "label": "项目上下文文件",
+            "tokens": 59,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "skills",
+            "label": "Skills",
+            "tokens": 15693,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "agents",
+            "label": "Agents",
+            "tokens": 331,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "conversation",
+            "label": "对话历史",
+            "tokens": 59,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "tool_inputs",
+            "label": "工具输入/调用参数",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "tool_outputs",
+            "label": "工具输出/结果",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "thinking",
+            "label": "思考",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "memory",
+            "label": "记忆",
+            "tokens": 0,
+            "source": "extension",
+            "estimated": true
+          },
+          {
+            "id": "rules",
+            "label": "规则",
+            "tokens": 0,
+            "source": "extension",
+            "estimated": true
+          },
+          {
+            "id": "lsp",
+            "label": "LSP 诊断",
+            "tokens": 0,
+            "source": "extension",
+            "estimated": true
+          },
+          {
+            "id": "provider_system",
+            "label": "Provider 系统包装/转换差额",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "provider_messages",
+            "label": "Provider 消息包装/转换差额",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "provider_tools",
+            "label": "Provider 工具 schema 差额",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          },
+          {
+            "id": "provider_options",
+            "label": "Provider 选项/元数据",
+            "tokens": 0,
+            "source": "core",
+            "estimated": true
+          }
+        ],
+        "providerRequest": {
+          "version": 1,
+          "provider": "mock",
+          "modelId": "mock-1",
+          "api": "openai-completions",
+          "timestamp": "2026-11-27T18:15:40.604Z",
+          "payloadChars": 71437,
+          "payloadTokens": 17860,
+          "topLevelKeys": [
+            "messages",
+            "model",
+            "prompt_cache_key",
+            "prompt_cache_retention",
+            "store",
+            "stream",
+            "stream_options",
+            "tools"
+          ],
+          "sections": [
+            {
+              "id": "system",
+              "label": "Provider system/instructions",
+              "chars": 4,
+              "tokens": 1
+            },
+            {
+              "id": "messages",
+              "label": "Provider messages/input",
+              "chars": 67887,
+              "tokens": 16972,
+              "count": 2
+            },
+            {
+              "id": "tools",
+              "label": "Provider tools",
+              "chars": 3443,
+              "tokens": 861,
+              "count": 4
+            },
+            {
+              "id": "options",
+              "label": "Provider options/metadata",
+              "chars": 86,
+              "tokens": 22
+            }
+          ],
+          "toolDefinitions": [
+            {
+              "name": "edit",
+              "chars": 1252,
+              "tokens": 313
+            },
+            {
+              "name": "bash",
+              "chars": 1047,
+              "tokens": 262
+            },
+            {
+              "name": "read",
+              "chars": 694,
+              "tokens": 174
+            },
+            {
+              "name": "write",
+              "chars": 445,
+              "tokens": 112
+            }
+          ]
+        }
+      }
+    },
+    "get_system_prompt": {
+      "command": "get_system_prompt",
+      "success": true,
+      "data": {
+        "systemPrompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\nAvailable tools:\n- read: Read…<truncated>",
+        "appendSystemPrompt": []
+      }
+    },
+    "get_tools": {
+      "command": "get_tools",
+      "success": true,
+      "data": {
+        "tools": []
+      }
+    },
+    "get_active_tools": {
+      "command": "get_active_tools",
+      "success": true,
+      "data": {
+        "toolNames": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ]
+      }
+    },
+    "get_commands": {
+      "command": "get_commands",
+      "success": true,
+      "data": {
+        "commands": [
+          {
+            "name": "skill:1password",
+            "description": "Set up and use 1Password CLI (op). Use when installing the CLI, enabling desktop app integration, signing in (single or multi-account), or reading/injecting/running secrets via op.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:agent-browser",
+            "description": "Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages, filling forms, clicking buttons, taking screenshots, extracting data, testing web a…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:self-reflection",
+            "description": "Periodic self-reflection on recent sessions. Analyzes what went well, what went wrong, and writes concise, actionable insights to the appropriate workspace files. Designed to run as a cron job.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:agent-test-harness",
+            "description": "Create test harness infrastructure for AI agent projects. Generate faux providers, harness factories, event collectors, and test templates for any agent framework. Use when: building tests for an agen…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:ai-social-media-content",
+            "description": "Create AI-powered social media content for TikTok, Instagram, YouTube, Twitter/X. Generate: images, videos, reels, shorts, thumbnails, captions, hashtags. Tools: FLUX, Veo, Seedance, Wan, Kokoro TTS, …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:ai-voice-cloning",
+            "description": "AI voice generation, text-to-speech, and voice synthesis via inference.sh CLI. Models: Kokoro TTS, DIA, Chatterbox, Higgs, VibeVoice for natural speech. Capabilities: multiple voices, emotions, accent…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:aminer-data-search",
+            "description": "使用 AMiner 开放平台 API 进行学术数据查询与分析。当用户需要查询学者信息、论文详情、机构数据、期刊内容或专利信息时使用此 skill。 触发场景：提到 AMiner、学术数据查询、查论文/学者/机构/期刊/专利、学术问答搜索、引用分析、科研机构分析、学者画像、论文引用链、期刊投稿分析等。 支持 6 大组合工作流（学者全景分析、论文深度挖掘、机构研究力分析、期刊论文监控、学术智能问答、专…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:apify-market-research",
+            "description": "Analyze market conditions, geographic opportunities, pricing, consumer behavior, and product validation across Google Maps, Facebook, Instagram, Booking.com, and TripAdvisor.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:apple-container-worktree-sandbox",
+            "description": "Apple container workflow for running parallel worktrees, frontend/backend dev servers, UI automation tests, and agent workers in isolated per-container VM sandboxes. Use when Codex needs same-port mul…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:architecture-designer",
+            "description": "Use when designing new system architecture, reviewing existing designs, or making architectural decisions. Invoke for system design, architecture review, design patterns, ADRs, scalability planning.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:asc-automate",
+            "description": "App Store Connect (ASC) 全流程自动化——提交审核、撤回重交、上传截图、状态查询。 Use when: 提交 macOS/iOS App 审核、更新 App Store 截图或元数据、撤回重交审核、 查询审核状态、ASC 页面自动化操作卡点排查。\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:automation-workflows",
+            "description": "Design and implement automation workflows to save time and scale operations as a solopreneur. Use when identifying repetitive tasks to automate, building workflows across tools, setting up triggers an…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:backtest-expert",
+            "description": "Expert guidance for systematic backtesting of trading strategies. Use when developing, testing, stress-testing, or validating quantitative trading strategies. Covers \"beating ideas to death\" methodolo…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:blog-writer",
+            "description": "This skill should be used when writing blog posts, articles, or long-form content in the writer's distinctive writing style. It produces authentic, opinionated content that matches the writer's voice—…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:bot-detection-defense",
+            "description": "为网站/服务设计自动化行为识别与反爬防御。当任务涉及：(1) 检测/识别页面上的自动化操作（CDP/Puppeteer/Playwright/Selenium bot）, (2) 设计反爬或行为风控系统, (3) 分析\"bot 是如何绕过我们检测的\"并加固, (4) 编写行为采集/检测 JS（collector/judge）或服务端校验, (5) 对抗 stealth hook（isTrusted…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:brainstorming",
+            "description": "You MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:browser-panel-ops",
+            "description": "用 chrome-bridge 在**用户已登录的真实 Chrome**里操作 Web 控制台/后台：Cloudflare（DNS、Tunnel、Workers、规则）、 京东云/腾讯云控制台、各类 SaaS 后台的表单填写与按钮点击。 Use when: 用户说\"用我的浏览器\"\"面板里改一下\"\"加条 DNS/记录\"\"重启实例\"\"后台设置\"， 或任何需要登录态才能做、但本机没有 API 凭据的场景…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:cdp-stealth-attack",
+            "description": "通过 CDP/Puppeteer/Playwright 操作浏览器时绕过反爬与自动化行为检测，使操作被识别为真实人类。当任务涉及：(1) 自动化被网站识别/拦截需要绕过, (2) 编写 stealth/反检测代码, (3) 分析\"为什么我的自动化脚本被检测到了\", (4) 需要模拟人类行为模式（点击/输入/滚动/轨迹）, (5) 对抗 isTrusted/webdriver/指纹/行为分析等检测时…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:chrome-cookie-export",
+            "description": "从 macOS Chrome 自动解密导出指定网站的登录 cookie（钥匙串取钥 + AES 解密 + 多格式输出），供 browser 引擎 / curl 等工具带登录态抓取。当需要抓取\"必须登录才能看\"的网站（微博/知乎/内网系统等）、遇到 Sina Visitor System / 登录墙 / 403，或用户说\"导出 cookie\"\"用我 Chrome 的登录态\"时使用本技能。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:clawdefender",
+            "description": "Security scanner and input sanitizer for AI agents. Detects prompt injection, command injection, SSRF, credential exfiltration, and path traversal attacks. Use when (1) installing new skills from Claw…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:cloudflare-deploy",
+            "description": "Deploy applications and infrastructure to Cloudflare using Workers, Pages, and related platform services. Use when the user asks to deploy, host, publish, or set up a project on Cloudflare.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:cloudflare-hono-isr",
+            "description": "Configure React SSR + ISR for Hono apps on Cloudflare Workers. Provides end-to-end guidance for rendering real HTML with meta tags.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:Code",
+            "description": "Coding workflow with planning, implementation, verification, and testing for clean software development.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:code-doctor",
+            "description": "自动化代码诊断、调试和修复专家。使用场景：\n(1) 用户报告代码有错误但不知道具体原因\n(2) TypeScript/JavaScript 编译失败\n(3) 游戏/网页运行时出现异常\n(4) 需要定位和修复代码问题\n(5) 进行代码质量检查和修复\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:code-review-excellence",
+            "description": "Master effective code review practices to provide constructive feedback, catch bugs early, and foster knowledge sharing while maintaining team morale. Use when reviewing pull requests, establishing re…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:content-research-writer",
+            "description": "Assists in writing high-quality content by conducting research, adding citations, improving hooks, iterating on outlines, and providing real-time feedback on each section. Transforms your writing proc…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:content-strategy",
+            "description": "Build and execute a content marketing strategy for a solopreneur business. Use when planning what content to create, deciding on content formats and channels, building a content calendar, measuring co…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:copywriting",
+            "description": "Write persuasive copy for landing pages, emails, ads, sales pages, and marketing materials. Use when you need to write headlines, CTAs, product descriptions, ad copy, email sequences, or any text mean…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:dami",
+            "description": "v2.13.0 · 使用大米远程 MCP 管理多站点后台的站点、反馈、页面、博客、定价、翻译、素材、推广、域名、统计数据和 Cloudflare 集成资源。用户提到大米、dami、更新大米、后台运营，或要求操作上述后台数据及已接入大米的 Cloudflare 资源时使用。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:dami-dev",
+            "description": "使用大米开发 CLI 初始化本地模板配置、部署演示站并查询 Cloudflare 日志、构建并上传模板产物、维护浏览器扩展或 CLI 分发，以及执行已授权的 CI 工作。仅用于具备本地文件和 Shell 能力的开发环境；后台日常运营使用 dami 的远程 MCP。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:docs-demo",
+            "description": "Add an interactive demo to the Remotion documentation. Use when creating a new <Demo> component for docs pages.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:doubao-img2img",
+            "description": "豆包（doubao.com）图生图全流程自动化——上传参考图 + prompt 生成营销图/配图，批量出图并下载。 Use when: 需要 AI 基于真实界面截图生成营销图/App Store 截图/配图、 豆包文生图批量出图、图床 URL 提取下载、豆包自动化发送卡点排查。\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:drel-app-development",
+            "description": "Build or review a standards-compatible web app for Drel, including Drel 1.4 strong-offline packages, signed manifests, push routing, and Store-safe capability boundaries. Use when a developer asks to …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:edgeone-pages-deploy",
+            "description": "Deploys static HTML to a public URL instantly with no authentication required. Use when asked to \"host this\", \"deploy this site\", \"get a public link\", \"share this HTML\", \"quick deploy\", \"publish this …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:eslint-rule-creator",
+            "description": "Create new ESLint custom rules for the create-biomimic-app subtraction-mode project generator. Rules enforce project conventions like chain syntax, path aliases, module boundaries. Use when: creating …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:executing-plans",
+            "description": "Use when you have a written implementation plan to execute in a separate session with review checkpoints",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:feishu-chat-history",
+            "description": "Fetch and summarize Feishu group chat history. Use when the user asks to read, review, or summarize messages from a Feishu group chat. Triggers: \"看群聊记录\", \"群里聊了啥\", \"帮我看看这个群\", \"群消息历史\", \"chat history\", \"…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:feishu-cron-reminder",
+            "description": "Create cron jobs that reliably deliver reminders to Feishu (飞书) chats. Use when the user asks to set up scheduled reminders, periodic notifications, or any recurring task that should send messages to …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:feishu-doc",
+            "description": "Fetch content from Feishu (Lark) Wiki, Docs, Sheets, and Bitable. Automatically resolves Wiki URLs to real entities and converts content to Markdown.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:feishu-perm",
+            "description": "Feishu permission management for documents and files. Activate when user mentions sharing, permissions, collaborators.\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:feishu-screenshot",
+            "description": "Capture macOS screenshots and send to Feishu. Use when the user asks to take a screenshot and share it via Feishu. Triggers: \"截个屏发飞书\", \"截屏\", \"screenshot\", \"take a screenshot and send\". NOT for: sendin…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:feishu-send-file",
+            "description": "Send files to a Feishu group or user via REST API. Use when the user explicitly asks to send a file, attachment, or document to a Feishu chat/group. Triggers: \"发文件到飞书\", \"把这个文件发到群里\", \"send file to feis…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:FFmpeg Video Editor",
+            "description": "Generate FFmpeg commands from natural language video editing requests - cut, trim, convert, compress, change aspect ratio, extract audio, and more.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-code-connect",
+            "description": "Creates and maintains Figma Code Connect template files that map Figma components to code snippets. Use when the user mentions Code Connect, Figma component mapping, design-to-code translation, or ask…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-code-workflows",
+            "description": "Import or upload local HTML or project files into Figma, choose editable Design frames, runnable Code Layers or standalone Code (also known as Make), and repair imported previews. Use only when the us…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-create-new-file",
+            "description": "Always use this skill when the user wants to create a new Figma Design, FigJam, or Slides file. You MUST invoke this skill BEFORE every `create_new_file` tool call.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-design-to-code",
+            "description": "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE calling the `get_design_context` Figma MCP tool. You MUST trigger this skill whenever the user wants to implement, build, port, or code u…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-generate-design",
+            "description": "Use this skill alongside figma-use when the task involves translating an application page, view, or multi-section layout into Figma. Triggers: 'write to Figma', 'create in Figma from code', 'push page…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-generate-diagram",
+            "description": "MANDATORY prerequisite — load this skill BEFORE every `generate_diagram` tool call. NEVER call `generate_diagram` directly without loading this skill first. Trigger whenever the user asks to create, g…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-generate-library",
+            "description": "Build or update a professional-grade design system in Figma from a codebase. Use when the user wants to create variables/tokens, build component libraries, create individual components with proper var…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-generative-plugins",
+            "description": "**MANDATORY prerequisite** — load this skill before calling `create_generative_plugin` or `update_generative_plugin`. Use when the user asks to create, author, change, fix, or extend a reusable genera…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-implement-motion",
+            "description": "Translates Figma motion and animations into production-ready application code. Use when implementing animation/motion from a Figma design — user mentions \"implement this motion\", \"add animation from F…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-shaders",
+            "description": "**MANDATORY prerequisite** — load this skill before calling `create_shader` or `update_shader`. Use when the user asks to create, author, change, fix, or iterate on a shader effect, shader fill, custo…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-spec",
+            "description": "This skill is required to create, read, edit, review, or comment on Figma specs. You must read it when working on a PRD, brief, RFC or any kind of document in either a standalone Figma spec or a Figma…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-use",
+            "description": "**MANDATORY prerequisite** — you MUST invoke this skill BEFORE every `use_figma` tool call. NEVER call `use_figma` directly without loading this skill first. Skipping it causes common, hard-to-debug f…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-use-figjam",
+            "description": "This skill helps agents use Figma's use_figma MCP tool in the FigJam context. Can be used alongside figma-use which has foundational context for using the use_figma tool.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-use-motion",
+            "description": "Motion / animation context for the `use_figma` MCP tool — animating Figma nodes via manual keyframes, animation styles, easing, and timeline duration. Load alongside figma-use whenever a task involves…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:figma-use-slides",
+            "description": "This skill helps agents use Figma's use_figma MCP tool in the Slides context. Can be used alongside figma-use which has foundational context for using the use_figma tool.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:git-essentials",
+            "description": "Essential Git commands and workflows for version control, branching, and collaboration.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-core",
+            "description": "Official GSAP skill for the core API — gsap.to(), from(), fromTo(), easing, duration, stagger, defaults, gsap.matchMedia() (responsive, prefers-reduced-motion). Use when the user asks for a JavaScript…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-frameworks",
+            "description": "Official GSAP skill for Vue, Svelte, and other non-React frameworks — lifecycle, scoping selectors, cleanup on unmount. Use when the user wants animation in Vue, Nuxt, Svelte, SvelteKit, or asks about…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-performance",
+            "description": "Official GSAP skill for performance — prefer transforms, avoid layout thrashing, will-change, batching. Use when optimizing GSAP animations, reducing jank, or when the user asks about animation perfor…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-plugins",
+            "description": "Official GSAP skill for GSAP plugins — registration, ScrollToPlugin, ScrollSmoother, Flip, Draggable, Inertia, Observer, SplitText, ScrambleText, SVG and physics plugins, CustomEase, EasePack, CustomW…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-react",
+            "description": "Official GSAP skill for React — useGSAP hook, refs, gsap.context(), cleanup. Use when the user wants animation in React or Next.js, or asks about GSAP with React, useGSAP, or cleanup on unmount. Recom…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-scrolltrigger",
+            "description": "Official GSAP skill for ScrollTrigger — scroll-linked animations, pinning, scrub, triggers. Use when building or recommending scroll-based animation, parallax, pinned sections, or when the user asks a…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-timeline",
+            "description": "Official GSAP skill for timelines — gsap.timeline(), position parameter, nesting, playback. Use when sequencing animations, choreographing keyframes, or when the user asks about animation sequencing, …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:gsap-utils",
+            "description": "Official GSAP skill for gsap.utils — clamp, mapRange, normalize, interpolate, random, snap, toArray, wrap, pipe. Use when the user asks about gsap.utils, clamp, mapRange, random, snap, toArray, wrap, …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:herdr",
+            "description": "Control Herdr, a terminal multiplexer for coding agents. Use only when the user explicitly mentions Herdr or asks to use Herdr to inspect or control panes, tabs, workspaces, commands, or another agent…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:html-benchmark",
+            "description": "HTML 对标 Chrome 基准测试——循环跑 10 个常见网站，对比我们的渲染后 HTML 与 Chrome dump-dom 的差异，量化差距，驱动修复",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:hyperframes",
+            "description": "Create video compositions, animations, title cards, overlays, captions, voiceovers, audio-reactive visuals, and scene transitions in HyperFrames HTML. Use when asked to build any HTML-based video cont…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:interview-designer",
+            "description": "Analyze resumes and design interview strategies using evidence-based methodology. Transforms interview prep from \"read resume → ask questions\" into \"define standard → forensic evidence → future simula…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:ion-module-prototyper",
+            "description": "ION WebUI 模块交互原型制作智能体。按固定方法论（数据集成八问 + 触发频率预测 + ≥3 个可点交互 + PC/移动应用外框 + 模拟推送/刷新 + Playwright 自动验收）创建或迭代单个功能模块的单文件 HTML 原型。当用户要求\"做一个模块原型 / 给某模块出 UI 稿 / 改某个原型 / 铺开下一个模块\"，或提及 ion-webui 的 prototypes/ 目录、模块清…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:ios-debugger-agent",
+            "description": "Use XcodeBuildMCP to build, run, launch, and debug the current iOS project on a booted simulator. Trigger when asked to run an iOS app, interact with the simulator UI, inspect on-screen state, capture…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:iphone-use",
+            "description": "Use when a task needs a real iPhone — operating iOS apps that have no API (Apple Health, banking, IM apps), exporting on-phone data, tapping/typing/scrolling on the phone, or taking phone screenshots.…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:mac-computer-use",
+            "description": "Control macOS desktop using Python native APIs + CDP + Accessibility.\nUse when the user asks to interact with, screenshot, or operate Mac apps.\nSupports WeChat mini programs, Electron apps, and native…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:make-pr",
+            "description": "Open a pull request for the current feature",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:Market Research",
+            "description": "Size markets, analyze competitors, and validate opportunities with practical frameworks and free data sources.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:miniprogram-development",
+            "description": "WeChat Mini Program development skill for building, debugging, previewing, testing, publishing, and optimizing mini program projects. This skill should be used when users ask to create, develop, modif…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:minitool-zip-builder",
+            "description": "小红书小工具构建开发指南：把 H5 页面打包成符合容器规范的离线 zip。 新建或改写小工具 / H5 页面、打包小工具 zip、处理端能力限制与容器 CSP 约束时使用。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:module-creator",
+            "description": "Create new modules for the create-biomimic-app subtraction-mode project generator. Generates all layers: DB schema, shared schemas, server routes/services, client/admin pages, module manifest, and upd…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:multi-agent-orchestration",
+            "description": "Design and coordinate multi-agent systems where specialized agents work together to solve complex problems. Covers agent communication, task delegation, workflow orchestration, and result aggregation.…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:obsidian-ontology-sync",
+            "description": "Bidirectional sync between Obsidian PKM (human-friendly notes) and structured ontology (machine-queryable graph). Automatically extracts entities and relationships from markdown, maintains ontology gr…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:opencode-controller",
+            "description": "Control and operate Opencode via slash commands. Use this skill to manage sessions, select models, switch agents (plan/build), and coordinate coding through Opencode.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:phaser-gamedev",
+            "description": "Build 2D games with Phaser 3 framework. Covers scene lifecycle, sprites, physics (Arcade/Matter), tilemaps, animations, input handling, and game architecture. Trigger: \"create phaser game\", \"add phase…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-agent-integration",
+            "description": "Integrate pi agent SDK into any project: create agent sessions, connect MCP servers, load skills/extensions, stream events in real-time, persist sessions to disk, and recover on refresh. Use when: emb…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-cli-reference",
+            "description": "Complete pi CLI usage reference. Use this skill whenever the user asks about how to use the `pi` command — CLI flags, provider/model selection, session management, output modes, tool control, skill/ex…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-fullstack-debug",
+            "description": "Pi Agent 全栈调试指南。从前端到 RPC 通信到后端的完整调试链路。 当用户遇到\"接口调用失败\"、\"WebSocket 断连\"、\"功能不工作\"、\"数据不对\"、 \"页面白屏\"、\"组件不渲染\"、\"报错了\"等调试场景时使用此 Skill。 也适用于排查性能问题、内存泄漏、连接超时等问题。\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-project-dev",
+            "description": "pi SDK and extension development reference. Use this skill whenever someone is building on top of pi programmatically — using the RPC client to embed pi in another application, creating a custom exten…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-rpc-module-dev",
+            "description": "新增 RPC 模块的完整开发流程。当用户需要给 AI Agent 模板添加新功能（如新的工具、服务、面板）时， 使用此 Skill 引导完成类型定义 → Handler 实现 → 注册编排 → 前端调用 → 测试的完整流程。 当用户提到\"新增功能\"、\"添加模块\"、\"新 RPC 方法\"、\"新增 handler\"、\"添加 XXX 功能\"时， 都应该使用此 Skill，即使用户没有明确提到 \"RPC\" …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-template-create",
+            "description": "从零创建一个新的 pi-agent 模板类型（像 general/chat/agent/browser-agent 那样）。 当用户说\"新建一个模板\"、\"加一种模板类型\"、\"照着 browser-agent 再做一个\"、\"我想加个 xxx 模板\"时使用此 Skill。 本 Skill 覆盖：目录脚手架 → 端口规划 → 双模式配置 → CLI 注册 → 同步脚本 → 测试 → 发布校验的完整链路。…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:pi-template-dev",
+            "description": "Pi Agent 模板的开发和维护规范。涵盖主题系统（CSS 变量）、i18n 国际化、组件开发、 Zustand Store 管理、测试编写等完整规范。 当用户需要修改模板 UI、添加新组件、修改样式、添加新语言、创建新 Store、 或维护现有模板功能时，使用此 Skill。 当用户提到\"组件\"、\"样式\"、\"主题\"、\"语言\"、\"Store\"、\"模板\"时触发。\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:project-setup-guide",
+            "description": "Guide for creating full-stack projects using create-biomimic-app CLI. Covers preset selection, module combinations, CLI usage, and post-generation verification. Use when: creating a new project, scaff…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:redapp-cli",
+            "description": "使用 redapp CLI 启动小工具本地模拟器调试、查询小红书小工具、上传代码包和图片、生成手机预览、送审新版本、修改基础信息，或排查 CLI 登录与接口错误。适用于小工具操作和使用教程；上传 Skill 到 SkillHub 使用 redskillhub-upload。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:remotion-best-practices",
+            "description": "Best practices for Remotion - Video creation in React",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:research",
+            "description": "Comprehensive research grounded in web data with explicit citations. Use when you need multi-source synthesis—comparisons, current events, market analysis, detailed reports. ",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:research-paper-writer",
+            "description": "Creates formal academic research papers following IEEE/ACM formatting standards with proper structure, citations, and scholarly writing style. Use when the user asks to write a research paper, academi…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:rust-browser",
+            "description": "自研 Rust 浏览器引擎（单二进制 browser / bdiag）：抓取网页数据、爬取 SPA 页面、 调试 Web 页面。Use when: 需要查看网页内容、抓数据、爬网站、提取正文/链接/图片、 检查页面 console 错误、JS 异常、网络请求、验证 SPA 渲染是否正常、 开发 Web 页面时的快速调试、对比 Chrome 输出、替代 curl/Playwright 的轻量方案。 …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:saas-multitenant",
+            "description": "Operate and extend SaaS multi-tenant apps built by create-fullstack-scaffold (saas preset). Covers tenant provisioning, member invitation, roles, quota enforcement, isolation, and the tenant console.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:security-auditor",
+            "description": "Use when reviewing code for security vulnerabilities, implementing authentication flows, auditing OWASP Top 10, configuring CORS/CSP headers, handling secrets, input validation, SQL injection preventi…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:self-improvement",
+            "description": "Captures learnings, errors, corrections, and feature requests to enable continuous improvement. Use when: (1) User corrects Claude ('No, that's wrong...', 'Actually...'), (2) User requests a capabilit…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:Self-Improving Agent (With Self-Reflection)",
+            "description": "Self-reflection + Self-criticism + learning from corrections. Agent evaluates its own work, catches mistakes, and improves permanently.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:SEO (Site Audit + Content Writer + Competitor Analysis)",
+            "description": "SEO specialist agent with site audits, content writing, keyword research, technical fixes, link building, and ranking strategies.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:seo-content-writer",
+            "description": "Use when the user asks to \"write SEO content\", \"create a blog post\", \"write an article\", \"content writing\", \"draft optimized content\", \"write me an article\", \"create a blog post about\", \"help me write…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:session-logs",
+            "description": "Search and analyze your own session logs (older/parent conversations) using jq.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:skill-creator",
+            "description": "Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Claude's capabilities with specialized knowledge, workfl…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:skill-vetter",
+            "description": "Security-first skill vetting for AI agents. Use before installing any skill from ClawdHub, GitHub, or other sources. Checks for red flags, permission scope, and suspicious patterns.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:social-content",
+            "description": "When the user wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram, TikTok, Facebook, or other platforms. Also use when the user mentions 'LinkedIn po…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:Social Media Scheduler",
+            "description": "Plan, draft, and organize social media content across platforms. Create content calendars, write platform-optimized posts, and maintain consistent posting schedules.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:supabase-postgres-best-practices",
+            "description": "Postgres performance optimization and best practices from Supabase. Use this skill when writing, reviewing, or optimizing Postgres queries, schema designs, or database configurations.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:template-sync",
+            "description": "Keep root and template directories in sync for the create-biomimic-app subtraction-mode project generator. Handles eslint-rules, validators, eslint.config.js, .claude/rules synchronization. Use when: …<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:timing-prophet",
+            "description": "万物时机预警系统。当用户提到任何未来要做的行为、决策、计划或意图时触发——无论是职业选择、投资、买房、学习新技术、创业、发布内容、出行等任何领域。通过\"因果传导链 + 分类冲击波次\"双层模型，结合实时数据搜索，推断最佳时机和最差时机，输出可执行的预警和监控信号。维护一个持久化的决策日志，每次调用自动回溯更新历史判断，形成伴随用户一生的智能导师回路。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:tmux",
+            "description": "Remote-control tmux sessions for interactive CLIs by sending keystrokes and scraping pane output.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:ui-accept",
+            "description": "UI 验收流水线：对新功能在 Android / iOS 模拟器上自动构建、导航、截图， 生成带编号序号的自包含 HTML 验收报告——手机浏览器可直接打开预览并勾选验收结论（本机自动保存）。 排版铁律：横屏截图单独一张或同组上下叠加；竖屏截图控制高度、两张左右并排。 Use when: 用户要验收 App（安卓/iOS 等）新功能 UI、要\"快速截图反馈\"、要整理验收文档/报告、 要在手机上预览…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:ui-ux-pro-max",
+            "description": "UI/UX design intelligence and implementation guidance for building polished interfaces. Use when the user asks for UI design, UX flows, information architecture, visual style direction, design systems…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:validator-creator",
+            "description": "Create new lint-scripts validators for the create-biomimic-app subtraction-mode project generator. Validators run in both pre-commit hooks and CI to enforce project conventions. Use when: creating a n…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:video-frames",
+            "description": "Extract frames or short clips from videos using ffmpeg.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:video-report",
+            "description": "Generate a report about a video",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:web-renderer-test",
+            "description": "Add a test case to the web renderer",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:wechatide-skill",
+            "description": "微信开发者工具（wechatide）工作流根入口：小程序/小游戏的创建与导入、编译预览上传、 登录与项目管理、页面自动化、调试取证、云开发，以及开发者工具的下载安装更新。 当当前项目明确是微信小程序或小游戏时使用；用户提到微信开发者工具、小程序/小游戏模拟器、 新建项目、预览上传、自动化点击、console/network、云函数/云数据库、下载安装开发者工具时也使用。 询问 CLI/HTTP、设…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:whisper",
+            "description": "OpenAI's general-purpose speech recognition model. Supports 99 languages, transcription, translation to English, and language identification. Six model sizes from tiny (39M params) to large (1550M par…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:workctl",
+            "description": "管理 Work Agent 平台能力。通过 `workctl schema` 发现动态产品和命令，再用结构化输出执行操作。",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:writing-docs",
+            "description": "Guides for writing and editing Remotion documentation. Use when adding docs pages, editing MDX files in packages/docs, or writing documentation content.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:Writing Hookify Rules",
+            "description": "This skill should be used when the user asks to \"create a hookify rule\", \"write a hook rule\", \"configure hookify\", \"add a hookify rule\", or needs guidance on hookify rule syntax and patterns.",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:writing-plans",
+            "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:xbrowser",
+            "description": "xbrowser — browser automation CLI with plugin system, CDP driver, recording/replay, viewer/captcha interaction, and marketplace publishing. Use when: developing xbrowser plugins, writing/modifying .xc…<truncated>",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:xcodebuildmcp-cli",
+            "description": "Official skill for the XcodeBuildMCP CLI. Use when doing iOS/macOS/watchOS/tvOS/visionOS work (build, test, run, debug, log, UI automation).",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          },
+          {
+            "name": "skill:xhs-feed-publish",
+            "description": "发布/管理\"小红书快发\"App 的云端画册内容（xhs-feed）。把做完的图片/海报/视频 + 标题正文推送到手机画册，或删除已发完的条目。Use when: 用户说 \"发到画册/快发 App/小红书画册\"\"新内容推上去\"\"画册里删掉那条\"， 或给出图片/视频要求发布到手机端待发列表。\n",
+            "source": "skill",
+            "sourceInfo": {
+              "path": "<path>",
+              "source": "auto",
+              "scope": "user",
+              "origin": "top-level",
+              "baseDir": "<path>"
+            }
+          }
+        ]
+      }
+    },
+    "abort": {
+      "command": "abort",
+      "success": true
+    },
+    "follow_up": {
+      "command": "follow_up",
+      "success": true
+    },
+    "steer": {
+      "command": "steer",
+      "success": true
+    },
+    "get_queue": {
+      "command": "get_queue",
+      "success": true,
+      "data": {
+        "steering": [],
+        "followUp": []
+      }
+    },
+    "set_steering_mode": {
+      "command": "set_steering_mode",
+      "success": true
+    },
+    "set_follow_up_mode": {
+      "command": "set_follow_up_mode",
+      "success": true
+    },
+    "set_auto_compaction": {
+      "command": "set_auto_compaction",
+      "success": true
+    },
+    "set_auto_retry": {
+      "command": "set_auto_retry",
+      "success": true
+    },
+    "get_tier_models": {
+      "command": "get_tier_models",
+      "success": true,
+      "data": {
+        "models": {
+          "fast": "mock/mock-1",
+          "pro": "mock/mock-1",
+          "max": "mock/mock-1"
+        }
+      }
+    },
+    "set_permission_mode": {
+      "command": "set_permission_mode",
+      "success": true,
+      "data": {
+        "mode": "normal"
+      }
+    },
+    "bash": {
+      "command": "bash",
+      "success": true,
+      "data": {
+        "output": "bash-ran\n",
+        "exitCode": 0,
+        "cancelled": false,
+        "truncated": false
+      }
+    },
+    "get_fork_messages": {
+      "command": "get_fork_messages",
+      "success": true,
+      "data": {
+        "messages": [
+          {
+            "entryId": "859cd4e3",
+            "text": "hello"
+          },
+          {
+            "entryId": "eae37b26",
+            "text": "TOOLCALL run the echo tool"
+          },
+          {
+            "entryId": "773a8616",
+            "text": "SLOW:60"
+          },
+          {
+            "entryId": "d1c68d19",
+            "text": "and then answer this follow-up"
+          },
+          {
+            "entryId": "4f883429",
+            "text": "SLOW:60"
+          },
+          {
+            "entryId": "c4422a07",
+            "text": "STEER change of plan"
+          },
+          {
+            "entryId": "68a5e190",
+            "text": "SLOW:400"
+          }
+        ]
+      }
+    },
+    "clone": {
+      "command": "clone",
+      "success": true,
+      "data": {
+        "cancelled": false
+      }
+    },
+    "new_session": {
+      "command": "new_session",
+      "success": true,
+      "data": {
+        "cancelled": false
+      }
+    },
+    "switch_session": {
+      "command": "switch_session",
+      "success": true,
+      "data": {
+        "cancelled": false
+      }
+    }
+  }
+}

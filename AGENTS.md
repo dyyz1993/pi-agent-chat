@@ -793,6 +793,15 @@ branch   = permission-runtime
 - E2E 一键复跑（全隔离，不碰正式 dev 栈与 ~/.ion）：`bash docs/plans/ion-backend/run-app-e2e-ion.sh`（WS 层 15 项）、`bash docs/plans/ion-backend/run-browser-e2e-ion.sh`（浏览器层 10 项）。
 - 已知 ion 侧 P0：间隔 <3s 的连续 turn 会永久锁死 worker（app 侧 prompt settle 已防护）；开发 ion 后端相关功能时先读方案文档的里程碑定调与待补清单。
 
+## Upstream backend（PI_BACKEND=upstream）
+
+- `PI_BACKEND=upstream` 启用上游原装 pi 后端（`@earendil-works/pi-coding-agent`，锁精确版本，零产品插件）；默认 pi 不变。用途：验证"裸聊天"在上游 runtime 上的可行性，为 fork/上游双轨和后续 extensions 包化做基座。
+- CLI 路径：`UPSTREAM_PI_CLI_PATH` 优先，默认 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`；spawn `node <cli> --mode rpc`，可选 `-e <path>` 扩展入口（`UpstreamRpcClientOptions.extraArgs`）。缺失路径在 `createRpcClient` 分支显式报错。
+- 代码：`src/shared/agent/upstream-backend/`（`upstream-rpc-client` 传输：`\n` 切帧、按 id 关联响应、`get_state` 就绪探测（上游无 `ready`）；`upstream-event-map` 事件归一化：上游 `message_update` 只发增量，这里维护累积 AssistantMessage 发 fork 形状、丢弃 system 消息事件、`tool_execution_*` 补 timestamp；`upstream-commands` 纯函数形状适配：嵌套 `get_tree` → 平铺 entries+leafId、`get_entries` → get_full_messages 形状、`get_session_stats.contextUsage` → getContextUsage；`upstream-capability` 全关能力表）。
+- 边界定则（与 ion 同构）：**只做传输适配 + 声明式映射，不做业务 shim**。fork-only 命令（tier、权限模式、树导航/回滚、快照 diff、extension 面板、queue RPC 等）调用即抛 `upstream backend: <method> not implemented`；channel 全部不可用，`getChannelCapabilities` 返回 backend=upstream + 全关 channel，由壳模式隐藏插件面板。历史读取走 app 直读 JSONL（`SessionMessageReader`，上游写标准 v3 会话文件，app `session.create` 的 `--session` 路径直接挂载）；client 侧 `getFullMessages`/`getMessageNavPage`/`getFullMessagesAround` 基于 `get_entries`+`get_tree` 的映射仅作备用（近似点：排除上游 system 条目、无 fork 的 segment_summary 注入）。契约依据：`test/fixtures/pi-contract/diff-fork-bare-vs-upstream-161.md`（实测差异）。
+- 测试：单元 `test/unit/utils/upstream-backend.test.ts`（真实帧夹具在 `test/fixtures/pi-contract/raw/`）+ 配置选择 `test/unit/utils/upstream-backend-config.test.ts` + 集成 `test/integration/agent/upstream-backend-live.test.ts`（真实 CLI + mock 模型，上游包不可达自动 skip）。
+- E2E 一键复跑（零 token，全隔离，不碰正式 dev 栈与 ~/.pi）：`node scripts/pi-contract/e2e-app-upstream.mjs`（WS 层 16 项：session.create → agent.start → agent.send → agent.event 流式帧 → agent.getFullMessages → agent.stop + upstream 能力表）。
+
 ## Testing
 
 - Unit/Integration/Regression/Smoke: `vitest` + `@testing-library/react` (happy-dom)

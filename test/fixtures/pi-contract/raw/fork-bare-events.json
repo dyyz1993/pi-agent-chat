@@ -1,0 +1,834 @@
+{
+  "source": "fork-bare",
+  "samples": {
+    "ready": [
+      {
+        "type": "ready"
+      }
+    ],
+    "custom_entry": [
+      {
+        "type": "custom_entry",
+        "customType": "model_changed",
+        "data": {
+          "provider": "mock",
+          "modelId": "mock-1",
+          "previousProvider": "mock",
+          "previousModelId": "mock-1",
+          "source": "set"
+        },
+        "id": "24c4d26e"
+      }
+    ],
+    "session_info_changed": [
+      {
+        "type": "session_info_changed",
+        "name": "contract capture"
+      }
+    ],
+    "agent_start": [
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "agent_start"
+      }
+    ],
+    "turn_start": [
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "type": "turn_start"
+      }
+    ],
+    "message_start:user": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "hello"
+            }
+          ],
+          "timestamp": 1795803340188
+        }
+      }
+    ],
+    "message_end:user": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "hello"
+            }
+          ],
+          "timestamp": 1795803340188
+        },
+        "entryId": "859cd4e3"
+      }
+    ],
+    "message_start:assistant": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "assistant",
+          "content": [],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 0,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803340601
+        }
+      }
+    ],
+    "message_update:text_start": [
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "text_start",
+          "contentIndex": 0,
+          "partial": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hello from mock model. "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 4,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 8,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 1795803340601,
+            "responseId": "chatcmpl-mock-1"
+          }
+        },
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803340601,
+          "responseId": "chatcmpl-mock-1"
+        }
+      }
+    ],
+    "message_update:text_delta": [
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "Hello ",
+          "partial": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hello from mock model. "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 4,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 8,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 1795803340601,
+            "responseId": "chatcmpl-mock-1"
+          }
+        },
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803340601,
+          "responseId": "chatcmpl-mock-1"
+        }
+      }
+    ],
+    "message_update:text_end": [
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "Hello from mock model. ",
+          "partial": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hello from mock model. "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 4,
+              "output": 4,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 8,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "stop",
+            "timestamp": 1795803340601,
+            "responseId": "chatcmpl-mock-1"
+          }
+        },
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803340601,
+          "responseId": "chatcmpl-mock-1"
+        }
+      }
+    ],
+    "message_end:assistant": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803340601,
+          "responseId": "chatcmpl-mock-1"
+        },
+        "entryId": "ee4432cd"
+      }
+    ],
+    "turn_end": [
+      {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from mock model. "
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 4,
+            "output": 4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 8,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "stop",
+          "timestamp": 1795803340601,
+          "responseId": "chatcmpl-mock-1"
+        },
+        "toolResults": []
+      },
+      {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "call_mock_3",
+              "name": "bash",
+              "arguments": {
+                "command": "echo mock-tool-ran"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 1,
+            "output": 3,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 4,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795803344131,
+          "responseId": "chatcmpl-mock-2"
+        },
+        "toolResults": [
+          {
+            "role": "toolResult",
+            "toolCallId": "call_mock_3",
+            "toolName": "bash",
+            "content": [
+              {
+                "type": "text",
+                "text": "Validation failed for tool \"bash\":\n  - description: must have required properties description\n\nReceived arguments:\n{\n  \"command\": \"echo mock-tool-ran\"\n}"
+              }
+            ],
+            "details": {},
+            "isError": true,
+            "timestamp": 1795803344158
+          }
+        ]
+      }
+    ],
+    "agent_end": [
+      {
+        "type": "agent_end",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "SLOW:400"
+              }
+            ],
+            "timestamp": 1795803355403
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "tok0 "
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "aborted",
+            "timestamp": 1795803355408,
+            "responseId": "chatcmpl-mock-9",
+            "errorMessage": "Request was aborted"
+          }
+        ],
+        "willRetry": false
+      }
+    ],
+    "message_update:toolcall_start": [
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "toolcall_start",
+          "contentIndex": 0,
+          "partial": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call_mock_3",
+                "name": "bash",
+                "arguments": {
+                  "command": "echo mock-tool-ran"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 1,
+              "output": 3,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 4,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 1795803344131,
+            "responseId": "chatcmpl-mock-2"
+          }
+        },
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "call_mock_3",
+              "name": "bash",
+              "arguments": {
+                "command": "echo mock-tool-ran"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 1,
+            "output": 3,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 4,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795803344131,
+          "responseId": "chatcmpl-mock-2"
+        }
+      }
+    ],
+    "message_update:toolcall_delta": [
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "toolcall_delta",
+          "contentIndex": 0,
+          "delta": "{\"command\":\"echo mock-tool-ran\"}",
+          "partial": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call_mock_3",
+                "name": "bash",
+                "arguments": {
+                  "command": "echo mock-tool-ran"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 1,
+              "output": 3,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 4,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 1795803344131,
+            "responseId": "chatcmpl-mock-2"
+          }
+        },
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "call_mock_3",
+              "name": "bash",
+              "arguments": {
+                "command": "echo mock-tool-ran"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 1,
+            "output": 3,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 4,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795803344131,
+          "responseId": "chatcmpl-mock-2"
+        }
+      }
+    ],
+    "message_update:toolcall_end": [
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "toolcall_end",
+          "contentIndex": 0,
+          "toolCall": {
+            "type": "toolCall",
+            "id": "call_mock_3",
+            "name": "bash",
+            "arguments": {
+              "command": "echo mock-tool-ran"
+            }
+          },
+          "partial": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "toolCall",
+                "id": "call_mock_3",
+                "name": "bash",
+                "arguments": {
+                  "command": "echo mock-tool-ran"
+                }
+              }
+            ],
+            "api": "openai-completions",
+            "provider": "mock",
+            "model": "mock-1",
+            "usage": {
+              "input": 1,
+              "output": 3,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 4,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "stopReason": "toolUse",
+            "timestamp": 1795803344131,
+            "responseId": "chatcmpl-mock-2"
+          }
+        },
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "call_mock_3",
+              "name": "bash",
+              "arguments": {
+                "command": "echo mock-tool-ran"
+              }
+            }
+          ],
+          "api": "openai-completions",
+          "provider": "mock",
+          "model": "mock-1",
+          "usage": {
+            "input": 1,
+            "output": 3,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 4,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "stopReason": "toolUse",
+          "timestamp": 1795803344131,
+          "responseId": "chatcmpl-mock-2"
+        }
+      }
+    ],
+    "tool_execution_start": [
+      {
+        "type": "tool_execution_start",
+        "toolCallId": "call_mock_3",
+        "toolName": "bash",
+        "args": {
+          "command": "echo mock-tool-ran"
+        },
+        "timestamp": 1795803344150
+      }
+    ],
+    "tool_execution_end": [
+      {
+        "type": "tool_execution_end",
+        "toolCallId": "call_mock_3",
+        "toolName": "bash",
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Validation failed for tool \"bash\":\n  - description: must have required properties description\n\nReceived arguments:\n{\n  \"command\": \"echo mock-tool-ran\"\n}"
+            }
+          ],
+          "details": {}
+        },
+        "isError": true,
+        "timestamp": 1795803344158,
+        "durationMs": 8
+      }
+    ],
+    "message_start:toolResult": [
+      {
+        "type": "message_start",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "call_mock_3",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "Validation failed for tool \"bash\":\n  - description: must have required properties description\n\nReceived arguments:\n{\n  \"command\": \"echo mock-tool-ran\"\n}"
+            }
+          ],
+          "details": {},
+          "isError": true,
+          "timestamp": 1795803344158
+        }
+      }
+    ],
+    "message_end:toolResult": [
+      {
+        "type": "message_end",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "call_mock_3",
+          "toolName": "bash",
+          "content": [
+            {
+              "type": "text",
+              "text": "Validation failed for tool \"bash\":\n  - description: must have required properties description\n\nReceived arguments:\n{\n  \"command\": \"echo mock-tool-ran\"\n}"
+            }
+          ],
+          "details": {},
+          "isError": true,
+          "timestamp": 1795803344158
+        },
+        "entryId": "fa7121c2"
+      }
+    ],
+    "queue_update": [
+      {
+        "type": "queue_update",
+        "steering": [],
+        "followUp": [
+          "and then answer this follow-up"
+        ]
+      },
+      {
+        "type": "queue_update",
+        "steering": [],
+        "followUp": []
+      },
+      {
+        "type": "queue_update",
+        "steering": [
+          "STEER change of plan"
+        ],
+        "followUp": []
+      },
+      {
+        "type": "queue_update",
+        "steering": [],
+        "followUp": []
+      }
+    ]
+  }
+}

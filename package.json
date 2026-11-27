@@ -78,6 +78,7 @@
     "@dyyz1993/pi-ai": "^0.78.2",
     "@dyyz1993/pi-coding-agent": "file:.yalc/@dyyz1993/pi-coding-agent",
     "@dyyz1993/rpc-core": "^2.2.0",
+    "@earendil-works/pi-coding-agent": "1.6.1",
     "diff": "^9.0.0",
     "dotenv-cli": "^11.0.0",
     "electrobun": "1.13.1",

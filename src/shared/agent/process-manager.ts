@@ -481,6 +481,30 @@ async function createRpcClient(
     };
   }
 
+  // upstream 后端：上游原装 pi（零产品插件），spawn `node <cli> --mode rpc`，
+  // 经 UpstreamRpcClient 适配为 RpcClientAPI（传输 + 声明式映射，见
+  // src/shared/agent/upstream-backend/）。
+  if (config.agentBackend === "upstream") {
+    const upstreamModule = await import("./upstream-backend");
+    const upstreamClient = new upstreamModule.UpstreamRpcClient({
+      cliPath: config.upstreamPiCliPath,
+      cwd,
+      sessionPath,
+    });
+    await upstreamClient.start();
+    const tUpstream = performance.now();
+    perfLog.info("[createRpcClient] upstream mode", {
+      cwd,
+      sessionPath,
+      pid: upstreamClient.getProcessSnapshot().pid,
+      cliPath: config.upstreamPiCliPath,
+    });
+    return {
+      client: upstreamModule.asRpcClientAPI(upstreamClient) as unknown as RpcClientInstance,
+      timings: { dynamicImport: Math.round(tUpstream - t0), construct: 0 },
+    };
+  }
+
   const runtime = await resolveActiveRuntimeSelection(cwd);
   const useRemoteChild = runtime.kind === "remote-agent-child";
   const remoteChildRuntime = runtime.kind === "remote-agent-child" ? runtime : undefined;
@@ -2174,10 +2198,12 @@ export class AgentProcessManager {
 
   /**
    * 壳模式能力发现（见 ion-backend/capability.ts）：
-   * pi 后端恒全有；ion 后端 = channel-map × 实际加载扩展。
+   * pi 后端恒全有；ion 后端 = channel-map × 实际加载扩展；
+   * upstream 后端 = upstreamCapabilities()（零插件，channel 全关）。
    */
   async getChannelCapabilities(sessionId: string): Promise<Record<string, unknown>> {
-    if (config.agentBackend !== "ion") {
+    const backend = config.agentBackend;
+    if (backend !== "ion" && backend !== "upstream") {
       return piCapabilities() as unknown as Record<string, unknown>;
     }
     // 等 managed client 就位（最长 3s）——避免启动窗口期的"全不可用"假阴性被 UI 缓存

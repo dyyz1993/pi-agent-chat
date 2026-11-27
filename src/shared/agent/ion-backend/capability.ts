@@ -8,8 +8,9 @@
 
 import { ION_CHANNEL_MAP } from "./channel-map";
 
-/** app channel → 提供它的 ion 扩展（get_extensions 里的名字，实测值） */
-const CHANNEL_EXTENSION_REQUIREMENTS: Readonly<Record<string, string>> = {
+/** app channel → 提供它的 ion 扩展（get_extensions 里的名字，实测值）。
+ * upstream 后端复用同一 channel 集合生成"全关"能力表。 */
+export const CHANNEL_EXTENSION_REQUIREMENTS: Readonly<Record<string, string>> = {
   "file-review": "file-approval",
   "file-snapshot": "file_snapshot",
   "bash-ext": "bash",
@@ -38,7 +39,7 @@ export interface ChannelCapability {
 }
 
 export interface BackendCapabilities {
-  backend: "pi" | "ion";
+  backend: "pi" | "ion" | "upstream";
   channels: Record<string, ChannelCapability>;
 }
 

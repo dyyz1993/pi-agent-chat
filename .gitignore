@@ -118,6 +118,8 @@ test/rollback-toUserMsgEntryId.test.ts
 
 # E2E temp scripts
 e2e-*.mjs
+# 例外：pi-contract 的 E2E 是随仓库交付的验证脚本（见 AGENTS.md Upstream backend）
+!scripts/pi-contract/e2e-*.mjs
 
 # Tech report drafts (knowledge base preferred)
 *缓存原理*.md

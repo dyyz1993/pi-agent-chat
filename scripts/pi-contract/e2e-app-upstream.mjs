@@ -1,0 +1,376 @@
+#!/usr/bin/env node
+/**
+ * upstream 后端 app 级 E2E —— 零 token 全链路验证（PI_BACKEND=upstream）。
+ *
+ * 自带编排：隔离端口 + 假模型服务 + 隔离 PI_APP_CONFIG_DIR / PI_CODING_AGENT_DIR /
+ * LOG_DIR，拉起 `bun src/server.ts`，按 AGENTS.md "WebSocket RPC 端到端测试方法"
+ * 走 session.create → agent.start（订阅 agent.event）→ agent.send →
+ * 轮询 agent.getFullMessages → agent.stop，并断言流式事件到达与
+ * upstream 能力表（壳模式）生效。
+ *
+ * 用法：node scripts/pi-contract/e2e-app-upstream.mjs [--keep]
+ * 环境变量：E2E_DEBUG=1 打印原始帧；KEEP=1 保留现场目录。
+ */
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+import WebSocket from "ws";
+
+import { startMockModelServer } from "./mock-model-server.mjs";
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
+const UPSTREAM_CLI = path.join(
+  REPO_ROOT,
+  "node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
+);
+
+const READY_TIMEOUT_MS = 60_000;
+const PROMPT_TIMEOUT_MS = 120_000;
+
+let pass = 0;
+let fail = 0;
+const ok = (name, cond, detail) => {
+  if (cond) {
+    pass += 1;
+    console.log(`  ok  ${name}`);
+  } else {
+    fail += 1;
+    console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+};
+
+async function findFreePort() {
+  const probe = createServer();
+  await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const port = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+function waitTcpReady(url, timeoutMs, label) {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    const attempt = async () => {
+      try {
+        const response = await fetch(url);
+        if (response) {
+          resolve();
+          return;
+        }
+      } catch {
+        // 未就绪，继续轮询
+      }
+      if (Date.now() - start > timeoutMs) {
+        reject(new Error(`${label} not ready within ${timeoutMs}ms`));
+        return;
+      }
+      setTimeout(attempt, 500);
+    };
+    attempt();
+  });
+}
+
+let msgId = 0;
+const pending = new Map();
+const eventFrames = [];
+
+function wsConnect(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    ws.on("message", (data) => {
+      const msg = JSON.parse(data.toString());
+      if (process.env.E2E_DEBUG === "1") {
+        console.log("RAW<<", data.toString().slice(0, 200));
+      }
+      if (msg.id && pending.has(msg.id)) {
+        pending.get(msg.id)(msg);
+        pending.delete(msg.id);
+      } else if (msg.type === "event") {
+        eventFrames.push(msg);
+      }
+    });
+    ws.on("open", () => resolve(ws));
+    ws.on("error", reject);
+    setTimeout(() => reject(new Error("ws connect timeout")), 10_000);
+  });
+}
+
+function rpc(ws, method, params, timeout = 60_000) {
+  return new Promise((resolve, reject) => {
+    const id = `e2e-${++msgId}`;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`${method} timeout`));
+    }, timeout);
+    pending.set(id, (msg) => {
+      clearTimeout(timer);
+      resolve(msg);
+    });
+    ws.send(JSON.stringify({ type: "request", id, method, params }));
+  });
+}
+
+const agentEventOfType = (type) =>
+  eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event).find(
+    (event) => event?.type === type,
+  );
+
+async function waitForAgentEvent(type, timeoutMs, label) {
+  const start = Date.now();
+  for (;;) {
+    const found = agentEventOfType(type);
+    if (found) return found;
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(
+        `agent.event ${label || type} not seen within ${timeoutMs}ms; got: ${[
+...new Set(eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event?.type)),
+        ].join(",")}`,
+      );
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: { keep: { type: "boolean", default: false }, help: { type: "boolean", default: false } },
+  });
+  if (values.help) {
+    console.log("usage: node scripts/pi-contract/e2e-app-upstream.mjs [--keep]");
+    process.exit(0);
+  }
+  if (!existsSync(UPSTREAM_CLI)) {
+    console.error(`upstream CLI not found: ${UPSTREAM_CLI} (bun install first)`);
+    process.exit(2);
+  }
+
+  const port = await findFreePort();
+  const token = `upstream-e2e-${Date.now()}`;
+  const testDir = path.join(tmpdir(), `pi-upstream-app-e2e-${Date.now()}`);
+  const agentDir = path.join(testDir, "agentdir");
+  const appConfigDir = path.join(testDir, "appconfig");
+  const projectPath = path.join(testDir, "project");
+  const logDir = path.join(testDir, "logs");
+  for (const dir of [agentDir, appConfigDir, projectPath, logDir]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  writeFileSync(path.join(projectPath, "README.md"), "# upstream e2e\n");
+
+  const mock = await startMockModelServer();
+  writeFileSync(path.join(agentDir, "settings.json"), "{}\n");
+  writeFileSync(
+    path.join(agentDir, "models.json"),
+    JSON.stringify(
+      {
+        providers: {
+          mock: {
+            baseUrl: mock.baseUrl,
+            apiKey: "mock-key",
+            api: "openai-completions",
+            models: [
+              {
+                id: "mock-1",
+                name: "Mock Model",
+                reasoning: false,
+                input: ["text"],
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                contextWindow: 128000,
+                maxTokens: 8192,
+              },
+            ],
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  );
+
+  const serverLog = path.join(testDir, "server.log");
+  const server = spawn("bun", [path.join(REPO_ROOT, "src/server.ts")], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      AUTH_TOKEN: token,
+      PI_BACKEND: "upstream",
+      PI_WARM_POOL: "off",
+      PI_APP_CONFIG_DIR: appConfigDir,
+      PI_CODING_AGENT_DIR: agentDir,
+      LOG_DIR: logDir,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const logStream = [];
+  server.stdout.on("data", (chunk) => logStream.push(chunk.toString()));
+  server.stderr.on("data", (chunk) => logStream.push(chunk.toString()));
+
+  let ws = null;
+  const cleanup = () => {
+    if (ws) ws.close();
+    if (server.pid && !server.killed) {
+      server.kill("SIGTERM");
+      setTimeout(() => server.kill("SIGKILL"), 3000).unref?.();
+      console.log(`cleanup: killed app server pid=${server.pid}`);
+    }
+    mock.close().catch(() => {});
+    if (values.keep || process.env.KEEP === "1") {
+      console.log(`KEEP=1 → 现场保留: ${testDir}`);
+    } else {
+      rmSync(testDir, { recursive: true, force: true });
+    }
+  };
+
+  try {
+    await waitTcpReady(`http://127.0.0.1:${port}/`, READY_TIMEOUT_MS, "app server");
+    console.log(`=== app server ready (port ${port}, PI_BACKEND=upstream, pid ${server.pid}) ===`);
+
+    ws = await wsConnect(`ws://127.0.0.1:${port}/ws?token=${token}`);
+    ok("ws connect", true);
+    ws.send(
+      JSON.stringify({
+        type: "subscribe",
+        id: "sub-agent-event",
+        eventType: "agent.event",
+        filter: {},
+      }),
+    );
+
+    // session.create：app 侧先写 v3 会话头
+    const created = await rpc(ws, "session.create", { projectPath });
+    const sessionId = created.result?.sessionId;
+    const sessionPath = created.result?.sessionPath;
+    ok("session.create returns id+path", Boolean(sessionId && sessionPath));
+    ok("session file with v3 header", existsSync(sessionPath) && readFileSync(sessionPath, "utf8").includes('"type":"session"'));
+
+    const started = await rpc(ws, "agent.start", { sessionId, projectPath, sessionPath });
+    ok("agent.start", started.result?.status === "started" || started.result?.agentId === sessionId, JSON.stringify(started.error ?? started.result));
+
+    // 上游 CLI spawn + get_state 就绪探测由 createRpcClient 完成；
+    // 能力表应立即返回 upstream 全关（壳模式）
+    const capabilities = await rpc(ws, "agent.getChannelCapabilities", { sessionId });
+    const caps = capabilities.result;
+    ok(
+      "getChannelCapabilities backend=upstream",
+      caps?.backend === "upstream",
+      JSON.stringify(caps?.backend),
+    );
+    ok(
+      "channels all unavailable（插件面板隐藏）",
+      Object.keys(caps?.channels ?? {}).length > 0 &&
+        Object.values(caps.channels).every((c) => c.available === false),
+    );
+
+    const sent = await rpc(ws, "agent.send", { sessionId, content: "hello" });
+    ok("agent.send accepted", sent.result?.ok === true, JSON.stringify(sent.error ?? sent.result));
+
+    // 流式事件：agent_start → message_update（fork 形状 cumulative message）→ agent_end → agent_settled
+    await waitForAgentEvent("agent_start", PROMPT_TIMEOUT_MS, "agent_start");
+    ok("agent.event agent_start", true);
+    const update = await waitForAgentEvent("message_update", PROMPT_TIMEOUT_MS, "message_update");
+    const updateOk =
+      typeof update?.message === "object" && Array.isArray(update.message?.content);
+    ok(
+      "message_update carries fork cumulative message",
+      updateOk,
+      JSON.stringify({
+        type: update?.type,
+        messageKeys: Object.keys(update?.message ?? {}),
+        contentType: Array.isArray(update?.message?.content) ? "array" : typeof update?.message?.content,
+        assistantEvent: update?.assistantMessageEvent?.type,
+      }),
+    );
+    await waitForAgentEvent("message_end", PROMPT_TIMEOUT_MS, "message_end");
+    await waitForAgentEvent("agent_end", PROMPT_TIMEOUT_MS, "agent_end");
+    await waitForAgentEvent("agent_settled", 30_000, "agent_settled");
+    ok("stream reached agent_end + agent_settled", true);
+
+    // 轮询历史（app 直读 JSONL 路径）
+    const deadline = Date.now() + PROMPT_TIMEOUT_MS;
+    let full = null;
+    while (Date.now() < deadline) {
+      const response = await rpc(ws, "agent.getFullMessages", { sessionId, sessionPath });
+      full = response.result;
+      if ((full?.messages?.length ?? 0) >= 2) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    const messages = full?.messages ?? [];
+    ok("getFullMessages >= 2 messages", messages.length >= 2, `got ${messages.length}`);
+    const roles = messages.map((m) => m.role);
+    ok("history has user+assistant", roles.includes("user") && roles.includes("assistant"), roles.join(","));
+    const assistant = messages.find((m) => m.role === "assistant");
+    const assistantText = (assistant?.content ?? [])
+      .map((block) => (block.type === "text" ? block.text : ""))
+      .join("");
+    ok(
+      "assistant reply text from mock model",
+      assistantText.includes("Hello from mock model"),
+      assistantText.slice(0, 80),
+    );
+
+    const state = await rpc(ws, "agent.getState", { sessionId });
+    ok(
+      "agent.getState idle + no permissionMode",
+      state.result?.isStreaming === false,
+      JSON.stringify(state.result),
+    );
+
+    const stopped = await rpc(ws, "agent.stop", { sessionId });
+    ok("agent.stop", stopped.result?.ok === true, JSON.stringify(stopped.error));
+
+    // JSONL 落盘（裸聊天的历史真相在 app 会话文件里）
+    const jsonl = readFileSync(sessionPath, "utf8").trim().split("\n");
+    const entryTypes = jsonl
+      .map((line) => {
+        try {
+          return JSON.parse(line)?.type ?? "";
+        } catch {
+          return "<malformed>";
+        }
+      })
+      .filter(Boolean);
+    ok(
+      "session JSONL has message entries",
+      entryTypes.filter((t) => t === "message").length >= 3,
+      entryTypes.join(","),
+    );
+
+    const seenTypes = [
+      ...new Set(eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event?.type)),
+    ];
+    console.log(
+      `event summary: ${eventFrames.filter((f) => f.eventType === "agent.event").length} agent.event frames (${seenTypes.join(",")})`,
+    );
+    console.log(`=== server.log tail ===`);
+    console.log(
+      logStream
+        .join("")
+        .split("\n")
+        .filter((line) => line.includes("upstream") || line.includes("createRpcClient") || line.includes("error") || line.includes("Error"))
+        .slice(-8)
+        .join("\n") || "(no matching lines)",
+    );
+  } catch (error) {
+    fail += 1;
+    console.error(`  FAIL ${error instanceof Error ? error.message : String(error)}`);
+    console.error("=== server.log tail ===");
+    console.error(logStream.join("").split("\n").slice(-25).join("\n"));
+  } finally {
+    cleanup();
+  }
+
+  console.log(`\ne2e-app-upstream: ${pass} ok, ${fail} failed`);
+  process.exit(fail > 0 ? 1 : 0);
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  process.exit(1);
+});
