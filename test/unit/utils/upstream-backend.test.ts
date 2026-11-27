@@ -49,7 +49,9 @@ function loadEvents(name: string): FixtureFile {
 }
 
 function loadCommands(name: string): CommandsFixture {
-  return JSON.parse(readFileSync(path.join(rawDir, `${name}-commands.json`), "utf8")) as CommandsFixture;
+  return JSON.parse(
+    readFileSync(path.join(rawDir, `${name}-commands.json`), "utf8"),
+  ) as CommandsFixture;
 }
 
 const upstreamEvents = loadEvents("upstream-161");
@@ -65,7 +67,14 @@ describe("upstream event map（真实帧）", () => {
   it("透传与 fork 同形的事件：agent/turn/queue/session_info", () => {
     const { events, emit } = collect();
     const mapper = createUpstreamEventMapper(emit);
-    for (const key of ["agent_start", "turn_start", "turn_end", "agent_end", "queue_update", "session_info_changed"]) {
+    for (const key of [
+      "agent_start",
+      "turn_start",
+      "turn_end",
+      "agent_end",
+      "queue_update",
+      "session_info_changed",
+    ]) {
       const sample = upstreamEvents.samples[key]?.[0];
       expect(sample, `fixture missing ${key}`).toBeTruthy();
       mapper(sample);
@@ -106,8 +115,12 @@ describe("upstream event map（真实帧）", () => {
     const mapper = createUpstreamEventMapper(emit);
     mapper(upstreamEvents.samples["tool_execution_start"][0]);
     mapper(upstreamEvents.samples["tool_execution_end"][0]);
-    const start = events[0] as Extract<AgentEvent, { type: "tool_execution_start" }> & { timestamp?: number };
-    const end = events[1] as Extract<AgentEvent, { type: "tool_execution_end" }> & { timestamp?: number };
+    const start = events[0] as Extract<AgentEvent, { type: "tool_execution_start" }> & {
+      timestamp?: number;
+    };
+    const end = events[1] as Extract<AgentEvent, { type: "tool_execution_end" }> & {
+      timestamp?: number;
+    };
     expect(typeof start.timestamp).toBe("number");
     expect(typeof end.timestamp).toBe("number");
     expect(start.toolName).toBe("bash");
@@ -126,10 +139,7 @@ describe("upstream event map（真实帧）", () => {
     mapper(upstreamEvents.samples["message_end:system"][0]);
     mapper(upstreamEvents.samples["message_end:user"][0]);
     expect(events.map((e) => e.type)).toEqual(["message_start", "message_end"]);
-    expect(mapper.takeDroppedEvents()).toEqual([
-      "message_start:system",
-      "message_end:system",
-    ]);
+    expect(mapper.takeDroppedEvents()).toEqual(["message_start:system", "message_end:system"]);
   });
 
   it("message_start/end:assistant 发出 fork 形状（fork 的 end 带 entryId，上游没有 —— 记为已知差异）", () => {
@@ -137,8 +147,14 @@ describe("upstream event map（真实帧）", () => {
     const mapper = createUpstreamEventMapper(emit);
     mapper(upstreamEvents.samples["message_start:assistant"][0]);
     mapper(upstreamEvents.samples["message_end:assistant"][0]);
-    const start = events[0] as { type: string; message: { role: string; content: unknown[]; stopReason?: string } };
-    const end = events[1] as { type: string; message: { role: string; content: Array<{ type: string; text: string }> } };
+    const start = events[0] as {
+      type: string;
+      message: { role: string; content: unknown[]; stopReason?: string };
+    };
+    const end = events[1] as {
+      type: string;
+      message: { role: string; content: Array<{ type: string; text: string }> };
+    };
     expect(start.message.role).toBe("assistant");
     expect(Array.isArray(start.message.content)).toBe(true);
     expect(end.message.role).toBe("assistant");
@@ -155,11 +171,16 @@ describe("upstream event map（真实帧）", () => {
     mapper(upstreamEvents.samples["message_update:text_start"][0]);
     const delta = upstreamEvents.samples["message_update:text_delta"][0];
     mapper(delta);
-    mapper({ ...delta, assistantMessageEvent: { ...delta.assistantMessageEvent, delta: " second" } });
+    mapper({
+      ...delta,
+      assistantMessageEvent: { ...delta.assistantMessageEvent, delta: " second" },
+    });
     const endFrame = upstreamEvents.samples["message_update:text_end"][0];
     mapper(endFrame);
 
-    const updates = events.filter((e): e is Extract<AgentEvent, { type: "message_update" }> => e.type === "message_update");
+    const updates = events.filter(
+      (e): e is Extract<AgentEvent, { type: "message_update" }> => e.type === "message_update",
+    );
     expect(updates.length).toBe(4);
     // 每帧都带 fork 前端需要的 cumulative message
     for (const update of updates) {
@@ -184,9 +205,15 @@ describe("upstream event map（真实帧）", () => {
     mapper(upstreamEvents.samples["message_update:toolcall_delta"][0]);
     mapper(upstreamEvents.samples["message_update:toolcall_end"][0]);
 
-    const updates = events.filter((e): e is Extract<AgentEvent, { type: "message_update" }> => e.type === "message_update");
+    const updates = events.filter(
+      (e): e is Extract<AgentEvent, { type: "message_update" }> => e.type === "message_update",
+    );
     const blockAt = (i: number) =>
-      (updates[i].message as { content: Array<{ type: string; arguments?: Record<string, unknown> }> }).content[0];
+      (
+        updates[i].message as {
+          content: Array<{ type: string; arguments?: Record<string, unknown> }>;
+        }
+      ).content[0];
     expect(blockAt(0).type).toBe("toolCall");
     expect((updates[0].assistantMessageEvent as { id?: string }).id).toBeTruthy();
     // delta 后参数可 parse（前端工具卡能显示命令）
@@ -200,7 +227,9 @@ describe("upstream event map（真实帧）", () => {
     const mapper = createUpstreamEventMapper(emit);
     const delta = upstreamEvents.samples["message_update:text_delta"][0];
     mapper({ type: "message_update", assistantMessageEvent: delta.assistantMessageEvent });
-    const updates = events.filter((e): e is Extract<AgentEvent, { type: "message_update" }> => e.type === "message_update");
+    const updates = events.filter(
+      (e): e is Extract<AgentEvent, { type: "message_update" }> => e.type === "message_update",
+    );
     expect(updates.length).toBe(1);
     expect((updates[0].message as { role: string }).role).toBe("assistant");
   });
@@ -229,7 +258,11 @@ describe("upstream event map（真实帧）", () => {
     const deltaUpstream = upstreamEvents.samples["message_update:text_delta"][0];
     mapper(deltaUpstream);
     const mapped = events.find((e) => e.type === "message_update") as unknown as {
-      message: { role: string; content: Array<{ type: string; text: string }>; usage: Record<string, unknown> };
+      message: {
+        role: string;
+        content: Array<{ type: string; text: string }>;
+        usage: Record<string, unknown>;
+      };
     };
 
     const forkDelta = forkEvents.samples["message_update:text_delta"][0] as unknown as {
@@ -265,7 +298,9 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
     }
     // fork 的 get_tree/get_tree_with_leaf 平铺形状对照
     const forkCommands = loadCommands("fork-bare");
-    const forkGetTree = forkCommands.responses["get_tree"].data as { entries: Array<Record<string, unknown>> };
+    const forkGetTree = forkCommands.responses["get_tree"].data as {
+      entries: Array<Record<string, unknown>>;
+    };
     expect(Object.keys(flat.entries[0]).sort()).toEqual(
       expect.arrayContaining(Object.keys(forkGetTree.entries[0]).sort()),
     );
@@ -277,12 +312,17 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
   });
 
   it("mapUpstreamState：保留 fork 字段，省略上游没有的 permissionMode（不编造默认值）", () => {
-    const state = mapUpstreamState(upstreamCommands.responses["get_state"].data as Record<string, unknown>);
+    const state = mapUpstreamState(
+      upstreamCommands.responses["get_state"].data as Record<string, unknown>,
+    );
     expect(state.thinkingLevel).toBe("off");
     expect(state.isStreaming).toBe(false);
     expect(typeof state.sessionId).toBe("string");
     expect("permissionMode" in state).toBe(false);
-    const forkState = loadCommands("fork-bare").responses["get_state"].data as Record<string, unknown>;
+    const forkState = loadCommands("fork-bare").responses["get_state"].data as Record<
+      string,
+      unknown
+    >;
     expect("permissionMode" in forkState).toBe(true);
   });
 
@@ -306,7 +346,11 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
   });
 
   it("mapUpstreamSetModel：上游完整 Model 对象 → fork {provider, id}", () => {
-    const mapped = mapUpstreamSetModel(upstreamCommands.responses["set_model"].data, "mock", "mock-1");
+    const mapped = mapUpstreamSetModel(
+      upstreamCommands.responses["set_model"].data,
+      "mock",
+      "mock-1",
+    );
     expect(mapped).toEqual({ provider: "mock", id: "mock-1" });
     // data 缺字段时回退到请求参数
     expect(mapUpstreamSetModel(undefined, "p", "m")).toEqual({ provider: "p", id: "m" });
@@ -337,22 +381,41 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
     expect(Array.isArray(result.compactionEntries)).toBe(true);
     expect(result.tree.leafId).toBe(tree.leafId);
     // fork 的 get_full_messages 响应形状对照（字段集合）
-    const forkFull = loadCommands("fork-bare").responses["get_full_messages"].data as Record<string, unknown>;
+    const forkFull = loadCommands("fork-bare").responses["get_full_messages"].data as Record<
+      string,
+      unknown
+    >;
     expect(Object.keys(result).sort()).toEqual(Object.keys(forkFull).sort());
   });
 
   /** 真实 fixture 的 branch 只有 2 条 message（system 被排除）；分页语义用
    * 从 fixture 消息合成的长链来测（形状同源，长度可控）。 */
   function syntheticEntriesData(userCount = 3): {
-    entries: Array<{ id: string; parentId: string | null; timestamp: string; type: string; message: Record<string, unknown> }>;
+    entries: Array<{
+      id: string;
+      parentId: string | null;
+      timestamp: string;
+      type: string;
+      message: Record<string, unknown>;
+    }>;
     leafId: string;
   } {
     const real = upstreamCommands.responses["get_entries"].data as {
       entries: Array<{ type: string; message?: Record<string, unknown> }>;
     };
-    const userMessage = real.entries.find((e) => e.type === "message" && e.message?.role === "user")!.message!;
-    const assistantMessage = real.entries.find((e) => e.type === "message" && e.message?.role === "assistant")!.message!;
-    const entries: Array<{ id: string; parentId: string | null; timestamp: string; type: string; message: Record<string, unknown> }> = [];
+    const userMessage = real.entries.find(
+      (e) => e.type === "message" && e.message?.role === "user",
+    )!.message!;
+    const assistantMessage = real.entries.find(
+      (e) => e.type === "message" && e.message?.role === "assistant",
+    )!.message!;
+    const entries: Array<{
+      id: string;
+      parentId: string | null;
+      timestamp: string;
+      type: string;
+      message: Record<string, unknown>;
+    }> = [];
     let parentId: string | null = null;
     let leafId = "";
     for (let i = 0; i < userCount * 2; i++) {
@@ -372,7 +435,9 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
 
   it("mapFullMessagesFromEntries 分页：afterEntryId 前向 / beforeEntryId 后向 / limit undefined 全量", () => {
     const tree = flattenUpstreamTree(upstreamCommands.responses["get_tree"].data as never);
-    const entriesData = syntheticEntriesData(3) as unknown as Parameters<typeof mapFullMessagesFromEntries>[0];
+    const entriesData = syntheticEntriesData(3) as unknown as Parameters<
+      typeof mapFullMessagesFromEntries
+    >[0];
     const full = mapFullMessagesFromEntries(entriesData, tree) as {
       messages: Array<{ entryId: string }>;
     };
@@ -413,7 +478,9 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
   });
 
   it("mapNavPageFromEntries：尾窗/头窗分页", () => {
-    const entriesData = syntheticEntriesData(3) as unknown as Parameters<typeof mapNavPageFromEntries>[0];
+    const entriesData = syntheticEntriesData(3) as unknown as Parameters<
+      typeof mapNavPageFromEntries
+    >[0];
     const tail = mapNavPageFromEntries(entriesData, { limit: 2 }) as {
       messages: Array<{ entryId: string }>;
       hasMore: boolean;
@@ -446,11 +513,18 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
     const entriesData = upstreamCommands.responses["get_entries"].data as Parameters<
       typeof mapAroundFromEntries
     >[0];
-    const full = mapFullMessagesFromEntries(entriesData, flattenUpstreamTree(upstreamCommands.responses["get_tree"].data as never)) as {
+    const full = mapFullMessagesFromEntries(
+      entriesData,
+      flattenUpstreamTree(upstreamCommands.responses["get_tree"].data as never),
+    ) as {
       messages: Array<{ entryId: string }>;
     };
     const target = full.messages[full.messages.length - 1].entryId;
-    const around = mapAroundFromEntries(entriesData, { targetEntryId: target, before: 2, after: 1 }) as {
+    const around = mapAroundFromEntries(entriesData, {
+      targetEntryId: target,
+      before: 2,
+      after: 1,
+    }) as {
       messages: Array<{ entryId: string }>;
       targetFound: boolean;
       hasMoreBefore: boolean;
@@ -459,16 +533,23 @@ describe("upstream 命令形状适配（真实响应帧）", () => {
     expect(around.messages.at(-1)?.entryId).toBe(target);
     expect(around.messages.length).toBeLessThanOrEqual(4);
 
-    const missing = mapAroundFromEntries(entriesData, { targetEntryId: "nope" }) as { targetFound: boolean; messages: unknown[] };
+    const missing = mapAroundFromEntries(entriesData, { targetEntryId: "nope" }) as {
+      targetFound: boolean;
+      messages: unknown[];
+    };
     expect(missing.targetFound).toBe(false);
     expect(missing.messages).toEqual([]);
   });
 
   it("mapMessagesFromGetMessages：剔除上游新增的 role:system，其余与 fork get_messages 对齐", () => {
-    const upstreamMessages = mapMessagesFromGetMessages(upstreamCommands.responses["get_messages"].data);
+    const upstreamMessages = mapMessagesFromGetMessages(
+      upstreamCommands.responses["get_messages"].data,
+    );
     expect(upstreamMessages.length).toBeGreaterThan(0);
     expect(upstreamMessages.every((m) => m.role !== "system")).toBe(true);
-    const forkMessages = mapMessagesFromGetMessages(loadCommands("fork-bare").responses["get_messages"].data);
+    const forkMessages = mapMessagesFromGetMessages(
+      loadCommands("fork-bare").responses["get_messages"].data,
+    );
     expect(forkMessages.every((m) => m.role !== "system")).toBe(true);
     expect(new Set(upstreamMessages.map((m) => m.role))).toEqual(
       new Set(forkMessages.map((m) => m.role)),

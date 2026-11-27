@@ -149,7 +149,10 @@ export function createUpstreamEventMapper(emit: (event: AgentEvent) => void): Up
     }
     if (role === "assistant" && isRecord(message)) {
       const assistant = message as unknown as AssistantMessageLike;
-      current = { ...assistant, content: Array.isArray(assistant.content) ? cloneContent(assistant.content) : [] };
+      current = {
+        ...assistant,
+        content: Array.isArray(assistant.content) ? cloneContent(assistant.content) : [],
+      };
       emit(
         asAgentEvent({
           type: "message_start",
@@ -173,7 +176,10 @@ export function createUpstreamEventMapper(emit: (event: AgentEvent) => void): Up
     if (role === "assistant" && isRecord(message)) {
       const assistant = message as unknown as AssistantMessageLike;
       // 上游 message_end.message 是权威最终值（覆盖增量累积，含 toolCall 参数）
-      current = { ...assistant, content: Array.isArray(assistant.content) ? cloneContent(assistant.content) : [] };
+      current = {
+        ...assistant,
+        content: Array.isArray(assistant.content) ? cloneContent(assistant.content) : [],
+      };
       rawArgsByIndex.clear();
       emit(
         asAgentEvent({
@@ -195,10 +201,12 @@ export function createUpstreamEventMapper(emit: (event: AgentEvent) => void): Up
     if (!isRecord(ame)) return;
     const kind = String(ame.type ?? "");
     const { partial: _partial, ...ameRest } = ame; // 上游 wire 本无 partial，防御性剥离
-    const contentIndex = typeof ame.contentIndex === "number" ? ame.contentIndex : assistant.content.length - 1;
+    const contentIndex =
+      typeof ame.contentIndex === "number" ? ame.contentIndex : assistant.content.length - 1;
 
     if (kind === "text_start") {
-      if (!blockAt(assistant, contentIndex)) assistant.content[contentIndex] = { type: "text", text: "" };
+      if (!blockAt(assistant, contentIndex))
+        assistant.content[contentIndex] = { type: "text", text: "" };
     } else if (kind === "text_delta") {
       const block = blockAt(assistant, contentIndex);
       const delta = typeof ame.delta === "string" ? ame.delta : "";
@@ -210,7 +218,8 @@ export function createUpstreamEventMapper(emit: (event: AgentEvent) => void): Up
       if (block && block.type === "text") block.text = content;
       else assistant.content[contentIndex] = { type: "text", text: content };
     } else if (kind === "thinking_start") {
-      if (!blockAt(assistant, contentIndex)) assistant.content[contentIndex] = { type: "thinking", thinking: "" };
+      if (!blockAt(assistant, contentIndex))
+        assistant.content[contentIndex] = { type: "thinking", thinking: "" };
     } else if (kind === "thinking_delta") {
       const block = blockAt(assistant, contentIndex);
       const delta = typeof ame.delta === "string" ? ame.delta : "";

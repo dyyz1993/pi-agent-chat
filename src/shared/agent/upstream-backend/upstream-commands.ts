@@ -6,6 +6,8 @@
  * 声明式映射：缺什么字段就缺什么，不编造数据；结构性差异逐条注明。
  */
 
+import type { ModelInfo } from "@dyyz1993/pi-coding-agent";
+
 import type {
   AppTreeEntry,
   UpstreamEntriesResult,
@@ -21,9 +23,10 @@ import type {
  * fork 返回平铺 `entries:[{id,parentId,type,label?}]`。深度优先展开，
  * label 取节点级（上游 get_tree 文档的 label 字段）或条目级。
  */
-export function flattenUpstreamTree(
-  tree: UpstreamTreeResult | UpstreamTreeNode[] | undefined,
-): { entries: AppTreeEntry[]; leafId: string | null } {
+export function flattenUpstreamTree(tree: UpstreamTreeResult | UpstreamTreeNode[] | undefined): {
+  entries: AppTreeEntry[];
+  leafId: string | null;
+} {
   const roots = Array.isArray(tree) ? tree : (tree?.tree ?? []);
   const entries: AppTreeEntry[] = [];
   const visit = (node: UpstreamTreeNode): void => {
@@ -40,8 +43,11 @@ export function flattenUpstreamTree(
     for (const child of Array.isArray(node.children) ? node.children : []) visit(child);
   };
   for (const root of roots) visit(root);
-  const leafId =
-    Array.isArray(tree) ? null : typeof tree?.leafId === "string" ? (tree.leafId as string) : null;
+  const leafId = Array.isArray(tree)
+    ? null
+    : typeof tree?.leafId === "string"
+      ? (tree.leafId as string)
+      : null;
   return { entries, leafId };
 }
 
@@ -54,7 +60,9 @@ export function flattenUpstreamTree(
  * "normal"），所以这里**不编造默认值**，直接省略。
  * 上游有而 fork 没有的 sessionName 原样保留。
  */
-export function mapUpstreamState(data: Record<string, unknown> | undefined): Record<string, unknown> {
+export function mapUpstreamState(
+  data: Record<string, unknown> | undefined,
+): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
   const { permissionMode: _omitted, ...rest } = data;
   return rest;
@@ -63,17 +71,19 @@ export function mapUpstreamState(data: Record<string, unknown> | undefined): Rec
 // ── get_available_models / set_model ──
 
 /** fork 的 ModelInfo：{provider, id, contextWindow, reasoning}；上游模型对象是超集。 */
-export function mapUpstreamModels(data: unknown): Array<Record<string, unknown>> {
+export function mapUpstreamModels(data: unknown): ModelInfo[] {
   const models = (data as { models?: unknown } | undefined)?.models;
   if (!Array.isArray(models)) return [];
   return models
     .filter((m): m is Record<string, unknown> => !!m && typeof m === "object")
-    .map((m) => ({
-      provider: String(m.provider ?? ""),
-      id: String(m.id ?? ""),
-      contextWindow: Number(m.contextWindow ?? 0),
-      reasoning: Boolean(m.reasoning),
-    }));
+    .map(
+      (m): ModelInfo => ({
+        provider: String(m.provider ?? ""),
+        id: String(m.id ?? ""),
+        contextWindow: Number(m.contextWindow ?? 0),
+        reasoning: Boolean(m.reasoning),
+      }),
+    );
 }
 
 /** fork set_model 返回 {provider, id}；上游返回完整 Model 对象。 */
@@ -84,7 +94,8 @@ export function mapUpstreamSetModel(
 ): { provider: string; id: string } {
   const model = data as { provider?: unknown; id?: unknown } | undefined;
   return {
-    provider: typeof model?.provider === "string" && model.provider ? model.provider : fallbackProvider,
+    provider:
+      typeof model?.provider === "string" && model.provider ? model.provider : fallbackProvider,
     id: typeof model?.id === "string" && model.id ? model.id : fallbackModelId,
   };
 }
@@ -113,10 +124,7 @@ export function mapUpstreamContextUsage(data: unknown): {
 // ── get_entries → 历史读取三件套 ──
 
 /** branch = leafId 沿 parentId 走到根的路径（时间序还原）。 */
-export function branchEntryIds(
-  entries: UpstreamSessionEntry[],
-  leafId: string | null,
-): string[] {
+export function branchEntryIds(entries: UpstreamSessionEntry[], leafId: string | null): string[] {
   if (!leafId) return [];
   const parentById = new Map(entries.map((e) => [e.id, e.parentId]));
   const path: string[] = [];
@@ -163,7 +171,13 @@ export function mapFullMessagesFromEntries(
   options?: { limit?: number; afterEntryId?: string; beforeEntryId?: string },
 ): Record<string, unknown> {
   const entries = Array.isArray(entriesResult.entries) ? entriesResult.entries : [];
-  const leafId = typeof entriesResult.leafId === "string" ? entriesResult.leafId : null;
+  // get_entries 自带 leafId；万一缺了就退回 get_tree 的 leafId。
+  const leafId =
+    typeof entriesResult.leafId === "string"
+      ? entriesResult.leafId
+      : typeof tree.leafId === "string"
+        ? tree.leafId
+        : null;
   const branch = selectBranchMessageEntries(entries, leafId);
   const messages = branch.map((entry) => ({ ...(entry.message ?? {}), entryId: entry.id }));
   const totalCount = messages.length;

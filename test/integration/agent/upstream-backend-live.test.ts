@@ -237,7 +237,9 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
     expect(full.messages.length).toBe(full.totalCount);
     expect(full.messages.some((m) => m.role === "user")).toBe(true);
     expect(full.messages.some((m) => m.role === "assistant")).toBe(true);
-    expect(full.messages.every((m) => typeof m.entryId === "string" && m.entryId !== "")).toBe(true);
+    expect(full.messages.every((m) => typeof m.entryId === "string" && m.entryId !== "")).toBe(
+      true,
+    );
     expect(full.messages.every((m) => m.role !== "system")).toBe(true);
     expect(full.tree.leafId).toBeTruthy();
     expect(full.hasMore).toBe(false);
@@ -265,7 +267,9 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
     await waitForEvent(events, isType("message_update"), 60_000, "message_update");
     await client.followUp("and then answer this follow-up");
     await waitForEvent(events, isType("agent_settled"), 90_000, "agent_settled after follow-up");
-    const full = (await client.getFullMessages()) as { messages: Array<{ role?: string; content?: unknown }> };
+    const full = (await client.getFullMessages()) as {
+      messages: Array<{ role?: string; content?: unknown }>;
+    };
     const userTexts = full.messages
       .filter((m) => m.role === "user")
       .map((m) => JSON.stringify(m.content ?? ""));
@@ -296,5 +300,33 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
       readyTimeoutMs: 5_000,
     });
     await expect(bad.start()).rejects.toThrow(/upstream pi CLI not found/);
+  }, 30_000);
+
+  it("rawSend：原始命令出口返回完整响应，未知命令返回 success:false 而不是抛错", async () => {
+    const raw = (command: Record<string, unknown>) => client.rawSend(command as never);
+    const ok = await raw({ type: "get_available_thinking_levels" });
+    expect(ok.success).toBe(true);
+    expect(Array.isArray((ok.data as { levels?: unknown[] } | undefined)?.levels)).toBe(true);
+    const unknown = await raw({ type: "get_full_messages" });
+    expect(unknown.success).toBe(false);
+    expect(unknown.error).toMatch(/Unknown command/);
+  }, 30_000);
+
+  it("promptAndWait / waitForIdle / collectEvents：测试辅助在 agent_end 收尾", async () => {
+    const events = await client.promptAndWait("hello via promptAndWait", undefined, 90_000);
+    expect(events.some((e) => e.type === "agent_end")).toBe(true);
+    await expect(client.waitForIdle(30_000)).resolves.toBeUndefined();
+    expect(Array.isArray(await client.collectEvents(200))).toBe(true);
+  }, 120_000);
+
+  it("fork-only 方法显式抛错；channel 调用抛错；能力表是 upstream 且 channel 全关", async () => {
+    await expect(client.getTierModels()).rejects.toThrow(
+      /upstream backend: getTierModels not implemented/,
+    );
+    await expect(client.getMcpServers()).rejects.toThrow(/not implemented/);
+    await expect(client.channel("file-review").call("review.pending", {})).rejects.toThrow(
+      /not available/,
+    );
+    await expect(client.getChannelCapabilities()).resolves.toMatchObject({ backend: "upstream" });
   }, 30_000);
 });

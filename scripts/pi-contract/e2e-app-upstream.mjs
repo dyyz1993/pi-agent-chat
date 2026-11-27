@@ -118,9 +118,10 @@ function rpc(ws, method, params, timeout = 60_000) {
 }
 
 const agentEventOfType = (type) =>
-  eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event).find(
-    (event) => event?.type === type,
-  );
+  eventFrames
+    .filter((f) => f.eventType === "agent.event")
+    .map((f) => f.payload?.event)
+    .find((event) => event?.type === type);
 
 async function waitForAgentEvent(type, timeoutMs, label) {
   const start = Date.now();
@@ -130,7 +131,11 @@ async function waitForAgentEvent(type, timeoutMs, label) {
     if (Date.now() - start > timeoutMs) {
       throw new Error(
         `agent.event ${label || type} not seen within ${timeoutMs}ms; got: ${[
-...new Set(eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event?.type)),
+          ...new Set(
+            eventFrames
+              .filter((f) => f.eventType === "agent.event")
+              .map((f) => f.payload?.event?.type),
+          ),
         ].join(",")}`,
       );
     }
@@ -140,7 +145,10 @@ async function waitForAgentEvent(type, timeoutMs, label) {
 
 async function main() {
   const { values } = parseArgs({
-    options: { keep: { type: "boolean", default: false }, help: { type: "boolean", default: false } },
+    options: {
+      keep: { type: "boolean", default: false },
+      help: { type: "boolean", default: false },
+    },
   });
   if (values.help) {
     console.log("usage: node scripts/pi-contract/e2e-app-upstream.mjs [--keep]");
@@ -248,10 +256,17 @@ async function main() {
     const sessionId = created.result?.sessionId;
     const sessionPath = created.result?.sessionPath;
     ok("session.create returns id+path", Boolean(sessionId && sessionPath));
-    ok("session file with v3 header", existsSync(sessionPath) && readFileSync(sessionPath, "utf8").includes('"type":"session"'));
+    ok(
+      "session file with v3 header",
+      existsSync(sessionPath) && readFileSync(sessionPath, "utf8").includes('"type":"session"'),
+    );
 
     const started = await rpc(ws, "agent.start", { sessionId, projectPath, sessionPath });
-    ok("agent.start", started.result?.status === "started" || started.result?.agentId === sessionId, JSON.stringify(started.error ?? started.result));
+    ok(
+      "agent.start",
+      started.result?.status === "started" || started.result?.agentId === sessionId,
+      JSON.stringify(started.error ?? started.result),
+    );
 
     // 上游 CLI spawn + get_state 就绪探测由 createRpcClient 完成；
     // 能力表应立即返回 upstream 全关（壳模式）
@@ -275,15 +290,16 @@ async function main() {
     await waitForAgentEvent("agent_start", PROMPT_TIMEOUT_MS, "agent_start");
     ok("agent.event agent_start", true);
     const update = await waitForAgentEvent("message_update", PROMPT_TIMEOUT_MS, "message_update");
-    const updateOk =
-      typeof update?.message === "object" && Array.isArray(update.message?.content);
+    const updateOk = typeof update?.message === "object" && Array.isArray(update.message?.content);
     ok(
       "message_update carries fork cumulative message",
       updateOk,
       JSON.stringify({
         type: update?.type,
         messageKeys: Object.keys(update?.message ?? {}),
-        contentType: Array.isArray(update?.message?.content) ? "array" : typeof update?.message?.content,
+        contentType: Array.isArray(update?.message?.content)
+          ? "array"
+          : typeof update?.message?.content,
         assistantEvent: update?.assistantMessageEvent?.type,
       }),
     );
@@ -304,7 +320,11 @@ async function main() {
     const messages = full?.messages ?? [];
     ok("getFullMessages >= 2 messages", messages.length >= 2, `got ${messages.length}`);
     const roles = messages.map((m) => m.role);
-    ok("history has user+assistant", roles.includes("user") && roles.includes("assistant"), roles.join(","));
+    ok(
+      "history has user+assistant",
+      roles.includes("user") && roles.includes("assistant"),
+      roles.join(","),
+    );
     const assistant = messages.find((m) => m.role === "assistant");
     const assistantText = (assistant?.content ?? [])
       .map((block) => (block.type === "text" ? block.text : ""))
@@ -343,7 +363,9 @@ async function main() {
     );
 
     const seenTypes = [
-      ...new Set(eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event?.type)),
+      ...new Set(
+        eventFrames.filter((f) => f.eventType === "agent.event").map((f) => f.payload?.event?.type),
+      ),
     ];
     console.log(
       `event summary: ${eventFrames.filter((f) => f.eventType === "agent.event").length} agent.event frames (${seenTypes.join(",")})`,
@@ -353,7 +375,13 @@ async function main() {
       logStream
         .join("")
         .split("\n")
-        .filter((line) => line.includes("upstream") || line.includes("createRpcClient") || line.includes("error") || line.includes("Error"))
+        .filter(
+          (line) =>
+            line.includes("upstream") ||
+            line.includes("createRpcClient") ||
+            line.includes("error") ||
+            line.includes("Error"),
+        )
         .slice(-8)
         .join("\n") || "(no matching lines)",
     );

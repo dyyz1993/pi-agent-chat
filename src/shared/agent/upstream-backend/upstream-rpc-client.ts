@@ -20,7 +20,15 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { AgentEvent, ThinkingLevel } from "@dyyz1993/pi-agent-core";
 import type { ImageContent } from "@dyyz1993/pi-ai";
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type {
+  Channel,
+  CompactionResult,
+  ModelInfo,
+  RpcClientAPI,
+  RpcResponse,
+  RpcSessionState,
+  SessionStats,
+} from "@dyyz1993/pi-coding-agent";
 import { createLogger } from "../../lib/logger";
 import {
   flattenUpstreamTree,
@@ -44,11 +52,25 @@ const log = createLogger("upstream-client");
 const DEFAULT_READY_TIMEOUT_MS = 60_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
+/**
+ * 接缝上有、但包入口没有单独导出的返回类型，直接从 RpcClientAPI 上取，
+ * 这样适配器的返回值和 fork 客户端保持同型，漏字段编译期就会报。
+ */
+type ResultOf<K extends keyof RpcClientAPI> = RpcClientAPI[K] extends (...args: never[]) => infer R
+  ? R
+  : never;
+type BashResult = Awaited<ResultOf<"bash">>;
+type ModelCycleResult = Awaited<ResultOf<"cycleModel">>;
+type FullMessagesResult = Awaited<ResultOf<"getFullMessages">>;
+type AgentMessages = Awaited<ResultOf<"getMessages">>;
+type SlashCommands = Awaited<ResultOf<"getCommands">>;
+type RawCommand = Parameters<RpcClientAPI["rawSend"]>[0];
+
 export interface UpstreamRpcClientOptions {
   /** 上游 CLI 入口（dist/cli.js），由 server-config.upstreamPiCliPath 解析 */
   cliPath: string;
   cwd: string;
-  /** node 可执行文件；缺省 process.execPath */
+  /** node 可执行文件；缺省 PATH 上的 node（与 fork 的 RpcClient 一致） */
   nodePath?: string;
   /** app 会话文件；存在则 --session 挂载，缺省/不存在则 --no-session */
   sessionPath?: string;
@@ -85,7 +107,7 @@ function steerPayload(
     : { message: text };
 }
 
-export class UpstreamRpcClient {
+export class UpstreamRpcClient implements RpcClientAPI {
   private child: ChildProcess | null = null;
   private pending = new Map<string, PendingRequest>();
   private eventListeners = new Set<(event: AgentEvent) => void>();
@@ -134,13 +156,15 @@ export class UpstreamRpcClient {
           `(set UPSTREAM_PI_CLI_PATH or install @earendil-works/pi-coding-agent)`,
       );
     }
-    const nodePath = this.clientOptions.nodePath ?? process.execPath;
+    // 与 fork 的 RpcClient 保持一致：用 PATH 上的 node 启动 CLI（app server 本身
+    // 可能跑在 bun 上，process.execPath 不一定是 node），环境原样继承不覆盖
+    // NODE_OPTIONS。
+    const nodePath = this.clientOptions.nodePath ?? "node";
     const args = this.buildArgs();
     const child = spawn(nodePath, [this.clientOptions.cliPath, ...args], {
       cwd: this.clientOptions.cwd,
       env: {
         ...process.env,
-        NODE_OPTIONS: "--max-old-space-size=4096",
         ...(this.clientOptions.env ?? {}),
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -202,6 +226,7 @@ export class UpstreamRpcClient {
       const finish = () => {
         this.child = null;
         this.stopWaiter = null;
+        this.started = false;
         resolve();
       };
       child.once("exit", finish);
@@ -397,20 +422,11 @@ export class UpstreamRpcClient {
     await this.prompt(message);
   }
 
-  async bash(command: string): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-    // 上游 bash 响应 {output, exitCode, cancelled, truncated}；fork BashResult
-    // 是 {stdout, stderr, exitCode}——app 无 client.bash 消费方，按 fork 形状映射。
-    const result = await this.request<{
-      output?: string;
-      exitCode?: number;
-      cancelled?: boolean;
-      truncated?: boolean;
-    }>("bash", { command }, 120_000);
-    return {
-      stdout: result?.output ?? "",
-      stderr: "",
-      exitCode: result?.exitCode ?? -1,
-    };
+  async bash(command: string): Promise<BashResult> {
+    // 上游 bash 响应 {output, exitCode, cancelled, truncated}，与 fork 的
+    // BashResult 同形，原样透传。
+    const result = await this.request<Record<string, unknown>>("bash", { command }, 120_000);
+    return result as unknown as BashResult;
   }
 
   async abortBash(): Promise<void> {
@@ -419,30 +435,32 @@ export class UpstreamRpcClient {
 
   // ── 状态/模型/thinking ──
 
-  async getState(): Promise<Record<string, unknown>> {
-    return mapUpstreamState(await this.request<Record<string, unknown>>("get_state"));
+  async getState(): Promise<RpcSessionState> {
+    // 上游没有 permissionMode：这里是有意省略（见 mapUpstreamState），
+    // app 消费方把它当可选值。
+    return mapUpstreamState(
+      await this.request<Record<string, unknown>>("get_state"),
+    ) as unknown as RpcSessionState;
   }
 
-  async getAvailableModels(): Promise<Array<Record<string, unknown>>> {
+  async getAvailableModels(): Promise<ModelInfo[]> {
     return mapUpstreamModels(await this.request("get_available_models"));
   }
 
   async setModel(provider: string, modelId: string): Promise<{ provider: string; id: string }> {
-    return mapUpstreamSetModel(await this.request("set_model", { provider, modelId }), provider, modelId);
+    return mapUpstreamSetModel(
+      await this.request("set_model", { provider, modelId }),
+      provider,
+      modelId,
+    );
   }
 
-  async cycleModel(): Promise<Record<string, unknown> | null> {
+  async cycleModel(): Promise<ModelCycleResult | null> {
+    // 上游返回 {model, thinkingLevel, isScoped}，model 是完整 Model 对象
+    // （fork 的 ModelCycleResult 同型），原样透传。
     const data = await this.request<Record<string, unknown> | null>("cycle_model");
     if (!data || typeof data !== "object") return null;
-    const model = (data.model ?? {}) as Record<string, unknown>;
-    return {
-      model: {
-        provider: String(model.provider ?? ""),
-        id: String(model.id ?? ""),
-      },
-      thinkingLevel: data.thinkingLevel,
-      isScoped: data.isScoped === true,
-    };
+    return data as unknown as ModelCycleResult;
   }
 
   async setThinkingLevel(level: ThinkingLevel): Promise<void> {
@@ -467,12 +485,12 @@ export class UpstreamRpcClient {
     await this.request("set_session_name", { name });
   }
 
-  async getSessionStats(): Promise<Record<string, unknown>> {
+  async getSessionStats(): Promise<SessionStats> {
     // 上游 data 是 fork SessionStats 的子集形状（contextUsage 无
     // breakdown/providerRequest；多 toolCalls/toolResults/totalMessages）——
     // 原样透传，消费方按缺省处理。
-    const data = await this.request<Record<string, unknown>>("get_session_stats");
-    return data ?? {};
+    return ((await this.request<Record<string, unknown>>("get_session_stats")) ??
+      {}) as unknown as SessionStats;
   }
 
   async getContextUsage(): Promise<{
@@ -526,11 +544,15 @@ export class UpstreamRpcClient {
     return { path: String(data?.path ?? "") };
   }
 
-  async compact(customInstructions?: string): Promise<Record<string, unknown>> {
-    const data = await this.request<Record<string, unknown>>("compact", {
-      ...(customInstructions ? { customInstructions } : {}),
-    }, 300_000);
-    return data ?? {};
+  async compact(customInstructions?: string, timeoutMs?: number): Promise<CompactionResult> {
+    const data = await this.request<Record<string, unknown>>(
+      "compact",
+      {
+        ...(customInstructions ? { customInstructions } : {}),
+      },
+      timeoutMs ?? 300_000,
+    );
+    return (data ?? {}) as unknown as CompactionResult;
   }
 
   async setAutoCompaction(enabled: boolean): Promise<void> {
@@ -543,7 +565,10 @@ export class UpstreamRpcClient {
 
   // ── 历史读取（get_entries + get_tree → fork 响应形状） ──
 
-  private async fetchTreeWithLeaf(): Promise<{ entries: ReturnType<typeof flattenUpstreamTree>["entries"]; leafId: string | null }> {
+  private async fetchTreeWithLeaf(): Promise<{
+    entries: ReturnType<typeof flattenUpstreamTree>["entries"];
+    leafId: string | null;
+  }> {
     const data = await this.request<UpstreamTreeResult>("get_tree");
     return flattenUpstreamTree(data);
   }
@@ -564,12 +589,11 @@ export class UpstreamRpcClient {
     afterEntryId?: string;
     beforeEntryId?: string;
     limit?: number;
-  }): Promise<Record<string, unknown>> {
-    const entriesData = await this.request<Parameters<typeof mapFullMessagesFromEntries>[0]>(
-      "get_entries",
-    );
+  }): Promise<FullMessagesResult> {
+    const entriesData =
+      await this.request<Parameters<typeof mapFullMessagesFromEntries>[0]>("get_entries");
     const tree = await this.fetchTreeWithLeaf();
-    return mapFullMessagesFromEntries(entriesData, tree, options);
+    return mapFullMessagesFromEntries(entriesData, tree, options) as FullMessagesResult;
   }
 
   async getMessageNavPage(options?: {
@@ -578,9 +602,8 @@ export class UpstreamRpcClient {
     beforeEntryId?: string;
     fromStart?: boolean;
   }): Promise<Record<string, unknown>> {
-    const entriesData = await this.request<Parameters<typeof mapNavPageFromEntries>[0]>(
-      "get_entries",
-    );
+    const entriesData =
+      await this.request<Parameters<typeof mapNavPageFromEntries>[0]>("get_entries");
     return mapNavPageFromEntries(entriesData, options);
   }
 
@@ -589,19 +612,103 @@ export class UpstreamRpcClient {
     before?: number;
     after?: number;
   }): Promise<Record<string, unknown>> {
-    const entriesData = await this.request<Parameters<typeof mapAroundFromEntries>[0]>(
-      "get_entries",
-    );
+    const entriesData =
+      await this.request<Parameters<typeof mapAroundFromEntries>[0]>("get_entries");
     return mapAroundFromEntries(entriesData, options);
   }
 
-  async getMessages(): Promise<Array<Record<string, unknown>>> {
-    return mapMessagesFromGetMessages(await this.request("get_messages"));
+  async getMessages(): Promise<AgentMessages> {
+    return mapMessagesFromGetMessages(
+      await this.request("get_messages"),
+    ) as unknown as AgentMessages;
   }
 
-  async getCommands(): Promise<Array<Record<string, unknown>>> {
+  async getCommands(): Promise<SlashCommands> {
     const data = await this.request<{ commands?: Array<Record<string, unknown>> }>("get_commands");
-    return Array.isArray(data?.commands) ? data.commands : [];
+    return (Array.isArray(data?.commands) ? data.commands : []) as unknown as SlashCommands;
+  }
+
+  // ── 原始协议出口 / 测试辅助 ──
+
+  /** 原始命令出口：调用方自己负责命令名和参数形状，拿到完整的 RpcResponse。 */
+  async rawSend(command: RawCommand): Promise<RpcResponse> {
+    const {
+      id: _ignored,
+      type,
+      ...params
+    } = command as { id?: unknown; type: string } & Record<string, unknown>;
+    try {
+      const data = await this.request(type, params);
+      return { command: type, success: true, data } as RpcResponse;
+    } catch (err) {
+      return {
+        command: type,
+        success: false,
+        error: err instanceof Error ? err.message : String(err),
+      } as RpcResponse;
+    }
+  }
+
+  /** 等到会话空闲：不在流式、不在压缩、没有排队消息。 */
+  async waitForIdle(timeout = 30_000): Promise<void> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const state = await this.request<Record<string, unknown>>("get_state");
+      if (
+        state.isStreaming !== true &&
+        state.isCompacting !== true &&
+        (state.pendingMessageCount ?? 0) === 0
+      ) {
+        return;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`upstream backend: session not idle within ${timeout}ms`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  /** 收集一段时间内的事件（测试辅助）。 */
+  async collectEvents(timeout = 1000): Promise<AgentEvent[]> {
+    const collected: AgentEvent[] = [];
+    const off = this.onEvent((event) => collected.push(event));
+    await new Promise((resolve) => setTimeout(resolve, timeout));
+    off();
+    return collected;
+  }
+
+  /**
+   * 发送一条消息并等到本轮结束（agent_end，与 fork 的测试辅助同语义；上游随后的
+   * agent_settled 不在 fork 的 AgentEvent 类型里，这里不等它），返回期间收到的事件。
+   */
+  async promptAndWait(
+    message: string,
+    images?: ImageContent[],
+    timeout = 120_000,
+  ): Promise<AgentEvent[]> {
+    const collected: AgentEvent[] = [];
+    const off = this.onEvent((event) => collected.push(event));
+    let settle: { resolve: () => void; reject: (err: Error) => void } | undefined;
+    const done = new Promise<void>((resolve, reject) => {
+      settle = { resolve, reject };
+    });
+    const offSettled = this.onEvent((event) => {
+      if (event.type === "agent_end") settle?.resolve();
+    });
+    const timer = setTimeout(
+      () =>
+        settle?.reject(new Error(`upstream backend: promptAndWait timed out after ${timeout}ms`)),
+      timeout,
+    );
+    try {
+      await this.prompt(message, images);
+      await done;
+      return collected;
+    } finally {
+      clearTimeout(timer);
+      off();
+      offSettled();
+    }
   }
 
   // ── 壳模式：channel 全部不可用 + 能力表 ──
@@ -610,13 +717,7 @@ export class UpstreamRpcClient {
     return upstreamCapabilities() as unknown as Record<string, unknown>;
   }
 
-  channel(name: string): {
-    name: string;
-    send: () => Promise<void>;
-    onReceive: (handler: (data: unknown) => void) => unknown;
-    invoke: (data: unknown, timeoutMs?: number) => Promise<unknown>;
-    call: (method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<unknown>;
-  } {
+  channel(name: string): Pick<Channel, "name" | "send" | "onReceive" | "invoke" | "call"> {
     const channelName = name;
     return {
       name: channelName,
@@ -755,9 +856,26 @@ export class UpstreamRpcClient {
   async setPermissionMode(): Promise<never> {
     notImplemented("setPermissionMode");
   }
+  async getMcpServers(): Promise<never> {
+    notImplemented("getMcpServers");
+  }
+  async toggleMcpServer(): Promise<never> {
+    notImplemented("toggleMcpServer");
+  }
+  async restartMcpServer(): Promise<never> {
+    notImplemented("restartMcpServer");
+  }
+  /** 远程工具回调在本后端没有来源：登记即丢弃，返回空退订函数。 */
+  onRemoteToolCall(): () => void {
+    log.warn("[upstream] remote tool calls are not available on this backend");
+    return () => {};
+  }
+  sendRemoteToolResult(): void {
+    notImplemented("sendRemoteToolResult");
+  }
 }
 
-/** 接缝转换：process-manager 以 RpcClientAPI 消费 */
+/** 接缝转换：UpstreamRpcClient 结构上就是 RpcClientAPI，不需要强转。 */
 export function asRpcClientAPI(client: UpstreamRpcClient): RpcClientAPI {
-  return client as unknown as RpcClientAPI;
+  return client;
 }

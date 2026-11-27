@@ -60,15 +60,21 @@ describe("agentBackend selection（server-config）", () => {
     );
     const defaulted = mod.resolveUpstreamPiCliPath({}, "/app-root");
     expect(defaulted).toBe(
-      path.join("/app-root", "node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js"),
+      path.join(
+        "/app-root",
+        "node_modules",
+        "@earendil-works",
+        "pi-coding-agent",
+        "dist",
+        "cli.js",
+      ),
     );
   });
 
   it("upstream 分支的 CLI 存在性由 UpstreamRpcClient.start 校验：缺失时报清晰错误", async () => {
     // 真实安装存在时不校验默认路径；用不存在的路径证明错误信息可行动
-    const { UpstreamRpcClient } = await import(
-      "../../../src/shared/agent/upstream-backend/upstream-rpc-client"
-    );
+    const { UpstreamRpcClient } =
+      await import("../../../src/shared/agent/upstream-backend/upstream-rpc-client");
     const client = new UpstreamRpcClient({
       cliPath: path.join("/no-such-dir", "cli.js"),
       cwd: "/no-such-cwd",
