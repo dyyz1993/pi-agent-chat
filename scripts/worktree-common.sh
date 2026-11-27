@@ -312,6 +312,11 @@ wt_write_app_env() {
   if [ -n "$agent_dir" ]; then
     echo "PI_CODING_AGENT_DIR=${agent_dir}" >> "${target_env}.tmp"
   fi
+  # .env 每次都从主仓重新生成：只对这套栈生效的运行时开关不能被冲掉，
+  # 从现有 worktree .env 里原样带回。
+  if [ -f "$target_env" ]; then
+    grep -E '^(PI_BACKEND|PI_WARM_POOL)=' "$target_env" 2>/dev/null >> "${target_env}.tmp"
+  fi
   mv "${target_env}.tmp" "$target_env"
 }
 

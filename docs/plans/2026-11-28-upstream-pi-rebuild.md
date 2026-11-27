@@ -1,0 +1,178 @@
+# 上游原装 pi + 扩展包：Step 0–1 验收包
+
+> 分支 `rebuild/upstream-pi`（worktree `~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi`），自 `master` 的 `e51df8db` 起 5 个提交，未 push、未合并。
+> 本文是该 change set 的 validation packet：自动测试、人工验收、证据、边界用例、未测风险。
+> 耗时数字旁的"负载 N"是 `uptime` 的 1 分钟均值（12 核机器，当天长期 250–800），不能当基线。
+
+## 目标与范围
+
+把底层运行时从 pi 的 fork 换成**上游原装 `@earendil-works/pi-coding-agent`**，fork 的功能改成一个独立的扩展包，核心零补丁。本验收包只覆盖：
+
+- **Step 0**：改代码之前，先把 app 依赖的契约和现有测试固化成可对账的基线。
+- **Step 1**：app 能在 `PI_BACKEND=upstream`（上游原装、零产品插件）上跑通裸聊天。
+
+不在范围内：产品插件迁移、旧会话迁移、远程 SSH / 沙箱下的上游后端、发布链路。
+
+## 已定决策（2026-11-28，用户拍板）
+
+| 决策       | 结论                                                         |
+| ---------- | ------------------------------------------------------------ |
+| 路线       | 上游原装 + 扩展包，fork 核心补丁清零                         |
+| 分支导航   | 改用上游的 fork 模型（"回到某节点"= 从那里分叉新会话）       |
+| ion        | 保留现有适配，不新增投入                                     |
+| 运行时形态 | 本轮保留"子进程 + RPC"边界；进程内 SDK / Pi Durable 留作后续 |
+
+## Step 0：改代码之前的基线
+
+### 契约对账
+
+工具 `scripts/pi-contract/`：本地假模型服务（OpenAI 兼容，按对话内容路由）+ 同一份脚本场景分别对两个 CLI 以 `--mode rpc` 回放 + 形状 diff。夹具在 `test/fixtures/pi-contract/`（只含形状，不含内容和路径），守卫测试 `test/regression/agent/pi-contract-baseline.test.ts`（已验证：篡改夹具会变红）。
+
+| 指标                               | 实测结果                                                                                                                                                                          |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 两边都支持的命令                   | 22 条，其中 7 条返回形状变了                                                                                                                                                      |
+| 只有 fork 有                       | 9 条：`get_active_tools`、`get_context_usage`、`get_full_messages`、`get_queue`、`get_system_prompt`、`get_tier_models`、`get_tools`、`get_tree_with_leaf`、`set_permission_mode` |
+| 只有上游有                         | 2 条：`get_available_thinking_levels`、`get_entries`                                                                                                                              |
+| 事件类型                           | fork 13 种、上游 14 种；fork 独有 `ready`、`custom_entry`；上游独有 `agent_settled`、`bash_execution_update`、`tool_execution_update`                                             |
+| channel（fork 加载全部 23 个插件） | 30 个只读探测，23 个有回复；上游 0 个                                                                                                                                             |
+| 未知命令                           | fork 回错误但不回显请求 id；上游带 id 回错误                                                                                                                                      |
+
+### 旧会话兼容性（上游 1.6.1 读 fork 写的会话，15 个真实样本）
+
+| 情况                             | 数量                              | 上游的表现                   |
+| -------------------------------- | --------------------------------- | ---------------------------- |
+| v3 主体                          | —                                 | 完整解析，条目零丢失，不改写 |
+| 首行不是会话头                   | 613 个（4.5%）                    | 拒绝加载                     |
+| 末尾是 `leaf_pointer`            | 121 个（0.9%）                    | 能加载，但上下文为空         |
+| 末尾是 `delegate_info`           | 9 个                              | 同上                         |
+| `system_event` / `deletion` 条目 | 少量                              | 被丢弃出上下文               |
+| v1 格式                          | 1201 个（全是无消息的元数据文件） | 打开即迁移改写               |
+
+结论：切换前必须备份 `~/.pi/agent/sessions`，并跑一次性迁移（尚未实现）。
+
+### 现有测试基线
+
+`master` 同一提交：408 个文件、3764 个用例，3760 通过、3 跳过；唯一的失败是负载 800 下的纯计时断言（`getFullMessages-cache.test.ts` 热缓存 <5ms），单跑 20 次全过。**没有真实的代码失败。**
+
+## Step 1：`PI_BACKEND=upstream`
+
+### 改了什么
+
+- `package.json`：`@earendil-works/pi-coding-agent` 精确版本 `1.6.1`。
+- `src/shared/agent/upstream-backend/`：挂在 `RpcClientAPI` 接缝后面的适配器，和 ion 后端同构——传输 + 声明式映射 + 能力开关，不做业务 shim。`UpstreamRpcClient implements RpcClientAPI`，由编译器把关。
+- `process-manager.ts` 的 `createRpcClient`：加 upstream 分支；`pi` 和 `ion` 路径零变化。
+- 默认后端仍是 `pi`。
+- `scripts/worktree-common.sh`：`worktree-dev.sh` 每次都从主仓重新生成 worktree 的 `.env`，原先会把本地加的 `PI_BACKEND` / `PI_WARM_POOL` 冲掉；现在这两类开关会从现有 `.env` 原样带回。其它键的行为不变。
+
+### 明确没做（调用即抛 `upstream backend: <method> not implemented`）
+
+fork 独有的 9 条命令里，Step 1 只映射了有上游等价物的：`get_full_messages` 系列（基于 `get_entries` + `get_tree`）、`get_tree_with_leaf`、`get_context_usage`。其余（档位、权限模式、树导航/回滚、快照 diff、扩展/技能/Agent 面板、queue、MCP、远程工具、全部 channel）留给扩展包的桥接层；插件面板由壳模式自动隐藏。
+
+### 自动测试
+
+| 项                                                     | 结果                                                                                                                                                                                                                                                         | 证据                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| 全量 unit + integration + regression + smoke           | 412 文件：411 通过、1 跳过；3826 用例：3823 通过、3 跳过；**0 失败**                                                                                                                                                                                         | `logs/step1-vitest.log`、`logs/step1-vitest.json`（负载 274–303，271s） |
+| `test/unit/utils/upstream-backend.test.ts`             | 24 通过。输入是两个运行时的真实帧（`test/fixtures/pi-contract/raw/`）                                                                                                                                                                                        | 同上                                                                    |
+| `test/unit/utils/upstream-backend-config.test.ts`      | 4 通过（缺省 `pi`、`PI_BACKEND=upstream`、路径解析、缺路径报错）                                                                                                                                                                                             | 同上                                                                    |
+| `test/integration/agent/upstream-backend-live.test.ts` | 11 通过。真实上游 CLI + 假模型 + 隔离 agent dir：start、prompt、steer、followUp、abort、getState、getTree、getFullMessages、rawSend、测试辅助、显式未实现                                                                                                    | 同上                                                                    |
+| 守卫测试 `pi-contract-baseline.test.ts`                | 7 通过；篡改夹具后 2 个失败，恢复后全绿                                                                                                                                                                                                                      | 同上                                                                    |
+| 类型检查                                               | `bunx tsc --noEmit -p tsconfig.json` 0 error                                                                                                                                                                                                                 | 终端输出                                                                |
+| lint                                                   | eslint 0 error 0 warning                                                                                                                                                                                                                                     | 终端输出                                                                |
+| 端到端（WS 层，零 token）                              | `node scripts/pi-contract/e2e-app-upstream.mjs`：16 项通过、0 失败。隔离的 app server（`PI_BACKEND=upstream`）+ 假模型：`session.create` → `agent.start` → 能力表全关 → `agent.send` → 流式事件 → `agent.getFullMessages` → `agent.stop` → 会话 JSONL 有消息 | 终端输出，主会话独立复跑                                                |
+
+子任务自报通过的结果，主会话都整文件重跑过；审查中发现并修正的问题见提交 `ddbc9d17` 的说明（强转藏住的 9 个漏实现方法、10 处类型不匹配、解释器选错、lockfile 镜像污染）。
+
+## 人工验收用例
+
+状态全部为 **pending**，需要你本人执行。
+
+### Setup
+
+全程用隔离的配置目录和 agent 目录：脚本会把凭据、模型配置和 skills / agents 软链进来，但**不会拷贝旧会话**，所以不会碰 `~/.pi/chat/config.json` 和 `~/.pi/agent/sessions`。
+
+```bash
+W=~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi
+
+# 1. 生成 .env 和端口登记（不启动）
+"$W/scripts/worktree-dev.sh" "$W" --no-start
+
+# 2. 在 worktree 的 .env（已 gitignore）末尾加两行
+printf '\nPI_BACKEND=upstream\nPI_WARM_POOL=off\n' >> "$W/.env"
+
+# 3. 启动（API 3101，页面 5174）；重启会重写 .env，但这两行会被保留
+"$W/scripts/worktree-dev.sh" "$W"
+```
+
+打开 <http://localhost:5174/>。这套栈由 launchd 托管，停止用启动时打印的那条命令：
+
+```bash
+xargs -n1 launchctl remove < "$W/.worktree-dev.labels"
+```
+
+这份 Setup 已由主会话在 2026-11-28 实际走通：`worktree-dev.sh` 健康检查通过，经 WS 调 `session.create` → `agent.start` → `agent.getChannelCapabilities`，返回 `backend=upstream`、可用 channel 数 0，`logs/dev.log` 出现 `[createRpcClient] upstream mode`，CLI 1.1s 就绪，无 ERROR。
+
+### 用例
+
+| #   | 步骤                                                     | 预期                                                                                                 | 证据                  | 状态    |
+| --- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------- | ------- |
+| A1  | 新建会话，发一条普通消息                                 | 回复逐段流式出现，没有整段一次性蹦出，也没有空白                                                     | 截图 + `logs/dev.log` | pending |
+| A2  | 让模型调用一次工具（例如"列出当前目录"）                 | 工具卡出现，结束后输出可见                                                                           | 截图                  | pending |
+| A3  | 回复进行中点停止                                         | 立即停下，状态回到空闲，没有卡在"生成中"                                                             | 截图                  | pending |
+| A4  | 对话几轮后刷新页面                                       | 历史完整恢复，顺序正确，不丢首条                                                                     | 截图                  | pending |
+| A5  | 看右侧面板                                               | Goal / Learning / Rules / 变更审查 / 快照 / Hooks / Loops / LSP / MCP 等插件面板被隐藏；Git 面板仍在 | 截图                  | pending |
+| A6  | 切换模型再发一条                                         | 生效，回复正常                                                                                       | 截图                  | pending |
+| A7  | 侧栏切换到另一个会话再切回                               | 历史正确，不串会话                                                                                   | 截图                  | pending |
+| A8  | 手机视口（390×844）重复 A1                               | 右侧图标栏在，发送可点                                                                               | 截图                  | pending |
+| N1  | 把 `.env` 里的 `PI_BACKEND=upstream` 删掉重启            | 回到 fork 后端，插件面板全部回来，行为和现在线上一致                                                 | 截图                  | pending |
+| N2  | 把 `UPSTREAM_PI_CLI_PATH` 指到一个不存在的路径再新建会话 | `agent.start` 报"upstream pi CLI not found"，页面不白屏                                              | 截图 + 日志           | pending |
+
+验收完执行上面的 launchctl 停止命令，并把 `.env` 里的 `PI_BACKEND=upstream` 删掉，这套栈就回到 fork 后端。
+
+## 边界与反向用例（已自动覆盖）
+
+- 未知命令：上游带 id 回 `Unknown command`；`rawSend` 返回 `success:false` 而不是抛错。
+- 上游新增事件（`agent_settled`、`tool_execution_update`、`bash_execution_update`）：透传，前端忽略。
+- 上游的 `role:"system"` 消息事件：显式丢弃并记账，不会渲染成消息。
+- `message_update` 只发增量：适配器累积成 fork 的形状；`toolcall_delta` 中途不是合法 JSON 时保留上一次可解析的参数。
+- 缺字段的帧、空树、嵌套树转平铺：单测有用例。
+- 上游包未安装：live 集成测试整文件跳过，不影响其它套件（CI 规则）。
+
+## 未测风险
+
+1. **预热进程池**：所有验证都关着 `PI_WARM_POOL`。预热路径给上游 CLI 传 `--no-session`、再 `switch_session` 挂载真实会话，这条链路没有测过。
+2. **真实模型**：全部验证用假模型。真实 provider 下的流式分片、thinking 块、图片输入没有测。
+3. **浏览器层**：没有跑 Playwright。渲染端对上游事件的容忍度只靠 WS 层推断。
+4. **旧会话**：用上游后端打开 fork 写的旧会话没有测，已知有 4 类坑（见上）。验收步骤特意避开。
+5. **`extension_ui_request`**（上游的扩展 UI 子协议）：没有映射，`respondUI` 只打日志。零插件时不会触发；接扩展包时必须补。
+6. **打包发布**：上游 CLI 路径默认相对 app 根的 `node_modules`，桌面端和 Docker 镜像里的布局没有验证。
+7. **历史分页映射**：client 侧 `getFullMessages` 三件套是基于 `get_entries` 的最小映射，app 在 pi 路径下不调用它们（走直读 JSONL）；只有集成测试覆盖，没有在长会话上验证过分页语义。
+8. **性能**：没有做新旧对照。当天负载太高，耗时数字不可用。
+
+## 下一步（未开始）
+
+1. 扩展包的桥接层：app 与 CLI 子进程之间多开一根 stdio 管道，扩展侧 `registerChannel`、app 侧 `channel.call`，名字和方法与现在一致，app 的 handler 不用改。
+2. 会话迁移工具：修首行、处理末尾 `leaf_pointer` / `delegate_info`、转换 `system_event` / `deletion`，带 dry-run 和备份。
+3. 插件分批迁移：基础小件 → 文件安全 → 编排 → 规则/定时/远程 → goal / learning / LSP。
+4. 在负载正常时补性能对照（进会话、首字、长会话内存，p50/p95）。
+
+## 复跑命令
+
+```bash
+cd ~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi
+
+# 契约捕获（对两个运行时各跑一遍，再 diff）
+node scripts/pi-contract/capture-rpc.mjs --cli node_modules/@dyyz1993/pi-coding-agent/dist/cli.js \
+  --label fork-bare --out logs/pi-contract --probe-channels
+node scripts/pi-contract/capture-rpc.mjs --cli node_modules/@earendil-works/pi-coding-agent/dist/cli.js \
+  --label upstream-161 --out logs/pi-contract --probe-channels
+node scripts/pi-contract/diff-captures.mjs --a logs/pi-contract/fork-bare.summary.json \
+  --b logs/pi-contract/upstream-161.summary.json --labels fork,upstream
+
+# 上游后端相关测试
+bunx vitest run test/unit/utils/upstream-backend.test.ts test/unit/utils/upstream-backend-config.test.ts \
+  test/integration/agent/upstream-backend-live.test.ts test/regression/agent/pi-contract-baseline.test.ts --maxWorkers=2
+
+# 端到端
+node scripts/pi-contract/e2e-app-upstream.mjs
+```
