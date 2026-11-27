@@ -1,0 +1,802 @@
+{
+  "label": "fork-bare",
+  "package": {
+    "name": "@dyyz1993/pi-coding-agent",
+    "version": "0.78.14"
+  },
+  "startedAt": "2026-11-27T18:15:24.417Z",
+  "channelProbes": [],
+  "commands": [
+    {
+      "step": "state",
+      "type": "get_state",
+      "success": true,
+      "durationMs": 4,
+      "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,pendingUIRequests:[],permissionMode:string,sessionFile:string,sessionId:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "models",
+      "type": "get_available_models",
+      "success": true,
+      "durationMs": 108,
+      "dataShape": "{command:\"get_available_models\",data:{models:[{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "set_model",
+      "type": "set_model",
+      "success": true,
+      "durationMs": 452,
+      "dataShape": "{command:\"set_model\",data:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "thinking_levels",
+      "type": "get_available_thinking_levels",
+      "success": false,
+      "error": "Unknown command: get_available_thinking_levels",
+      "durationMs": 7,
+      "dataShape": "{command:\"get_available_thinking_levels\",error:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_name",
+      "type": "set_session_name",
+      "success": true,
+      "durationMs": 20,
+      "dataShape": "{command:\"set_session_name\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "text_turn",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 12,
+      "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_messages",
+      "type": "get_messages",
+      "success": true,
+      "durationMs": 41,
+      "dataShape": "{command:\"get_messages\",data:{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_full_messages",
+      "type": "get_full_messages",
+      "success": true,
+      "durationMs": 39,
+      "dataShape": "{command:\"get_full_messages\",data:{compactionEntries:[],customEntries:[{customType:\"provider_request_context_usage\",data:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"write\",tokens:number}],topLevelKeys:[string],version:number},id:string,timestamp:number}],hasMore:boolean,messages:[{content:[{text:string,type:\"text\"}],entryId:string,role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],entryId:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],nextCursor:null,totalCount:number,tree:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"message\"}|{id:string,label:string,parentId:string,type:\"custom\"}],leafId:string}},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_entries",
+      "type": "get_entries",
+      "success": false,
+      "error": "Unknown command: get_entries",
+      "durationMs": 17,
+      "dataShape": "{command:\"get_entries\",error:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_tree",
+      "type": "get_tree",
+      "success": true,
+      "durationMs": 8,
+      "dataShape": "{command:\"get_tree\",data:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"message\"}|{id:string,label:string,parentId:string,type:\"custom\"}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_tree_with_leaf",
+      "type": "get_tree_with_leaf",
+      "success": true,
+      "durationMs": 7,
+      "dataShape": "{command:\"get_tree_with_leaf\",data:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"message\"}|{id:string,label:string,parentId:string,type:\"custom\"}],leafId:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_last_assistant_text",
+      "type": "get_last_assistant_text",
+      "success": true,
+      "durationMs": 54,
+      "dataShape": "{command:\"get_last_assistant_text\",data:{text:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_stats",
+      "type": "get_session_stats",
+      "success": true,
+      "durationMs": 108,
+      "dataShape": "{command:\"get_session_stats\",data:{assistantMessages:number,contextUsage:{breakdown:[{estimated:boolean,id:string,label:string,source:\"core\",tokens:number}|{estimated:boolean,id:string,label:string,source:\"extension\",tokens:number}],contextWindow:number,percent:number,providerRequest:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"write\",tokens:number}],topLevelKeys:[string],version:number},tokens:number},cost:number,sessionFile:string,sessionId:string,tokens:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},toolCalls:number,toolResults:number,totalMessages:number,userMessages:number},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "context_usage",
+      "type": "get_context_usage",
+      "success": true,
+      "durationMs": 27,
+      "dataShape": "{command:\"get_context_usage\",data:{breakdown:[{estimated:boolean,id:string,label:string,source:\"core\",tokens:number}|{estimated:boolean,id:string,label:string,source:\"extension\",tokens:number}],contextWindow:number,percent:number,providerRequest:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"write\",tokens:number}],topLevelKeys:[string],version:number},tokens:number},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "system_prompt",
+      "type": "get_system_prompt",
+      "success": true,
+      "durationMs": 113,
+      "dataShape": "{command:\"get_system_prompt\",data:{appendSystemPrompt:[],systemPrompt:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tools",
+      "type": "get_tools",
+      "success": true,
+      "durationMs": 21,
+      "dataShape": "{command:\"get_tools\",data:{tools:[]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "active_tools",
+      "type": "get_active_tools",
+      "success": true,
+      "durationMs": 4,
+      "dataShape": "{command:\"get_active_tools\",data:{toolNames:[string]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "commands",
+      "type": "get_commands",
+      "success": true,
+      "durationMs": 155,
+      "dataShape": "{command:\"get_commands\",data:{commands:[{description:string,name:\"skill:1password\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:agent-browser\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:self-reflection\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:agent-test-harness\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:ai-social-media-content\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:ai-voice-cloning\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:aminer-data-search\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:apify-market-research\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:apple-container-worktree-sandbox\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:architecture-designer\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:asc-automate\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:automation-workflows\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:backtest-expert\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:blog-writer\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:bot-detection-defense\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:brainstorming\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:browser-panel-ops\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:cdp-stealth-attack\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:chrome-cookie-export\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:clawdefender\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:cloudflare-deploy\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:cloudflare-hono-isr\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:Code\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:code-doctor\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:code-review-excellence\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:content-research-writer\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:content-strategy\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:copywriting\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:dami\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:dami-dev\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:docs-demo\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:doubao-img2img\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:drel-app-development\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:edgeone-pages-deploy\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:eslint-rule-creator\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:executing-plans\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:feishu-chat-history\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:feishu-cron-reminder\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:feishu-doc\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:feishu-perm\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:feishu-screenshot\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:feishu-send-file\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:FFmpeg Video Editor\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-code-connect\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-code-workflows\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-create-new-file\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-design-to-code\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-generate-design\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-generate-diagram\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-generate-library\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-generative-plugins\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-implement-motion\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-shaders\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-spec\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-use\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-use-figjam\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-use-motion\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:figma-use-slides\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:git-essentials\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-core\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-frameworks\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-performance\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-plugins\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-react\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-scrolltrigger\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-timeline\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:gsap-utils\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:herdr\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:html-benchmark\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:hyperframes\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:interview-designer\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:ion-module-prototyper\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:ios-debugger-agent\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:iphone-use\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:mac-computer-use\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:make-pr\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:Market Research\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:miniprogram-development\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:minitool-zip-builder\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:module-creator\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:multi-agent-orchestration\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:obsidian-ontology-sync\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:opencode-controller\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:phaser-gamedev\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-agent-integration\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-cli-reference\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-fullstack-debug\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-project-dev\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-rpc-module-dev\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-template-create\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:pi-template-dev\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:project-setup-guide\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:redapp-cli\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:remotion-best-practices\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:research\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:research-paper-writer\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:rust-browser\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:saas-multitenant\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:security-auditor\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:self-improvement\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:Self-Improving Agent (With Self-Reflection)\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:SEO (Site Audit + Content Writer + Competitor Analysis)\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:seo-content-writer\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:session-logs\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:skill-creator\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:skill-vetter\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:social-content\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:Social Media Scheduler\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:supabase-postgres-best-practices\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:template-sync\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:timing-prophet\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:tmux\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:ui-accept\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:ui-ux-pro-max\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:validator-creator\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:video-frames\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:video-report\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:web-renderer-test\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:wechatide-skill\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:whisper\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:workctl\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:writing-docs\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:Writing Hookify Rules\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:writing-plans\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:xbrowser\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:xcodebuildmcp-cli\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}|{description:string,name:\"skill:xhs-feed-publish\",source:\"skill\",sourceInfo:{baseDir:string,origin:string,path:string,scope:string,source:\"auto\"}}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tool_turn",
+      "type": "abort",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tool_turn",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 73,
+      "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 15,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_while_streaming",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 5,
+      "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_while_streaming",
+      "type": "follow_up",
+      "success": true,
+      "durationMs": 17,
+      "dataShape": "{command:\"follow_up\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steer_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 5,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steer_while_streaming",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 79,
+      "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steer_while_streaming",
+      "type": "steer",
+      "success": true,
+      "durationMs": 8,
+      "dataShape": "{command:\"steer\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "abort_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 4,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "abort_while_streaming",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 20,
+      "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "abort_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 22,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "queue",
+      "type": "get_queue",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_queue\",data:{followUp:[],steering:[]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steering_mode",
+      "type": "set_steering_mode",
+      "success": true,
+      "durationMs": 3,
+      "dataShape": "{command:\"set_steering_mode\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_mode",
+      "type": "set_follow_up_mode",
+      "success": true,
+      "durationMs": 4,
+      "dataShape": "{command:\"set_follow_up_mode\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "auto_compaction",
+      "type": "set_auto_compaction",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"set_auto_compaction\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "auto_retry",
+      "type": "set_auto_retry",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"set_auto_retry\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tier_models",
+      "type": "get_tier_models",
+      "success": true,
+      "durationMs": 7,
+      "dataShape": "{command:\"get_tier_models\",data:{models:{fast:string,max:string,pro:string}},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "permission_mode",
+      "type": "set_permission_mode",
+      "success": true,
+      "durationMs": 9,
+      "dataShape": "{command:\"set_permission_mode\",data:{mode:\"normal\"},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "direct_bash",
+      "type": "bash",
+      "success": true,
+      "durationMs": 172,
+      "dataShape": "{command:\"bash\",data:{cancelled:boolean,exitCode:number,output:string,truncated:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "fork",
+      "success": false,
+      "error": "Invalid entry ID for forking",
+      "durationMs": 6,
+      "dataShape": "{command:\"fork\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "get_fork_messages",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"get_fork_messages\",data:{messages:[{entryId:string,text:string}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "clone",
+      "success": true,
+      "durationMs": 107,
+      "dataShape": "{command:\"clone\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "new_session",
+      "success": true,
+      "durationMs": 78,
+      "dataShape": "{command:\"new_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "switch_session",
+      "success": true,
+      "durationMs": 14,
+      "dataShape": "{command:\"switch_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "get_messages",
+      "success": true,
+      "durationMs": 4,
+      "dataShape": "{command:\"get_messages\",data:{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{cancelled:boolean,command:\"echo bash-ran\",excludeFromContext:boolean,exitCode:number,output:string,role:\"bashExecution\",timestamp:number,truncated:boolean}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "state_after",
+      "type": "get_state",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,pendingUIRequests:[],permissionMode:string,sessionFile:string,sessionId:string,sessionName:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
+    }
+  ],
+  "stepErrors": [],
+  "events": {
+    "total": 225,
+    "sequence": [
+      "ready",
+      "custom_entry",
+      "session_info_changed",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "tool_execution_start",
+      "tool_execution_end",
+      "message_start",
+      "message_end",
+      "turn_end",
+      "turn_start",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "queue_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "turn_start",
+      "queue_update",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "queue_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "turn_start",
+      "queue_update",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end"
+    ],
+    "sequenceByStep": {
+      "boot": [
+        "ready"
+      ],
+      "set_model": [
+        "custom_entry"
+      ],
+      "session_name": [
+        "session_info_changed"
+      ],
+      "text_turn": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×6",
+        "message_end",
+        "turn_end",
+        "agent_end"
+      ],
+      "tool_turn": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×3",
+        "message_end",
+        "tool_execution_start",
+        "tool_execution_end",
+        "message_start",
+        "message_end",
+        "turn_end",
+        "turn_start",
+        "message_start",
+        "message_update×10",
+        "message_end",
+        "turn_end",
+        "agent_end"
+      ],
+      "follow_up_while_streaming": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×2",
+        "queue_update",
+        "message_update×60",
+        "message_end",
+        "turn_end",
+        "turn_start",
+        "queue_update",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×6",
+        "message_end",
+        "turn_end",
+        "agent_end"
+      ],
+      "steer_while_streaming": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×2",
+        "queue_update",
+        "message_update×60",
+        "message_end",
+        "turn_end",
+        "turn_start",
+        "queue_update",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×6",
+        "message_end",
+        "turn_end",
+        "agent_end"
+      ],
+      "abort_while_streaming": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×3",
+        "message_end",
+        "turn_end",
+        "agent_end"
+      ]
+    },
+    "counts": {
+      "ready": 1,
+      "custom_entry": 1,
+      "session_info_changed": 1,
+      "agent_start": 5,
+      "turn_start": 8,
+      "message_start": 16,
+      "message_end": 16,
+      "message_update": 158,
+      "turn_end": 8,
+      "agent_end": 5,
+      "tool_execution_start": 1,
+      "tool_execution_end": 1,
+      "queue_update": 4
+    },
+    "shapes": {
+      "ready": [
+        "{type:\"ready\"}"
+      ],
+      "custom_entry": [
+        "{customType:\"model_changed\",data:{modelId:string,previousModelId:string,previousProvider:string,provider:\"mock\",source:\"set\"},id:string,type:\"custom_entry\"}"
+      ],
+      "session_info_changed": [
+        "{name:\"contract capture\",type:\"session_info_changed\"}"
+      ],
+      "agent_start": [
+        "{type:\"agent_start\"}"
+      ],
+      "turn_start": [
+        "{type:\"turn_start\"}"
+      ],
+      "message_start": [
+        "{message:{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number},type:\"message_start\"}",
+        "{message:{api:\"openai-completions\",content:[],model:string,provider:\"mock\",role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_start\"}",
+        "{message:{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string},type:\"message_start\"}"
+      ],
+      "message_end": [
+        "{entryId:string,message:{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number},type:\"message_end\"}",
+        "{entryId:string,message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_end\"}",
+        "{entryId:string,message:{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_end\"}",
+        "{entryId:string,message:{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string},type:\"message_end\"}"
+      ],
+      "message_update": [
+        "{assistantMessageEvent:{contentIndex:number,partial:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"text_start\"},message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_update\"}",
+        "{assistantMessageEvent:{contentIndex:number,delta:string,partial:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"text_delta\"},message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_update\"}",
+        "{assistantMessageEvent:{content:string,contentIndex:number,partial:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"text_end\"},message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_update\"}",
+        "{assistantMessageEvent:{contentIndex:number,partial:{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"toolcall_start\"},message:{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_update\"}"
+      ],
+      "turn_end": [
+        "{message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},toolResults:[],type:\"turn_end\"}",
+        "{message:{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},toolResults:[{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}],type:\"turn_end\"}",
+        "{message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},toolResults:[],type:\"turn_end\"}"
+      ],
+      "agent_end": [
+        "{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}",
+        "{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}",
+        "{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}"
+      ],
+      "tool_execution_start": [
+        "{args:{command:\"echo mock-tool-ran\"},timestamp:number,toolCallId:string,toolName:string,type:\"tool_execution_start\"}"
+      ],
+      "tool_execution_end": [
+        "{durationMs:number,isError:boolean,result:{content:[{text:string,type:\"text\"}],details:{}},timestamp:number,toolCallId:string,toolName:string,type:\"tool_execution_end\"}"
+      ],
+      "queue_update": [
+        "{followUp:[string],steering:[],type:\"queue_update\"}",
+        "{followUp:[],steering:[],type:\"queue_update\"}",
+        "{followUp:[],steering:[string],type:\"queue_update\"}"
+      ]
+    },
+    "firstSeenMs": {
+      "ready": 15008,
+      "custom_entry": 15563,
+      "session_info_changed": 15615,
+      "agent_start": 15629,
+      "turn_start": 15629,
+      "message_start": 15632,
+      "message_end": 15635,
+      "message_update": 17565,
+      "turn_end": 17681,
+      "agent_end": 17703,
+      "tool_execution_start": 19579,
+      "tool_execution_end": 19587,
+      "queue_update": 20725
+    }
+  },
+  "modelCalls": [
+    {
+      "index": 0,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 2,
+      "toolCount": 4,
+      "route": "text"
+    },
+    {
+      "index": 1,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 4,
+      "toolCount": 4,
+      "route": "toolcall"
+    },
+    {
+      "index": 2,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 6,
+      "toolCount": 4,
+      "route": "tool-result"
+    },
+    {
+      "index": 3,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 8,
+      "toolCount": 4,
+      "route": "slow"
+    },
+    {
+      "index": 4,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 10,
+      "toolCount": 4,
+      "route": "text"
+    },
+    {
+      "index": 5,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 12,
+      "toolCount": 4,
+      "route": "slow"
+    },
+    {
+      "index": 6,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 14,
+      "toolCount": 4,
+      "route": "text"
+    },
+    {
+      "index": 7,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 16,
+      "toolCount": 4,
+      "route": "slow"
+    }
+  ],
+  "channels": {
+    "probes": []
+  }
+}
