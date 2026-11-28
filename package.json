@@ -74,10 +74,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.26",
-    "@dyyz1993/pi-agent-core": "^0.78.3",
-    "@dyyz1993/pi-ai": "^0.78.2",
-    "@dyyz1993/pi-coding-agent": "file:.yalc/@dyyz1993/pi-coding-agent",
     "@dyyz1993/rpc-core": "^2.2.0",
+    "@earendil-works/pi-agent-core": "1.6.1",
+    "@earendil-works/pi-ai": "1.6.1",
     "@earendil-works/pi-coding-agent": "1.6.1",
     "diff": "^9.0.0",
     "dotenv-cli": "^11.0.0",
@@ -143,8 +142,5 @@
     "*.{json,md,css}": [
       "prettier --write"
     ]
-  },
-  "overrides": {
-    "@dyyz1993/pi-agent-core": "0.78.3"
   }
 }
