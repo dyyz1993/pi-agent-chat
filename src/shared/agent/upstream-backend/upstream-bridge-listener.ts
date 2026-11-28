@@ -33,7 +33,7 @@ export interface TcpBridgeListener {
   close(): Promise<void>;
 }
 
-export function startTcpBridgeListener(): Promise<TcpBridgeListener> {
+export function startTcpBridgeListener(port = 0): Promise<TcpBridgeListener> {
   return new Promise((resolveListener, rejectListener) => {
     const server: Server = createServer();
     let bridgeSocket: Socket | null = null;
@@ -83,8 +83,9 @@ export function startTcpBridgeListener(): Promise<TcpBridgeListener> {
       rejectListener(err);
     });
 
-    // 端口 0 → 内核分配随机可用端口；只绑回环，不暴露到局域网。
-    server.listen(0, "127.0.0.1");
+    // 端口 0（缺省）→ 内核分配随机可用端口；显式端口用于受约束环境/测试模拟。
+    // 只绑回环，不暴露到局域网。
+    server.listen(port, "127.0.0.1");
     once(server, "listening").then(
       () => {
         const address = server.address();

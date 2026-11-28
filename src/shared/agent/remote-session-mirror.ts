@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { basename, dirname, posix } from "node:path";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createLogger } from "../lib/logger";
-import { getSessionBucketKey } from "../lib/pi-agent-paths";
 import type { ActiveRuntimeSelection } from "./remote-runtime-selection";
 import { buildSshArgs, shQuote, shRemotePath } from "../../sandbox/providers/ssh";
 
@@ -16,13 +15,18 @@ interface MirrorClient {
   stop(): Promise<void>;
 }
 
+/**
+ * 远端会话目录（remote-agent-child）：上游 CLI 的 `--session-dir` 契约是"扁平
+ * 会话存储目录"（SessionManager.findById 直接 readdir 该目录、新会话文件落在
+ * 目录根部，不做 cwd 分桶），所以这里不再按 fork 的 bucket 拼子目录。
+ */
 export function getRemoteChildSessionDir(options: {
   remotePiAgentDir?: string;
-  remoteCwd: string;
+  remoteCwd?: string;
 }): string | undefined {
   if (!options.remotePiAgentDir) return undefined;
   const base = options.remotePiAgentDir.replace(/\/+$/, "");
-  return posix.join(base, "sessions", getSessionBucketKey(options.remoteCwd));
+  return posix.join(base, "sessions");
 }
 
 export function normalizeRemoteSessionJsonlForLocalIndex(input: {

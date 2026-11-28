@@ -129,7 +129,18 @@ export interface UpstreamRpcClientOptions {
    * 的本地检查被跳过（remoteCliPath/remoteCwd 由本选项给出），桥改走本机 TCP 监听
    * + `ssh -R` 反向转发（见 upstream-bridge-listener.ts）。
    */
-  remoteSsh?: UpstreamRemoteSshOptions;
+  remoteSsh?: UpstreamRemoteSshOptions & {
+    /**
+     * -R 反向转发端口（远端侧监听 + PI_AGENT_CHAT_BRIDGE 用同一端口号）；缺省
+     * 与本机桥监听端口一致。指定 bridgeLocalPort 时两者可以不同。
+     */
+    bridgePort?: number;
+    /**
+     * 本机桥监听端口；缺省随机。测试模拟 `ssh -R`（fake ssh 在同一台机上绑定
+     * 转发端口再回连本机监听）或防火墙受限环境用。
+     */
+    bridgeLocalPort?: number;
+  };
 }
 
 interface PendingRequest {
@@ -311,17 +322,18 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     let spawnArgv: string[];
     let bridgeListener: TcpBridgeListener | null = null;
     if (remote) {
-      // 远程：先起本机桥监听（随机回环端口），ssh 命令带 -R 反向转发；
-      // 远端 CLI 的扩展侧桥按 PI_AGENT_CHAT_BRIDGE 连回这个端口（同一端口）。
-      bridgeListener = await startTcpBridgeListener();
+      // 远程：先起本机桥监听（随机或指定回环端口），ssh 命令带 -R 反向转发；
+      // 远端 CLI 的扩展侧桥按 PI_AGENT_CHAT_BRIDGE 连回这个端口。
+      bridgeListener = await startTcpBridgeListener(remote.bridgeLocalPort ?? 0);
       this.bridgeListener = bridgeListener;
+      const bridgePort = remote.bridgePort ?? bridgeListener.port;
       spawnArgv = buildRemoteSshCommandArgs({
         ...remote,
-        bridgePort: bridgeListener.port,
+        bridgePort,
         args: this.buildArgs(),
         env: {
           ...remote.env,
-          PI_AGENT_CHAT_BRIDGE: buildBridgeEndpointEnv(bridgeListener.port),
+          PI_AGENT_CHAT_BRIDGE: buildBridgeEndpointEnv(bridgePort),
         },
       });
     } else {

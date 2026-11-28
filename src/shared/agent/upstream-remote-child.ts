@@ -140,10 +140,10 @@ export async function createUpstreamRemoteChildClient(
 
   // 3) 会话归属：远端 sessionDir + 会话 id（取自本地 session 文件名）。
   const remoteSessionId = getSessionIdFromSessionPath(sessionPath);
-  const remoteSessionDir =
-    remotePiAgentDir && runtime.remoteCwd
-      ? getRemoteChildSessionDir({ remotePiAgentDir, remoteCwd: runtime.remoteCwd })
-      : undefined;
+  // 上游 --session-dir 契约：扁平会话目录（见 remote-session-mirror.getRemoteChildSessionDir）
+  const remoteSessionDir = remotePiAgentDir
+    ? getRemoteChildSessionDir({ remotePiAgentDir })
+    : undefined;
 
   // 4) 启动（UpstreamRpcClient 的 remoteSsh 模式：ssh 启动命令 + -R 桥转发）。
   // ssh 进程本身跑在本机：继承当前 env（远端 env 由 remoteSsh.env 经 launch

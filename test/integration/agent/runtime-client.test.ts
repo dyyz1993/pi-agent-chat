@@ -97,13 +97,15 @@ describe("agent runtime client helpers", () => {
     });
   });
 
-  it("derives a stable remote child session directory from remote cwd", () => {
+  it("derives a flat remote child session directory (upstream --session-dir contract)", () => {
+    // 上游 SessionManager 对 --session-dir 是扁平存储（findById 直接 readdir 该目录，
+    // 新会话文件在目录根部），不再按 fork 的 cwd bucket 分层。
     expect(
       getRemoteChildSessionDir({
         remotePiAgentDir: "~/.pi/agent/remote-runtime/child/agent-resources",
         remoteCwd: "/root/projects/fullstack-admin",
       }),
-    ).toBe("~/.pi/agent/remote-runtime/child/agent-resources/sessions/--root-projects-fullstack-admin--");
+    ).toBe("~/.pi/agent/remote-runtime/child/agent-resources/sessions");
   });
 
   it("normalizes mirrored remote session JSONL for the local project index", () => {

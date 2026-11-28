@@ -20,6 +20,8 @@ export default tseslint.config(
       'postcss.config.js',
       'probe-compaction.mjs',
       'docs/plans/ion-backend/*.mjs',
+      // fake `ssh` 启动器夹具：plain CJS，由 node 直接执行（不经 vitest/TS 管线）
+      'test/integration/remote/fixtures/**',
       'probe-*.mjs',
       'tailwind.config.js',
       'scripts/**',

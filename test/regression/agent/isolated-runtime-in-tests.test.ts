@@ -40,6 +40,11 @@ const ISOLATION_MARKERS: ReadonlyArray<RegExp> = [
  */
 const NEVER_STARTS_A_PROCESS: ReadonlyMap<string, string> = new Map([
   [
+    // 纯函数测试（ssh 命令模板/路径映射），夹具里的 "--mode rpc" 字符串只是数据
+    "test/unit/agent/upstream-remote-launch.test.ts",
+    "纯函数拼装测试，不 spawn 任何进程",
+  ],
+  [
     "test/unit/utils/upstream-backend-config.test.ts",
     "用不存在的 CLI 路径构造客户端，断言 start() 在 spawn 之前就拒绝",
   ],
