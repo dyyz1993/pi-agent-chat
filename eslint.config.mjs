@@ -161,6 +161,72 @@ export default tseslint.config(
       'no-hardcoded-port/no-hardcoded-port': 'error',
     },
   },
+  // ── fork 依赖护栏（拔掉 fork 依赖第二步，2026-11-28）──────────────
+  // 1) 任何地方禁止 import fork 包（@dyyz1993 scope 的 pi-*）与上游包的
+  //    dist 深层路径；src/** 还禁止直接 import 上游三个包——类型/运行时
+  //    统一从 src/shared/agent/protocol 转口（该目录单独放行）。
+  // 2) test/** 与 extensions/**（将来扩展包目录）允许 import 上游包根入口：
+  //    面向运行时的测试（compaction 契约等）和扩展实现要直接用上游 API，
+  //    但 fork 与深层路径仍然禁止。
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@dyyz1993/pi-*', '@dyyz1993/pi-*/**'],
+              message:
+                'pi fork runtime (@dyyz1993/pi-*) has been removed. Use the upstream @earendil-works/pi-* via src/shared/agent/protocol.',
+            },
+            {
+              group: [
+                '@earendil-works/pi-ai',
+                '@earendil-works/pi-agent-core',
+                '@earendil-works/pi-coding-agent',
+              ],
+              message:
+                'Import upstream pi packages only through src/shared/agent/protocol (the app-owned type seam).',
+            },
+            {
+              group: ['@earendil-works/*/dist', '@earendil-works/*/dist/**'],
+              message: 'Deep imports into upstream pi package dist/ are not allowed.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['test/**/*.{ts,tsx}', 'extensions/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@dyyz1993/pi-*', '@dyyz1993/pi-*/**'],
+              message:
+                'pi fork runtime (@dyyz1993/pi-*) has been removed; tests/extensions target the upstream runtime.',
+            },
+            {
+              group: ['@earendil-works/*/dist', '@earendil-works/*/dist/**'],
+              message:
+                'Deep imports into upstream pi package dist/ are not allowed; use the package entry.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // 协议模块是 app 与上游包之间唯一的类型转口，放行上游包根入口。
+    files: ['src/shared/agent/protocol/**/*.ts'],
+    rules: {
+      'no-restricted-imports': 'off',
+    },
+  },
   {
     files: ['src/shared/lib/logger.ts'],
     rules: {
