@@ -1,51 +1,32 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdir, writeFile, readFile, rm } from "fs/promises";
+import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
+import { mkdir, writeFile, readFile, rm, mkdtemp } from "fs/promises";
 import { join } from "path";
-import { homedir } from "os";
-import { existsSync } from "fs";
+import { tmpdir } from "os";
 
-// 使用真实文件系统测试，写入临时目录
-const TEST_CONFIG_DIR = join(homedir(), ".pi", "chat");
+// 一次性的配置目录。这个文件原先把 `join(homedir(), ".pi", "chat")` 当"临时目录"：
+// 每跑一遍都用测试数据覆盖用户真实的 ~/.pi/chat/config.json，afterEach 再把原文写
+// 回去——中途被杀，用户的最近项目 / 打开的 tab 就没了；跑的期间真实 dev server 读到的
+// 也是测试数据。模块在 import 时读 PI_APP_CONFIG_DIR（app-paths），所以环境变量要在
+// 第一次 import 之前指到这个目录。
+const TEST_CONFIG_DIR = await mkdtemp(join(tmpdir(), "pi-project-config-test-"));
+const PREVIOUS_APP_CONFIG_DIR = process.env.PI_APP_CONFIG_DIR;
+process.env.PI_APP_CONFIG_DIR = TEST_CONFIG_DIR;
 const TEST_CONFIG_PATH = join(TEST_CONFIG_DIR, "config.json");
-const TEST_BACKUP_PATH = join(TEST_CONFIG_DIR, "config.json.bak");
-
-// 保存原始 config 内容以便恢复
-let originalConfig: string | null = null;
-let originalBackup: string | null = null;
 
 beforeEach(async () => {
-  originalConfig = null;
-  originalBackup = null;
-
-  // 备份原始配置
-  if (existsSync(TEST_CONFIG_PATH)) {
-    originalConfig = await import("fs/promises").then((fs) =>
-      fs.readFile(TEST_CONFIG_PATH, "utf-8"),
-    );
-  }
-  if (existsSync(TEST_BACKUP_PATH)) {
-    originalBackup = await import("fs/promises").then((fs) =>
-      fs.readFile(TEST_BACKUP_PATH, "utf-8"),
-    );
-  }
-
   // 写入干净的测试配置
   await mkdir(TEST_CONFIG_DIR, { recursive: true });
   await writeFile(TEST_CONFIG_PATH, JSON.stringify({ disabledPlugins: {} }, null, 2), "utf-8");
 });
 
 afterEach(async () => {
-  // 恢复原始配置
-  if (originalConfig !== null) {
-    await writeFile(TEST_CONFIG_PATH, originalConfig, "utf-8");
-  } else if (existsSync(TEST_CONFIG_PATH)) {
-    await rm(TEST_CONFIG_PATH);
-  }
-  if (originalBackup !== null) {
-    await writeFile(TEST_BACKUP_PATH, originalBackup, "utf-8");
-  } else if (existsSync(TEST_BACKUP_PATH)) {
-    await rm(TEST_BACKUP_PATH);
-  }
+  await rm(TEST_CONFIG_DIR, { recursive: true, force: true });
+});
+
+afterAll(async () => {
+  await rm(TEST_CONFIG_DIR, { recursive: true, force: true });
+  if (PREVIOUS_APP_CONFIG_DIR === undefined) delete process.env.PI_APP_CONFIG_DIR;
+  else process.env.PI_APP_CONFIG_DIR = PREVIOUS_APP_CONFIG_DIR;
 });
 
 describe("listDisabledPlugins", () => {
@@ -186,9 +167,8 @@ describe("openRemoteProject runtime kind", () => {
   });
 
   it("persists explicit quick sandbox SSH projects", async () => {
-    const { getRemoteProjectByLocalPath, openRemoteProject } = await import(
-      "../../../src/shared/lib/project-config"
-    );
+    const { getRemoteProjectByLocalPath, openRemoteProject } =
+      await import("../../../src/shared/lib/project-config");
 
     const opened = await openRemoteProject({
       host: "xyz-mac",
@@ -205,9 +185,8 @@ describe("openRemoteProject runtime kind", () => {
   });
 
   it("persists per-project remote resource sync selection", async () => {
-    const { getRemoteProjectByLocalPath, openRemoteProject } = await import(
-      "../../../src/shared/lib/project-config"
-    );
+    const { getRemoteProjectByLocalPath, openRemoteProject } =
+      await import("../../../src/shared/lib/project-config");
 
     const opened = await openRemoteProject({
       host: "xyz-mac",
@@ -401,8 +380,8 @@ describe("restoreOpenTabs", () => {
     expect(restored.tabs).toHaveLength(2);
     expect(restored.tabs.map((t: { id: string }) => t.id)).toContain("orphan");
     expect(restored.tabs.map((t: { id: string }) => t.id)).toContain("local");
-    });
   });
+});
 
 describe("syncOpenTabs", () => {
   it("hydrates SSH shadow tabs before persisting them", async () => {
@@ -434,9 +413,8 @@ describe("syncOpenTabs", () => {
       "utf-8",
     );
 
-    const { restoreOpenTabs, syncOpenTabs } = await import(
-      "../../../src/shared/lib/project-config"
-    );
+    const { restoreOpenTabs, syncOpenTabs } =
+      await import("../../../src/shared/lib/project-config");
     await syncOpenTabs([{ id: legacyTabId, name: "44444", path: localPath }], legacyTabId);
 
     const restored = await restoreOpenTabs();
@@ -514,9 +492,8 @@ describe("setDisabledPlugin", () => {
 
 describe("local proxy preference", () => {
   it("persists explicit true and false values", async () => {
-    const { getLocalProxyPreference, setLocalProxyPreference } = await import(
-      "../../../src/shared/lib/project-config"
-    );
+    const { getLocalProxyPreference, setLocalProxyPreference } =
+      await import("../../../src/shared/lib/project-config");
 
     await setLocalProxyPreference(true);
     expect(await getLocalProxyPreference()).toBe(true);

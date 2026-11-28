@@ -866,8 +866,9 @@ test/regression/agent/                # 护栏：pi-contract-baseline（契约�
 
 任何起真实 CLI（`new UpstreamRpcClient(...)`、`spawn … --mode rpc`）或真实 app server（`spawn bun src/server.ts`）的测试、脚本，**`HOME` 和 `PI_CODING_AGENT_DIR` 必须指到一次性目录**（app server 再加 `PI_APP_CONFIG_DIR`）。原因：hooks / 规则 / LSP / 记忆类扩展会读 HOME 下的用户配置，hooks 扩展还会执行用户真实的 `~/.claude` hooks；node 在 HOME 未设置时回退到系统用户目录，所以"只给 PI_CODING_AGENT_DIR"不等于隔离。一条没隔离的 app server 测试曾在用户的真实 `~/.pi/agent/sessions` 里留空会话、重写真实的 `~/.pi/chat/config.json`。
 
-- 环境用 `test/helpers/extensions/isolated-runtime-env.ts` 构造（`isolatedCliEnv` / `isolatedServerEnvOverrides`），不要手拼 env；轮询用 `wait-for-condition.ts`（它真的会 await async 谓词）。
-- `test/regression/agent/isolated-runtime-in-tests.test.ts` 静态扫描 `test/` 和 `scripts/`：文件里出现起真实运行时的特征却没有隔离证据就红。
+- 环境用 `test/helpers/extensions/isolated-runtime-env.ts` 构造（`isolatedCliEnv` / `isolatedServerEnvOverrides`），不要手拼 env；轮询用 `wait-for-condition.ts`（它真的会 await async 谓词）。起完整 app server 的集成 / e2e-llm 测试用 `test/helpers/integration-server.ts`：资源目录（`extensions` / `skills` / `agents` / `prompts`）软链真实 agent 目录，配置文件拷贝进来，会话 / file-store / projects 等运行状态落在一次性目录；指定的端口被占用时报错而不杀进程，省略 `port` 自动挑空闲端口。**不要把真实的 `~/.pi/agent` 整个软链进隔离 HOME**——那样 HOME 隔离了、agent 目录没有（`ready.test.ts` 曾以此每次全量往 agent 目录写三千多个文件）。
+- `test/regression/agent/isolated-runtime-in-tests.test.ts` 静态扫描 `test/` 和 `scripts/`：文件里出现起真实运行时的特征却没有隔离证据就红；文件里既拼 `join(homedir(), ".pi", …)` 又有写操作、却没有隔离痕迹（`vi.stubEnv` / `installIsolation` / 设置 `PI_CODING_AGENT_DIR` 等）也红——2026-11-28 一口气翻出三个：`project-config.test.ts` 用测试数据覆盖真实的 `~/.pi/chat/config.json`，`process-manager-send-recovery` / `delegate-operations` 把会话存根写进真实的 `~/.pi/agent/sessions`。
+- 行为哨兵 `test/helpers/ambient-state-sentinel.ts`（`vitest.config.ts` / `vitest.config.integration.ts` 的 `globalSetup`）：跑之前把 `PI_CODING_AGENT_DIR` / `PI_APP_CONFIG_DIR` 指到一次性目录（`src/server-config.ts` 在 import 时把仓库 `.env` 读进 `process.env`，同一个 worker 里后面的测试都会继承），跑完这个目录必须还是空的，否则打印泄漏的文件并以非零退出码结束。静态扫描看不见"环境继承 + helper 起进程"这条路，哨兵补的就是它。
 - 进程清理只核对测试自己记下的 PID（spawn 返回值、channel 事件里的 pid）；禁止 `ps | grep … | kill` 或按进程名 kill——这台机器上同时有别的任务在跑。
 - 默认不在本机做 UI 自动化 / 抓屏：需要真实浏览器的测试必须显式 opt-in（例如 `PI_RUN_XBROWSER_TESTS=1`），默认显示为 skipped。
 - 契约捕获（`scripts/pi-contract/capture-rpc.mjs`、`probe-session-compat.mjs`、`e2e-app-upstream.mjs`）默认强制隔离 HOME；夹具里不得出现本机路径、用户的 hooks 命令 / 规则名 / 技能名（`pi-contract-baseline.test.ts` 会检查）。

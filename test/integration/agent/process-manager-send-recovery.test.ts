@@ -4,9 +4,11 @@
  * Verifies that AgentProcessManager.send() owns stale-session recovery.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mkdirSync, rmSync, writeFileSync } from "fs";
-import { homedir, tmpdir } from "os";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
+
+import { getProjectSessionDir } from "../../../src/shared/lib/pi-agent-paths";
 
 const rpcClientMockState = vi.hoisted(() => ({
   instances: [] as Array<{ start: ReturnType<typeof vi.fn> }>,
@@ -47,9 +49,7 @@ vi.mock("../../../src/shared/agent/upstream-backend", () => ({
     prompt = vi.fn().mockResolvedValue(undefined);
     onEvent = vi.fn().mockReturnValue(vi.fn());
     channel = vi.fn().mockReturnValue({ onReceive: vi.fn() });
-    getProcessSnapshot = vi
-      .fn()
-      .mockReturnValue({ pid: 4242, exitCode: null, signalCode: null });
+    getProcessSnapshot = vi.fn().mockReturnValue({ pid: 4242, exitCode: null, signalCode: null });
 
     constructor() {
       rpcClientMockState.instances.push(this);
@@ -107,11 +107,11 @@ function createManager(): APM {
   return new AgentProcessManager(new MockRPCServer() as never);
 }
 
-function encodeCwd(cwd: string): string {
-  return `--${cwd.replace(/^\//, "").replace(/\//g, "-")}--`;
-}
-
-function makeManaged(sessionId: string, projectPath: string, sessionPath: string): ManagedClientShape {
+function makeManaged(
+  sessionId: string,
+  projectPath: string,
+  sessionPath: string,
+): ManagedClientShape {
   return {
     client: {
       prompt: vi.fn().mockResolvedValue(undefined),
@@ -171,40 +171,49 @@ describe("AgentProcessManager.send stale-session recovery", () => {
   });
 
   it("rebuilds from disk session data when manager metadata is missing", async () => {
+    // 会话根目录跟着 PI_CODING_AGENT_DIR 走，所以把它指到一次性目录。以前这里直接拼
+    // join(homedir(), ".pi", "agent", "sessions", …)：存根写进的是用户真实的会话目录，
+    // 断言失败时还不清理。
+    const agentDir = mkdtempSync(join(tmpdir(), `pi-send-recovery-agent-${Date.now()}`));
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     const sessionId = `sess_coord_after_restart_${Date.now()}`;
     const projectPath = join(tmpdir(), `pi-send-recovery-project-${Date.now()}`);
-    const sessionRoot = join(homedir(), ".pi", "agent", "sessions", encodeCwd(projectPath));
+    const sessionRoot = getProjectSessionDir(projectPath);
     const sessionPath = join(sessionRoot, `${sessionId}.jsonl`);
-    const m = internals(manager);
-    mkdirSync(projectPath, { recursive: true });
-    mkdirSync(sessionRoot, { recursive: true });
-    writeFileSync(
-      sessionPath,
-      JSON.stringify({
-        type: "session",
-        version: 3,
-        id: sessionId,
-        timestamp: "2026-06-05T00:00:00.000Z",
-        cwd: projectPath,
-      }) + "\n",
-      "utf-8",
-    );
+    try {
+      const m = internals(manager);
+      mkdirSync(projectPath, { recursive: true });
+      mkdirSync(sessionRoot, { recursive: true });
+      writeFileSync(
+        sessionPath,
+        JSON.stringify({
+          type: "session",
+          version: 3,
+          id: sessionId,
+          timestamp: "2026-06-05T00:00:00.000Z",
+          cwd: projectPath,
+        }) + "\n",
+        "utf-8",
+      );
 
-    const startSpy = vi.spyOn(manager, "start");
+      const startSpy = vi.spyOn(manager, "start");
 
-    const ok = await manager.send(sessionId, "hello after restart");
+      const ok = await manager.send(sessionId, "hello after restart");
 
-    expect(ok).toBe(true);
-    expect(startSpy).toHaveBeenCalledWith(
-      sessionId,
-      projectPath,
-      sessionPath,
-      expect.objectContaining({ forceNewProcess: false }),
-    );
-    expect(m.sessionProjectPaths.get(sessionId)).toBe(projectPath);
-    expect(m.sessionPaths.get(sessionId)).toBe(sessionPath);
-    rmSync(sessionRoot, { recursive: true, force: true });
-    rmSync(projectPath, { recursive: true, force: true });
+      expect(ok).toBe(true);
+      expect(startSpy).toHaveBeenCalledWith(
+        sessionId,
+        projectPath,
+        sessionPath,
+        expect.objectContaining({ forceNewProcess: false }),
+      );
+      expect(m.sessionProjectPaths.get(sessionId)).toBe(projectPath);
+      expect(m.sessionPaths.get(sessionId)).toBe(sessionPath);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(agentDir, { recursive: true, force: true });
+      rmSync(projectPath, { recursive: true, force: true });
+    }
   });
 
   it("returns false when no active client or session metadata exists", async () => {

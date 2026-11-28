@@ -20,9 +20,18 @@
  * 断言未放宽。
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import fileReview from "../../../../extensions/file-review/index.ts";
 import { FileSnapshotManager } from "../../../../extensions/_compat/file-store/file-snapshot-manager";
 import { InternalGit } from "../../../../extensions/_compat/file-store/internal-git";
@@ -34,6 +43,21 @@ import {
   teardownForkExtMocks,
   type MockPiHandle,
 } from "../../../helpers/extensions/fork-ext-mocks";
+
+// 注册表里没有播过种的 (sessionId, cwd) 会按 getAgentDir() 现建一个 file-store
+// （extensions/_compat/file-store/registry.ts）。把 agent 目录指到一次性目录，否则这些
+// 对象写进环境里的 agent 目录——开发机上就是用户真实的 ~/.pi/agent。
+let agentDir: string;
+
+beforeAll(() => {
+  agentDir = mkdtempSync(join(tmpdir(), "pi-review-rpc-agent-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(agentDir, { recursive: true, force: true });
+});
 
 const tempDirs: string[] = [];
 

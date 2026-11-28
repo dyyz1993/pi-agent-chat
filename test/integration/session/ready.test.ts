@@ -1,17 +1,23 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import WebSocket from "ws";
 import { randomUUID } from "crypto";
+import { mkdirSync, writeFileSync } from "fs";
+import path from "path";
 import {
   startTestServer,
   stopTestServer,
   type TestServerResult,
 } from "../../helpers/integration-server";
 
-const TEST_PORT = 3201;
 const AUTH_TOKEN = "pi-agent-chat-chat-token";
-const WS_URL = `ws://localhost:${TEST_PORT}/ws?token=${AUTH_TOKEN}`;
-const PROJECT_PATH = process.cwd();
 const RPC_TIMEOUT = 30000;
+
+// server 启动后才知道端口（helper 自动挑空闲端口）；项目目录是一次性的小目录：
+// 这个测试只看 agent.start 的生命周期状态，不需要也不该拿整个仓库当项目去拍快照
+// （以前用 process.cwd()：每个会话都给仓库树建 file-store 对象，一次全量三千多个文件）。
+let WS_URL = "";
+let PROJECT_PATH = "";
+let server: TestServerResult;
 
 interface RPCMessage {
   id: string;
@@ -78,17 +84,19 @@ async function createSession(
 ): Promise<{ sessionId: string; sessionPath: string }> {
   const resp = await sendRPC(ws, "session.create", { projectPath });
   if (resp.error) throw new Error(`session.create failed: ${resp.error.message}`);
-  return resp.result as { sessionId: string; sessionPath: string };
+  const { sessionId, sessionPath } = resp.result as { sessionId: string; sessionPath: string };
+  // 会话文件必须落在这次测试自己的 agent 目录里。以前 helper 把真实的 ~/.pi/agent
+  // 软链进隔离 HOME，这里的会话全都写进了用户真实的 agent 目录。
+  expect(sessionPath.startsWith(server.agentDir + path.sep)).toBe(true);
+  return { sessionId, sessionPath };
 }
 
-let server: TestServerResult;
-
 beforeAll(async () => {
-  server = await startTestServer({
-    port: TEST_PORT,
-    authToken: AUTH_TOKEN,
-    projectPath: PROJECT_PATH,
-  });
+  server = await startTestServer({ authToken: AUTH_TOKEN });
+  WS_URL = server.wsUrl;
+  PROJECT_PATH = path.join(server.tmpDir, "project");
+  mkdirSync(PROJECT_PATH, { recursive: true });
+  writeFileSync(path.join(PROJECT_PATH, "README.md"), "# session ready test\n");
 }, 40000);
 
 afterAll(async () => {
@@ -179,7 +187,7 @@ describe("Session Ready Lifecycle", () => {
     const ws = await createWsClient();
     try {
       const fakeSessionId = randomUUID();
-      const fakeSessionPath = `/tmp/nonexistent-${Date.now()}/session.jsonl`;
+      const fakeSessionPath = path.join(server.tmpDir, "nonexistent", "session.jsonl");
 
       const resp = await sendRPC(ws, "agent.start", {
         sessionId: fakeSessionId,
@@ -223,5 +231,4 @@ describe("Session Ready Lifecycle", () => {
       ws.close();
     }
   });
-
 });

@@ -1,13 +1,35 @@
+/**
+ * 集成 / e2e-llm 测试用的 app server：起真实的 `bun src/server.ts`，但运行环境全部隔离。
+ *
+ * 这里原先的做法是把用户真实的 `~/.pi/agent` 整个软链进隔离 HOME（"这样 CLI 能找到
+ * models.json、auth.json、extensions"）。HOME 是隔离了，agent 目录却没有：每次全量测试，
+ * `session/ready.test.ts` 都以仓库路径为项目起 7 个真实 CLI 会话，往那个真实的 agent
+ * 目录里写会话存根和几千个 file-store 对象（实测一次 3380 个文件；用户真实的
+ * `~/.pi/agent/sessions` 里躺着几百个没有消息的存根）。
+ *
+ * 现在的边界：
+ *  - 资源只读借用：`extensions` / `skills` / `agents` / `prompts` 软链到真实 agent 目录；
+ *  - 配置拷贝进来：`auth.json` / `models.json` / `models-store.json` / `settings.json` /
+ *    `keybindings.json`——测试改了设置或刷新了凭据，也落不到用户的真实文件上；
+ *  - 运行状态（sessions / file-store / projects / extensions-data / memory …）一律落在
+ *    一次性目录里，随 tmpDir 删除。
+ * HOME / PI_CODING_AGENT_DIR / PI_APP_CONFIG_DIR / LOG_DIR 四个都指到 tmpDir 下；隔离的
+ * HOME 里 `~/.pi/agent` 也指向这个隔离的 agent 目录（app 侧按 HOME 找用户扩展目录）。
+ *
+ * 端口：省略 `port` 时自动挑空闲端口。指定端口被占用时直接报错，**不杀任何进程**
+ * （旧实现 `lsof -ti:端口 | xargs kill -9` 会杀掉碰巧占着这个端口的任何东西）。
+ */
 import { spawn, type ChildProcess } from "child_process";
-import { execSync } from "child_process";
-import WebSocket from "ws";
-import { tmpdir, homedir } from "os";
-import { join } from "path";
-import { mkdir, rm, symlink } from "fs/promises";
 import { existsSync } from "fs";
+import { chmod, copyFile, mkdir, rm, symlink } from "fs/promises";
+import { createServer } from "net";
+import { homedir, tmpdir } from "os";
+import { join } from "path";
+import WebSocket from "ws";
 
 export interface TestServerConfig {
-  port: number;
+  /** 监听端口；省略时自动挑一个空闲端口 */
+  port?: number;
   authToken: string;
   projectPath?: string;
 }
@@ -15,6 +37,10 @@ export interface TestServerConfig {
 export interface TestServerResult {
   proc: ChildProcess;
   tmpDir: string;
+  port: number;
+  wsUrl: string;
+  /** 隔离出来的 PI_CODING_AGENT_DIR */
+  agentDir: string;
 }
 
 export function resolvePiCliPath(): string {
@@ -25,65 +51,110 @@ export function hasPiCliPath(): boolean {
   return existsSync(resolvePiCliPath());
 }
 
-function killPort(port: number): void {
-  try {
-    execSync(`lsof -ti:${port} | xargs kill -9 2>/dev/null || true`, {
-      stdio: "pipe",
-      timeout: 5000,
+/** 从真实 agent 目录只读借用的资源目录 */
+const BORROWED_RESOURCE_DIRS = ["extensions", "skills", "agents", "prompts"] as const;
+
+/** 拷贝进隔离目录的配置文件（测试可能写它们，不能软链） */
+const COPIED_CONFIG_FILES = [
+  "auth.json",
+  "models.json",
+  "models-store.json",
+  "settings.json",
+  "keybindings.json",
+] as const;
+
+/** 用户真实的 agent 目录：只读它的资源与配置，别的什么都不碰 */
+export function realAgentDir(): string {
+  return join(homedir(), ".pi", "agent");
+}
+
+/**
+ * 在 `agentDir` 里搭出隔离的 agent 目录。真实目录里没有的条目就跳过（CI 上没有
+ * `~/.pi/agent` 时得到一个空的 agent 目录）。
+ */
+export async function materializeIsolatedAgentDir(agentDir: string, sourceDir: string) {
+  await mkdir(agentDir, { recursive: true, mode: 0o700 });
+  for (const name of BORROWED_RESOURCE_DIRS) {
+    const source = join(sourceDir, name);
+    if (!existsSync(source)) continue;
+    await symlink(source, join(agentDir, name), "junction");
+  }
+  for (const name of COPIED_CONFIG_FILES) {
+    const source = join(sourceDir, name);
+    if (!existsSync(source)) continue;
+    await copyFile(source, join(agentDir, name));
+  }
+  // auth.json 里是凭据：这份拷贝只给本人读
+  const authCopy = join(agentDir, "auth.json");
+  if (existsSync(authCopy)) await chmod(authCopy, 0o600);
+}
+
+async function assertPortIsFree(port: number): Promise<void> {
+  const probe = createServer();
+  const inUse = await new Promise<boolean>((resolve) => {
+    probe.once("error", (error: NodeJS.ErrnoException) => resolve(error.code === "EADDRINUSE"));
+    probe.listen(port, "127.0.0.1", () => {
+      probe.close(() => resolve(false));
     });
-  } catch {
-    // port is free, ignore
+  });
+  if (inUse) {
+    throw new Error(
+      `Port ${port} is already in use. Nothing was killed — stop whatever listens on it yourself, ` +
+        `or omit "port" so the test server picks a free one.`,
+    );
   }
 }
 
-async function waitForPortFree(port: number, timeoutMs = 5000): Promise<void> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      execSync(`lsof -ti:${port}`, { stdio: "pipe" });
-      await new Promise((r) => setTimeout(r, 300));
-    } catch {
-      return;
-    }
-  }
-  throw new Error(`Port ${port} still in use after ${timeoutMs}ms`);
+async function findFreePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => resolve());
+  });
+  const address = probe.address();
+  const port = typeof address === "object" && address !== null ? address.port : 0;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  if (port === 0) throw new Error("could not find a free port");
+  return port;
+}
+
+/** 起测试 server 用的环境：继承 process.env，再把四个落盘位置全部指到 tmpDir 下。 */
+export function buildTestServerEnv(options: {
+  tmpDir: string;
+  port: number;
+  authToken: string;
+}): Record<string, string> {
+  return {
+    ...(process.env as Record<string, string>),
+    PORT: String(options.port),
+    AUTH_TOKEN: options.authToken,
+    LOG_DIR: join(options.tmpDir, "logs"),
+    HOME: join(options.tmpDir, "home"),
+    PI_CODING_AGENT_DIR: join(options.tmpDir, "agent"),
+    PI_APP_CONFIG_DIR: join(options.tmpDir, "app-config"),
+    PI_CLI_PATH: resolvePiCliPath(),
+  };
 }
 
 export async function startTestServer(config: TestServerConfig): Promise<TestServerResult> {
-  const tmpDir = join(tmpdir(), `pi-test-${config.port}-${Date.now()}`);
-  await mkdir(tmpDir, { recursive: true });
+  const port = config.port ?? (await findFreePort());
+  if (config.port !== undefined) await assertPortIsFree(config.port);
 
-  killPort(config.port);
-  await waitForPortFree(config.port);
-
+  const tmpDir = join(tmpdir(), `pi-test-${port}-${Date.now()}`);
   const isolatedHome = join(tmpDir, "home");
-  await mkdir(isolatedHome, { recursive: true });
+  const agentDir = join(tmpDir, "agent");
+  // 空 HOME：pi-hooks 读 ~/.claude 下的 hooks 配置并在事件触发时执行命令，这里不能让它
+  // 够得着用户真实的配置；hooks 类测试自己往这个 .claude 里写
   await mkdir(join(isolatedHome, ".claude"), { recursive: true });
+  await mkdir(join(tmpDir, "app-config"), { recursive: true });
+  await materializeIsolatedAgentDir(agentDir, realAgentDir());
+  await mkdir(join(isolatedHome, ".pi"), { recursive: true });
+  await symlink(agentDir, join(isolatedHome, ".pi", "agent"), "junction");
 
-  // Symlink .pi/agent/ from real home so pi CLI can find models.json, auth.json, extensions, etc.
-  const realPiAgent = join(homedir(), ".pi", "agent");
-  const isolatedPi = join(isolatedHome, ".pi");
-  if (existsSync(realPiAgent)) {
-    await mkdir(isolatedPi, { recursive: true });
-    const isolatedPiAgent = join(isolatedPi, "agent");
-    if (!existsSync(isolatedPiAgent)) {
-      await symlink(realPiAgent, isolatedPiAgent, "junction");
-    }
-  }
-
-  const wsUrl = `ws://localhost:${config.port}/ws?token=${config.authToken}`;
-  const env: Record<string, string> = {
-    ...(process.env as Record<string, string>),
-    PORT: String(config.port),
-    AUTH_TOKEN: config.authToken,
-    LOG_DIR: join(tmpDir, "logs"),
-    HOME: isolatedHome,
-    PI_CLI_PATH: resolvePiCliPath(),
-  };
-
+  const wsUrl = `ws://localhost:${port}/ws?token=${config.authToken}`;
   const proc = spawn("bun", ["src/server.ts"], {
     cwd: process.cwd(),
-    env,
+    env: buildTestServerEnv({ tmpDir, port, authToken: config.authToken }),
     stdio: ["pipe", "pipe", "pipe"],
   });
 
@@ -98,7 +169,7 @@ export async function startTestServer(config: TestServerConfig): Promise<TestSer
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       const log = serverLog.join("\n");
-      reject(new Error(`Server startup timeout (port ${config.port})\nServer log:\n${log}`));
+      reject(new Error(`Server startup timeout (port ${port})\nServer log:\n${log}`));
     }, 30000);
 
     const check = () => {
@@ -123,7 +194,7 @@ export async function startTestServer(config: TestServerConfig): Promise<TestSer
     setTimeout(check, 1000);
   });
 
-  return { proc, tmpDir };
+  return { proc, tmpDir, port, wsUrl, agentDir };
 }
 
 export async function stopTestServer(result: TestServerResult): Promise<void> {

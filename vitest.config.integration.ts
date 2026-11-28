@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   test: {
+    // 同默认配置：环境里的 agent 目录 / app 配置目录在跑之前指到一次性目录，跑完必须还是空的
+    globalSetup: ["./test/helpers/ambient-state-sentinel.ts"],
     testTimeout: 180000,
     hookTimeout: 45000,
     include: [
