@@ -325,3 +325,124 @@ channel 名，各处口径如下：
 - `todo` channel 只有事件推送没有方法，不在静态清单里，
   `upstreamBridgeCapabilities` 会把 hello 注册的清单外 channel（todo 等）如实
   追加为 available。
+
+## 权限运行时（`_compat/permissions/` + `extensions/permissions`）
+
+fork 的权限运行时（"权限档位" + "工具调用审批"）在上游的还原，分三层：
+
+```
+extensions/_compat/permissions/     ← fork src/core/permissions 的搬运（纯逻辑，无 CLI 依赖）
+  runtime.ts / profiles.ts / provider.ts / types.ts / store.ts
+  patterns.ts / command-patterns.ts / path-patterns.ts / helpers.ts
+  providers/（tool-gate / stored-decision / pi-hooks / auto-approver /
+             path-access / dangerous-command / readonly）
+  ask-permission.ts                 ← fork src/core/ask-permission.ts（ask → UI + 记住）
+  path-permission-store.ts          ← fork src/core/path-permission-store.ts（fork 里也是
+                                       无调用方的 API 面；app 的 pi-agent-paths.ts 仍登记
+                                       <agentDir>/projects/<key>/path-permissions.json）
+  project-settings-host.ts          ← PermissionStore 宿主的兼容层实现（读写
+                                       <PROJECT_SHARED_DIR>/settings.json 的 permissions.rules）
+  provider-registry.ts              ← 跨扩展提供方注册表（globalThis 单例）
+  path-boundary.ts                  ← fork agent-session _checkPathBoundary 的参数化移植
+extensions/permissions/             ← 扩展本体
+  index.ts                          tool_call 处理器 + __app 控制通道 + fail-safe 兜底
+  engine.ts                         两阶段评估 + 决定应用（fork _evaluateToolPermission 语义）
+  mode-state.ts                     档位状态（fork _permissionMode 语义：进程内存、默认 normal）
+extensions/auto-approver/           ← auto-approver 提供方的注册入口扩展
+```
+
+### 架构
+
+- 上游没有权限 API；扩展用官方 `tool_call` 事件拦截（docs/extensions.md）：
+  处理器可 async（runner 会 await）、可**就地改写 `event.input`**（真实执行
+  采纳改写，集成测试有探针实证）、返回 `{block:true, reason?}` 拦截、处理器
+  抛错时工具被拦截（"tool_call errors block the tool (fail-safe)"）。
+- 两阶段语义照搬 fork：pre 提供方（defaultDecision=pass）→ 应用决定（deny
+  → block；ask → 询问后递归；mutate → 原位替换 input 后继续）→ pre 为
+  allow 直接放行（跳过 post）；post 提供方（defaultDecision 缺省 allow）→
+  应用决定。放行后跑路径边界（fork beforeToolCall 的第二段）。
+- "ask" 经兼容层 UI hub 发 fork 形状的 `extension_ui_request`
+  （`permissionMeta.type = "permission_runtime"` / `"path_boundary"`，字段与
+  fork ask-permission 输出逐字段一致），app 的审批卡片无差别消费；"记住"
+  写 PermissionStore → 项目 settings（见下），超时/abort 按 fork 落定
+  （undefined → deny，fail-closed）。
+- 档位：`normal` / `autopilot` / `readonly` / `yolo` + 旧别名（`auto` /
+  `acceptEdits` / `dontAsk` / `always-allow` / `always-deny`），提供方链照
+  fork profiles.ts。档位是**进程内存态、默认 `normal`**（fork 事实：
+  `_permissionMode` 不落盘、会话恢复不读回，只有 Agent frontmatter 播种；
+  上游后端还没有 Agent 能力，frontmatter 播种未实现）。存取走 `__app` 控制
+  channel（见下）。
+
+### `__app` 保留控制 channel
+
+与 `__ui` 同样的保留机制（`RESERVED_BRIDGE_CHANNELS`，不进能力表）。由权限
+扩展注册，方法（fork RPC 语义；以后其它 fork-only 控制 RPC 继续挂这里）：
+
+| 方法                  | 参数       | 返回                                                                                    |
+| --------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| `get_permission_mode` | —          | `{ ok: true, mode }`                                                                    |
+| `set_permission_mode` | `{ mode }` | `{ ok: true, mode }`（归一化后）；非法值 `{ ok: false, error }`（fork rpc-mode 同文案） |
+
+app 侧消费：`UpstreamRpcClient.setPermissionMode(mode)`（bridge call，成功后
+刷新本地档位缓存）；`getState()` 把缓存/桥查询到的档位合并进
+`state.permissionMode`（fork RPC `get_state` 的形状；扩展未加载时字段保持
+省略，`setPermissionMode` 保持显式 not implemented——缺口可见，不静默降级）。
+
+### "记住"的存储（与 fork 同文件同格式）
+
+- fork 的 remember 规则由 `PermissionStore` 写**项目共享设置**
+  `<PROJECT_SHARED_DIR>/settings.json`（即 `<cwd>/.pi/settings.json`）的
+  `permissions.rules`；项目不受信任时降级为会话内存规则（ask-permission 按
+  "Project is not trusted; refusing to write project settings" 文案降级）。
+  兼容层 `project-settings-host.ts` 做同一件事：上游 SettingsManager 没有开放
+  任意字段写入口（markProjectModified 私有），这里直接 read-modify-write
+  settings.json（保留其它键；上游设置加载容忍未知键、写路径只在 modified
+  字段上合并，`permissions` 不会被清掉）。信任状态来自上游
+  `ctx.isProjectTrusted()`。老数据（fork 写的 `permissions.rules`）直接可用。
+- `<agentDir>/projects/<projectKey>/path-permissions.json` 是 fork
+  `PathPermissionStore` 的文件；fork 里它同样没有任何调用方（remember 实际
+  走 PermissionStore）。搬运保留该 API 与文件格式（app 侧路径登记未变），
+  权限运行时本身不写它。
+
+### 提供方链的最终形态（与 fork 的差异表）
+
+| 项                                                                                     | fork                                                                                                | 上游化实现                                                                                                                                     |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 内置提供方（tool-gate / readonly / stored-decision / path-access / dangerous-command） | core 内置，switch 装配                                                                              | `_compat/permissions/providers` 逐字节搬运，engine 同款 switch 装配                                                                            |
+| `auto-approver`                                                                        | builtin case 恒装配内置实现（`pi.permissions.registerProvider` 实际是死入口；禁用扩展**不影响链**） | 注册表驱动：auto-approver 扩展注册，扩展禁用（未加载）时环节跳过。这是按任务要求做的行为修正                                                   |
+| `pi-hooks`                                                                             | `runner.hasHandlers("tool_call")` 为 false 时不装配                                                 | 注册表驱动：pi-hooks 扩展迁移时调用 `registerPermissionProvider("pi-hooks", createPiHooksProvider({ emitToolCall }))` 即接入；未注册时环节跳过 |
+| 自定义 providerId                                                                      | `runner.getPermissionProvider(id)`                                                                  | 同一个注册表（`getPermissionProviderById`）                                                                                                    |
+| `file-time-guard`                                                                      | case 返回 undefined（扩展自己用 tool_call 拦截）                                                    | 同 fork（`extensions/file-time-guard` 已迁移，链里不装配——无双重处理）                                                                         |
+| `ctx.agent`（Agent frontmatter 的 tools/disallowedTools/paths）                        | 由当前 Agent 配置填充                                                                               | 上游后端无 Agent 切换能力，不填充——tool-gate / path-access 对未声明恒 pass（fork 语义：未声明不拦截）                                          |
+| `emitPermissionRequest`（fork `permission_request` 事件回调）                          | runner 有处理器时提供                                                                               | 上游无等价事件且尚无消费者，不提供（fork 无处理器时同样不提供）                                                                                |
+| 档位审计                                                                               | `set_permission_mode` 往会话 JSONL 追加 `approval_mode_changed` system_event                        | 不写（上游 appendEntry 是 custom 条目会冒 custom_entry 事件到前端）；档位以 `__app` 查询为准                                                   |
+| 档位持久化                                                                             | 进程内存，重启回 normal                                                                             | 同 fork（globalThis 共享，跨 jiti 副本/扩展工厂重执行）                                                                                        |
+| settings 写锁                                                                          | SettingsManager 文件锁                                                                              | 直写（记住操作频率极低；README 上文已记）                                                                                                      |
+
+### 给 pi-hooks 迁移任务的注册接口
+
+```ts
+import { createCompatApi } from "../_compat/index.ts";
+import { createPiHooksProvider, registerPermissionProvider } from "../_compat/permissions";
+
+export default function piHooksExtension(pi) {
+  const api = createCompatApi(pi, undefined, "pi-hooks");
+  // 把扩展的 tool_call 处理器表暴露给权限提供方（fork runner.emitToolCall 语义）：
+  registerPermissionProvider(
+    "pi-hooks",
+    createPiHooksProvider({ emitToolCall: (event) => /* 分发到扩展 hooks，返回 {block?, reason?, updatedInput?} */ }),
+  );
+}
+```
+
+注册表是 globalThis 单例（跨 jiti 副本共享，见 `provider-registry.ts`）；
+pi-hooks 扩展被禁用（未加载）时注册表里没有它，权限链的 pi-hooks 环节自动
+跳过（fork：`hasHandlers("tool_call")` 为 false 时不装配）。
+
+### 测试
+
+- 单元：`test/unit/extensions/permissions/`（fork 测试移植 + engine/扩展接线/
+  mode-state/注册表用例；工具包 + 内存桥，不碰真实 fd 3）。
+- 真实 CLI 集成：`test/integration/extensions/permissions/upstream-permissions-live.test.ts`
+  （审批/拒绝/记住/yolo/readonly/setPermissionMode/输入改写探针/fail-safe 探针/
+  能力表/进程清理）。

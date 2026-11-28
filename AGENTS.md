@@ -725,6 +725,24 @@ branch   = permission-runtime
 | **粒度**          | 按项目                                                           | 全局                           | 按会话                  |
 | **乐观更新+回滚** | 有                                                               | 无                             | 无                      |
 
+### 权限运行时是一个扩展（upstream 后端）
+
+- fork core 的权限运行时已迁为扩展：纯逻辑在 `extensions/_compat/permissions/`
+  （搬运自 fork `src/core/permissions`，逐文件头标注来源），装配在
+  `extensions/permissions/`（`tool_call` 事件拦截 + 两阶段提供方链 + 路径边界），
+  `extensions/auto-approver/` 是 auto-approver 提供方的注册入口。架构、提供方
+  链、与 fork 的差异表、`__app` 控制通道方法见 `extensions/_compat/README.md`
+  的「权限运行时」一节；迁移决策逐条见两份 `MIGRATION.md`。
+- 档位（`normal`/`autopilot`/`readonly`/`yolo` + 旧别名）是**进程内存态、默认
+  `normal`**（fork 同款：不落盘、会话恢复不读回），经保留 channel `__app`
+  （不进能力表）的 `get/set_permission_mode` 存取；app 侧
+  `UpstreamRpcClient.setPermissionMode` / `getState().permissionMode` 消费，
+  权限扩展未加载时保持显式 not implemented。
+- "记住"规则写 `<PROJECT_SHARED_DIR>/settings.json` 的 `permissions.rules`
+  （fork 同文件同格式，老数据直接可用；untrusted 项目降级 session 内存规则）。
+  跨扩展的权限提供方注册用 `_compat/permissions/provider-registry.ts`（
+  globalThis 单例）；`pi-hooks` 扩展迁移时按该 README 的注册接口接入。
+
 ## Ion 后端（PI_BACKEND=ion）
 
 - `PI_BACKEND=ion` 启用 ion 后端（Rust host，Unix socket）；**默认后端是 upstream**（上游原装 pi），只有 `PI_BACKEND=ion` 才走 ion。`ION_HOST_SOCKET`/`ION_BIN`/`ION_AUTO_SPAWN` 可覆盖 socket/二进制/自动拉起。

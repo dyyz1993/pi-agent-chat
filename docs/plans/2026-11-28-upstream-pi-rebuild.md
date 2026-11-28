@@ -216,6 +216,41 @@ xargs -n1 launchctl remove < "$W/.worktree-dev.labels"
 3. 插件分批迁移：基础小件 → 文件安全 → 编排 → 规则/定时/远程 → goal / learning / LSP。
 4. 在负载正常时补性能对照（进会话、首字、长会话内存，p50/p95）。
 
+## Step 2.2 进展：权限运行时迁为扩展（2026-11-28，分支 `rebuild/perm`）
+
+fork 独有命令里安全相关的一块恢复：`set_permission_mode` / `get_state.permissionMode`
+与工具调用审批在 upstream 后端回到可用。运行时、前端组件均未改。
+
+- 纯逻辑搬运：fork `src/core/permissions`（runtime/profiles/providers/store/
+  patterns）+ `ask-permission.ts` + `path-permission-store.ts` →
+  `extensions/_compat/permissions/`（逐文件头标注来源；`encodeProjectPath`
+  用兼容层实现、UI 请求走兼容层 UI hub、store 宿主由
+  `project-settings-host.ts` 直读写 `<PROJECT_SHARED_DIR>/settings.json` 的
+  `permissions.rules`——上游 SettingsManager 没有开放任意字段写入，fork 老数据
+  直接可用）。
+- 扩展：`extensions/permissions/`（`tool_call` 拦截 + 两阶段引擎 + 路径边界 +
+  保留 channel `__app` 的 `get/set_permission_mode`；fail-safe：引擎抛错一律
+  block）与 `extensions/auto-approver/`（提供方注册入口，改到跨扩展 globalThis
+  注册表）。档位照 fork：进程内存、默认 `normal`。
+- app 侧：`__app` 加入保留 channel 集合（不进能力表）；
+  `UpstreamRpcClient.setPermissionMode` 走桥、`getState()` 合并桥查询到的
+  `permissionMode`（缓存 + set 后刷新）；权限扩展未加载时两者保持显式
+  not implemented。RPC handler / 前端 store / 审批卡片零改动（契约不变）。
+- 依赖其它扩展的提供方：`pi-hooks` 未迁移（另一任务），链中该环节在注册表
+  为空时自动跳过，注册接口已写进 `_compat/README.md` 的交接说明；
+  `file-time-guard` 与 fork 一致不在提供方链（扩展自己拦截）。
+- 与 fork 的行为差异（安全组件，逐条记录在 `_compat/README.md` 差异表）：
+  auto-approver 改注册表驱动（fork 的 builtin 恒装配使"禁用扩展"实际无效，
+  本实现禁用即从链里消失）；Agent 声明（tools/paths）上游后端尚无 Agent
+  能力、不填充（未声明不拦截，fork 语义一致）；档位切换不写
+  `approval_mode_changed` 审计条目（上游 appendEntry 会冒 custom_entry 到
+  前端）。
+- 测试：fork 单元用例移植（`test/unit/extensions/permissions/`，15 文件）+
+  真实 CLI 集成（`upstream-permissions-live.test.ts`，9 用例：审批/拒绝/记住/
+  yolo/readonly/setPermissionMode/输入改写探针/fail-safe 探针/能力表/进程
+  清理）。坏样本验证：把 deny→block 映射改坏 → deny 与 readonly 用例变红，
+  改回全绿。
+
 ## 复跑命令
 
 ```bash
