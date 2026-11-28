@@ -321,9 +321,9 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
   }, 120_000);
 
   it("fork-only 方法显式抛错；channel 调用抛错；能力表是 upstream 且 channel 全关", async () => {
-    await expect(client.getTierModels()).rejects.toThrow(
-      /upstream backend: getTierModels not implemented/,
-    );
+    // 未加载扩展的 spawn（无 extraArgs）：__host 不在场，缺口保持显式 not
+    // implemented（消息带原因后缀，见 upstream-rpc-client 的 notImplemented 注释）
+    await expect(client.getTierModels()).rejects.toThrow(/getTierModels.*not implemented/);
     await expect(client.getMcpServers()).rejects.toThrow(/not implemented/);
     await expect(client.channel("file-review").call("review.pending", {})).rejects.toThrow(
       /not available/,
