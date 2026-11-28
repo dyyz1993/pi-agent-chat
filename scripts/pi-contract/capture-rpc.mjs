@@ -129,7 +129,7 @@ function readPackageInfo(cliPath) {
 function listExtensionEntries(extensionDir) {
   const entries = [];
   for (const name of readdirSync(extensionDir).sort()) {
-    if (name === "node_modules" || name.startsWith(".")) continue;
+    if (name === "node_modules" || name.startsWith(".") || name.startsWith("_")) continue;
     const full = path.join(extensionDir, name);
     if (/\.(ts|js)$/.test(name) && existsSync(full)) {
       entries.push(full);
@@ -155,7 +155,7 @@ function collectMatching(value, visit, depth = 0) {
 }
 
 class RpcRecorder {
-  constructor(child, frameSink) {
+  constructor(child, frameSink, { bridgeTransport = null, bridgeFrameCap = 200 } = {}) {
     this.child = child;
     this.frameSink = frameSink;
     this.pending = new Map();
@@ -169,6 +169,17 @@ class RpcRecorder {
     this.stderrTail = "";
     this.startedAt = Date.now();
     this.currentStep = "boot";
+    // ── fd3 桥（上游 CLI + 兼容层扩展）──
+    // 协议见 extensions/_compat/README.md：app → 扩展 { t:"call", id, channel, data }，
+    // 扩展 → app { t:"reply"|"push", channel, data } / { t:"hello", channels }。
+    this.bridgeTransport = bridgeTransport;
+    this.bridgeEnabled = bridgeTransport !== null;
+    this.bridgeFrameCap = bridgeFrameCap;
+    this.bridgeRegistered = [];
+    this.bridgePending = new Map();
+    this.bridgeBuffer = "";
+    this.bridgeFrames = 0;
+    this.bridgeLog = [];
   }
 
   start() {
@@ -176,6 +187,12 @@ class RpcRecorder {
     this.child.stderr.on("data", (chunk) => {
       this.stderrTail = (this.stderrTail + chunk.toString("utf8")).slice(-6000);
     });
+    if (this.bridgeEnabled) {
+      this.bridgeTransport.on("data", (chunk) => this.onBridgeData(chunk));
+      this.bridgeTransport.on("error", () => {
+        // 管道错误按对端关闭处理；pending 由 exit 兜底拒绝
+      });
+    }
     this.child.stdin.on("error", () => {
       // The CLI closed its stdin; later sends report through their promise.
     });
@@ -186,6 +203,82 @@ class RpcRecorder {
       for (const [, entry] of this.channelPending)
         entry.reject(new Error("CLI exited before responding"));
       this.channelPending.clear();
+      for (const [, entry] of this.bridgePending)
+        entry.reject(new Error("CLI exited before responding"));
+      this.bridgePending.clear();
+    });
+  }
+
+  onBridgeData(chunk) {
+    this.bridgeBuffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    let newline = this.bridgeBuffer.indexOf("\n");
+    while (newline !== -1) {
+      const line = this.bridgeBuffer.slice(0, newline);
+      this.bridgeBuffer = this.bridgeBuffer.slice(newline + 1);
+      if (line.trim().length > 0) this.onBridgeLine(line);
+      newline = this.bridgeBuffer.indexOf("\n");
+    }
+  }
+
+  onBridgeLine(line) {
+    let frame;
+    try {
+      frame = JSON.parse(line);
+    } catch {
+      return;
+    }
+    this.bridgeFrames += 1;
+    if (this.bridgeLog.length < this.bridgeFrameCap) {
+      this.bridgeLog.push({ at: Date.now() - this.startedAt, frame });
+    }
+    if (frame && frame.t === "hello" && Array.isArray(frame.channels)) {
+      this.bridgeRegistered = frame.channels.filter((name) => typeof name === "string");
+      return;
+    }
+    if (
+      frame &&
+      (frame.t === "reply" || frame.t === "push") &&
+      frame.data &&
+      typeof frame.data.invokeId === "string"
+    ) {
+      const entry = this.bridgePending.get(frame.data.invokeId);
+      if (entry && entry.channel === frame.channel) {
+        clearTimeout(entry.timer);
+        this.bridgePending.delete(frame.data.invokeId);
+        entry.resolve(frame);
+      }
+    }
+  }
+
+  /** 上游 fd3 桥的 channel 调用（fork 形状载荷 + invokeId 关联）。 */
+  bridgeCall(channel, method, params = {}, timeoutMs = CHANNEL_TIMEOUT_MS) {
+    if (!this.bridgeEnabled) return Promise.reject(new Error("bridge not enabled"));
+    if (this.exited) return Promise.reject(new Error("CLI already exited"));
+    const invokeId = `inv_${randomUUID().slice(0, 8)}`;
+    const frame = {
+      t: "call",
+      id: `cap-bridge-${this.bridgeFrames + 1}`,
+      channel,
+      data: { ...params, __call: method, invokeId },
+    };
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.bridgePending.delete(invokeId);
+        reject(new Error(`no bridge reply within ${timeoutMs}ms`));
+      }, timeoutMs);
+      this.bridgePending.set(invokeId, {
+        channel,
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      });
+      this.frameSink({ dir: "bridge-out", at: Date.now() - this.startedAt, frame });
+      this.bridgeTransport.write(`${JSON.stringify(frame)}\n`);
     });
   }
 
@@ -632,7 +725,7 @@ async function main() {
   );
 
   const extensionArgs = ["-ne"];
-  for (const entry of values.extension ?? []) extensionArgs.push("-e", entry);
+  for (const entry of values.extension ?? []) extensionArgs.push("-e", path.resolve(entry));
   if (values["extension-dir"]) {
     for (const entry of listExtensionEntries(path.resolve(values["extension-dir"])))
       extensionArgs.push("-e", entry);
@@ -646,13 +739,18 @@ async function main() {
   const loadBefore = loadavg()
     .map((value) => value.toFixed(2))
     .join(" ");
+  // 上游 CLI（@earendil-works/*）+ 我们的扩展时走 fd3 桥：spawn 第 4 根管道，
+  // channel 探测按桥协议发；fork CLI 保持旧协议（channel_data 帧走 stdout）。
+  const bridgeCliInfo = readPackageInfo(cliPath);
+  const bridgeEnabled = values["probe-channels"] && String(bridgeCliInfo.name ?? "").startsWith("@earendil-works/");
+  const stdio = bridgeEnabled ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"];
 
   const child = spawn(nodeBin, args, {
     cwd: projectDir,
     env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio,
   });
-  const recorder = new RpcRecorder(child, (entry) => frames.push(entry));
+  const bridgeTransport = bridgeEnabled && child.stdio && child.stdio[3] ? child.stdio[3] : null;  const recorder = new RpcRecorder(child, (entry) => frames.push(entry), { bridgeTransport });
   recorder.start();
 
   const steps = [];
@@ -736,30 +834,83 @@ async function main() {
           [...methods].sort(),
         ]),
       );
-      for (const [channel, methods] of Object.entries(loadReadOnlyChannelProbes())) {
-        for (const method of methods) {
+      if (recorder.bridgeEnabled) {
+        // 上游 + 桥：先等扩展的 hello（注册集合），只探测已注册的 channel；
+        // 未注册的如实记为 not-registered（宿主语义：call 以 not available 拒绝）。
+        const waitDeadline = Date.now() + 15_000;
+        while (recorder.bridgeRegistered.length === 0 && Date.now() < waitDeadline) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        channelInventory = {
+          ...channelInventory,
+          bridgeRegistered: [...recorder.bridgeRegistered],
+          bridgeMode: "fd3",
+        };
+        const wanted = Object.entries(loadReadOnlyChannelProbes()).flatMap(([channel, methods]) =>
+          methods.map((method) => [channel, method]),
+        );
+        // 桥注册了静态清单之外的 channel（如探针扩展）：额外探测 echo 形状
+        for (const name of recorder.bridgeRegistered) {
+          if (!wanted.some(([channel]) => channel === name)) wanted.push([name, "echo"]);
+        }
+        for (const [channel, method] of wanted) {
           const started = Date.now();
           const entry = {
             channel,
             method,
-            outcome: "unanswered",
+            outcome: "not-registered",
             error: undefined,
             durationMs: undefined,
             dataShape: undefined,
           };
+          if (!recorder.bridgeRegistered.includes(channel)) {
+            entry.error = "not registered by any loaded extension (bridge hello)";
+            channelProbes.push(entry);
+            continue;
+          }
           try {
-            const { frame } = await recorder.callChannel(channel, { __call: method });
+            const frame = await recorder.bridgeCall(channel, method, { __probe: method });
             entry.durationMs = Date.now() - started;
-            const { invokeId, ...rest } = frame.data ?? {};
+            const data = frame.data ?? {};
+            const { invokeId, ...rest } = data;
             entry.outcome = "replied";
             entry.dataShape = shapeOf(rest);
             if (typeof rest.error === "string") entry.error = rest.error.slice(0, 160);
-            else if (rest.success === false) entry.error = "success:false";
           } catch (error) {
             entry.durationMs = Date.now() - started;
             entry.error = error instanceof Error ? error.message : String(error);
+            entry.outcome = String(entry.error ?? "").includes("timed out")
+              ? "unanswered"
+              : "rejected";
           }
           channelProbes.push(entry);
+        }
+      } else {
+        for (const [channel, methods] of Object.entries(loadReadOnlyChannelProbes())) {
+          for (const method of methods) {
+            const started = Date.now();
+            const entry = {
+              channel,
+              method,
+              outcome: "unanswered",
+              error: undefined,
+              durationMs: undefined,
+              dataShape: undefined,
+            };
+            try {
+              const { frame } = await recorder.callChannel(channel, { __call: method });
+              entry.durationMs = Date.now() - started;
+              const { invokeId, ...rest } = frame.data ?? {};
+              entry.outcome = "replied";
+              entry.dataShape = shapeOf(rest);
+              if (typeof rest.error === "string") entry.error = rest.error.slice(0, 160);
+              else if (rest.success === false) entry.error = "success:false";
+            } catch (error) {
+              entry.durationMs = Date.now() - started;
+              entry.error = error instanceof Error ? error.message : String(error);
+            }
+            channelProbes.push(entry);
+          }
         }
       }
     }
@@ -769,8 +920,23 @@ async function main() {
   await withTimeout(new Promise((resolve) => child.once("exit", resolve)), 5000, "CLI exit").catch(
     () => {
       child.kill("SIGTERM");
+      // 上游 CLI 进程名是 pi、卡死的扩展进程会忽略 SIGTERM：按 PID SIGKILL 兜底
+      setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // 已退出
+        }
+      }, 2000).unref();
     },
   );
+  if (recorder.bridgeTransport) {
+    try {
+      recorder.bridgeTransport.destroy();
+    } catch {
+      // 已关闭
+    }
+  }
   await model.close();
 
   mkdirSync(outDir, { recursive: true });
@@ -794,6 +960,15 @@ async function main() {
     },
     channelInventory,
     channelProbes,
+    bridge: recorder.bridgeEnabled
+      ? {
+          enabled: true,
+          transport: "fd3",
+          registered: recorder.bridgeRegistered,
+          frames: recorder.bridgeFrames,
+          log: recorder.bridgeLog.slice(0, 40),
+        }
+      : { enabled: false },
     fatal,
   });
   writeFileSync(
@@ -830,6 +1005,11 @@ async function main() {
       `  channel probes: ${channelProbes.length} sent, ${replied.length} replied (${clean.length} without error)`,
     );
   }
+  if (recorder.bridgeEnabled) {
+    console.log(
+      `  bridge: fd3, registered=[${recorder.bridgeRegistered.join(", ") || "none"}], ${recorder.bridgeFrames} frames in`,
+    );
+  }
   if (values.verbose) {
     for (const command of summary.commands) {
       const mark = command.success === true ? "ok  " : command.success === false ? "REJ " : "----";
@@ -850,6 +1030,8 @@ async function main() {
   console.log(
     `  summary: ${path.join(outDir, `${values.label}.summary.json`)} (load before run: ${loadBefore})`,
   );
+  // 驱动脚本显式收尾：子进程已按 PID 清理（SIGKILL 兜底），不留悬挂句柄
+  process.exit(0);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
