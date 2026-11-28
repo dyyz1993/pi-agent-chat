@@ -110,24 +110,64 @@ async function stopClientHard(client: UpstreamRpcClient): Promise<void> {
   }
 }
 
-/** hello 通告到达前 call 会以 not available 拒绝：轮询直到可调用或超时。 */
+/** hello 通告到达前 call 会以 not available 拒绝：轮询直到可调用或超时。
+ *  只对 "not available" 重试（channel 注册前）；attemptTimeoutMs 支持长等待
+ *  （UI 请求会阻塞到回答）；超时视为真实结果向上抛。 */
 async function callWhenRegistered(
   client: UpstreamRpcClient,
   channel: string,
   method: string,
   params: Record<string, unknown>,
   timeoutMs = 30_000,
+  attemptTimeoutMs = 5_000,
 ): Promise<unknown> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
-      return await client.channel(channel).call(method, params, 5_000);
+      return await client.channel(channel).call(method, params, attemptTimeoutMs);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      if (!message.includes("not available") && !message.includes("timed out")) throw err;
+      if (!message.includes("not available")) throw err;
       if (Date.now() > deadline) throw err;
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
+  }
+}
+
+/** 轮询直到 fn 返回真值或超时。 */
+async function waitFor<T>(
+  fn: () => T | undefined | null,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = fn();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/**
+ * UI 探针需要 fork 形状 ctx（session_start/agent_start 捕获）：查 ctxStatus，
+ * 未捕获时 prompt 一轮再轮询（单测过滤单独跑本文件用例时需要）。不产生多余的
+ * UI 请求（不用 ask 探测，避免幽灵请求干扰事件断言）。
+ */
+async function ensureProbeCtx(client: UpstreamRpcClient): Promise<void> {
+  const captured = async (): Promise<boolean> => {
+    const state = (await callWhenRegistered(client, "probe", "ctxStatus", {})) as {
+      captured?: boolean;
+    };
+    return state.captured === true;
+  };
+  if (await captured()) return;
+  await client.prompt("hello");
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    if (await captured()) return;
+    if (Date.now() > deadline) throw new Error("probe ctx not captured after prompt round");
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
 
@@ -259,6 +299,141 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream fd3 桥 live（真实 CLI + 探�
       /channel file-review not available/,
     );
   }, 30_000);
+
+  it("桥 UI：ask 触发 extension_ui_request 事件，respondUI 注入回答并回包", async () => {
+    const uiEvents: Array<Record<string, unknown>> = [];
+    const offEvent = client.onEvent((event) => {
+      const raw = event as { type?: string };
+      if (raw.type === "extension_ui_request" || raw.type === "extension_ui_resolved") {
+        uiEvents.push(event as unknown as Record<string, unknown>);
+      }
+    });
+    try {
+      await ensureProbeCtx(client);
+      // ask 会阻塞到 UI 回答：per-attempt 超时放宽到 90s，注册等待照旧
+      const askCall = callWhenRegistered(client, "probe", "ask", {}, 120_000, 90_000);
+      const request = (await waitFor(
+        () =>
+          uiEvents.find(
+            (event) => event.type === "extension_ui_request" && event.method === "askUserQuestion",
+          ) as { id?: string } | undefined,
+        30_000,
+        "askUserQuestion request event",
+      )) as { id: string; title?: string; questions?: unknown[]; timeout?: number };
+      // 事件形状钉死（兼容层经桥发的载荷）
+      expect(request).toMatchObject({
+        type: "extension_ui_request",
+        method: "askUserQuestion",
+        title: "probe ask",
+        questions: [
+          {
+            id: "q1",
+            header: "Deploy",
+            question: "Deploy to production?",
+            options: expect.any(Array),
+          },
+        ],
+        timeout: expect.any(Number),
+      });
+      // 界面回答（前端 agent.respondUI 的 app 侧入口）
+      client.respondUI(request.id, {
+        action: "responded",
+        answers: { q1: { selected: ["Yes"] } },
+      });
+      // 探针拿到回答并回包（callOnce 的 90s 内完成）
+      // reply 帧按桥契约携带 invokeId（见 bridge.test.ts），用 toMatchObject
+      expect(await askCall).toMatchObject({
+        answer: { action: "responded", answers: { q1: { selected: ["Yes"] } } },
+      });
+      // 扩展侧落定后 push resolved；app 不重复发（只允许一条）
+      const resolved = await waitFor(
+        () =>
+          uiEvents.find(
+            (event) =>
+              event.type === "extension_ui_resolved" &&
+              event.id === request.id &&
+              event.reason === "responded",
+          ),
+        15_000,
+        "extension_ui_resolved event",
+      );
+      expect(resolved).toMatchObject({ type: "extension_ui_resolved", id: request.id });
+      expect(
+        uiEvents.filter(
+          (event) => event.type === "extension_ui_resolved" && event.id === request.id,
+        ),
+      ).toHaveLength(1);
+    } finally {
+      offEvent();
+    }
+  }, 180_000);
+
+  it("原生 ctx.ui.confirm：stdout 子协议往返（confirmed / cancelled 两种回答）", async () => {
+    const uiEvents: Array<Record<string, unknown>> = [];
+    const offEvent = client.onEvent((event) => {
+      const raw = event as { type?: string };
+      if (raw.type === "extension_ui_request")
+        uiEvents.push(event as unknown as Record<string, unknown>);
+    });
+    try {
+      await ensureProbeCtx(client);
+      const confirmCall = callWhenRegistered(
+        client,
+        "probe",
+        "confirm",
+        { title: "Allow rm -rf?", message: "danger zone" },
+        120_000,
+        90_000,
+      );
+      const request = (await waitFor(
+        () =>
+          uiEvents.find(
+            (event) => event.method === "confirm" && event.title === "Allow rm -rf?",
+          ) as { id?: string } | undefined,
+        30_000,
+        "confirm request event",
+      )) as { id: string; title?: string; message?: string };
+      expect(request).toMatchObject({
+        type: "extension_ui_request",
+        method: "confirm",
+        title: "Allow rm -rf?",
+        message: "danger zone",
+      });
+      client.respondUI(request.id, { confirmed: true });
+      expect(await confirmCall).toMatchObject({ confirmed: true });
+
+      // 再来一轮 cancelled 回答：上游 CLI 侧解析为 false
+      const confirmCall2 = callWhenRegistered(
+        client,
+        "probe",
+        "confirm",
+        { title: "Allow second?", message: "again" },
+        120_000,
+        90_000,
+      );
+      const request2 = (await waitFor(
+        () =>
+          uiEvents.find(
+            (event) => event.method === "confirm" && event.title === "Allow second?",
+          ) as { id?: string } | undefined,
+        30_000,
+        "second confirm request event",
+      )) as { id: string };
+      client.respondUI(request2.id, { cancelled: true });
+      expect(await confirmCall2).toMatchObject({ confirmed: false });
+    } finally {
+      offEvent();
+    }
+  }, 180_000);
+
+  it("保留 channel __ui 不出现在能力表（hello 集合过滤）", async () => {
+    // 前面的 ask 用例已让兼容层 hub 注册过 __ui（hello 通告包含它）
+    const caps = (await client.getChannelCapabilities()) as {
+      channels: Record<string, { available: boolean }>;
+    };
+    expect(Object.keys(caps.channels)).not.toContain("__ui");
+    expect(caps.channels["probe"]).toMatchObject({ available: true });
+  }, 60_000);
 });
 
 describe.skipIf(!UPSTREAM_AVAILABLE)("upstream fd3 桥 live（不加载探针扩展）", () => {

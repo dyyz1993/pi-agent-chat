@@ -52,6 +52,7 @@ import {
 import { createUpstreamEventMapper, type UpstreamEventMapper } from "./upstream-event-map";
 import { UpstreamBridge, type BridgeTransport } from "./upstream-bridge";
 import { upstreamBridgeCapabilities, upstreamCapabilities } from "./upstream-capability";
+import { UI_BRIDGE_CHANNEL, UpstreamUIChannel } from "./upstream-ui";
 import type { UpstreamEvent, UpstreamFrame, UpstreamTreeResult } from "./upstream-types";
 import { isResponseFrame } from "./upstream-types";
 
@@ -121,6 +122,11 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   private eventListeners = new Set<(event: AppAgentEvent) => void>();
   private mapper: UpstreamEventMapper | null = null;
   private bridge: UpstreamBridge | null = null;
+  /**
+   * extension UI 子协议 glue（stdout 原生帧 + 桥 `__ui` 保留 channel，见
+   * upstream-ui.ts）。构造时用闭包接线，child/bridge 在 start 后才有值。
+   */
+  private readonly uiChannel: UpstreamUIChannel;
   private buffer = "";
   private stdoutTail = "";
   private stderrTail = "";
@@ -141,9 +147,32 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       requestTimeoutMs: options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
     };
     this.clientOptions = options;
+    this.uiChannel = new UpstreamUIChannel({
+      writeToStdin: (jsonLine) => this.writeStdinLine(jsonLine),
+      bridgeCallRespond: (params) => {
+        // 桥不存在/已关闭时静默（fork respondUI 的 no-UI 行为）；call 的 ack
+        // 由扩展侧回，超时/拒绝与 fork 一样不重试、不影响调用方。
+        this.bridge
+          ?.call(UI_BRIDGE_CHANNEL, "respond", params)
+          .catch(() => {});
+      },
+    });
   }
 
   private clientOptions: UpstreamRpcClientOptions;
+
+  /** fork RpcClient.writeLine 的容错版：stdin 不可写时返回 false（静默）。 */
+  private writeStdinLine(jsonLine: string): boolean {
+    const child = this.child;
+    const stdin = child?.stdin;
+    if (!child || !stdin || stdin.destroyed || !stdin.writable) return false;
+    try {
+      stdin.write(`${jsonLine}\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   private buildArgs(): string[] {
     const args = ["--mode", "rpc", ...(this.clientOptions.extraArgs ?? [])];
@@ -196,6 +225,8 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       this.exited = true;
       this.exitCode = code;
       this.signalCode = signal ?? null;
+      // UI 请求记账随 CLI 退出清空（stdout 来源的未决请求不会再被回答）
+      this.uiChannel.reset();
       // 桥随 CLI 退出关闭：拒绝所有 pending、清空 push 处理器与注册集合
       this.bridge?.close(`CLI exited (code=${code ?? "null"} signal=${signal ?? "null"})`);
       const error = new Error(
@@ -327,6 +358,18 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     }
     const event = frame as UpstreamEvent;
     if (typeof event.type !== "string") return;
+    // extension UI 子协议（stdout 原生帧）：记账 + 原样作为 app 事件发出，
+    // 不进 event-map（否则会被当未知类型记账，见 upstream-ui.ts）。
+    if (event.type === "extension_ui_request") {
+      const uiEvent = this.uiChannel.onStdoutRequest(event);
+      if (uiEvent) this.emit(uiEvent);
+      return;
+    }
+    if (event.type === "extension_ui_resolved") {
+      const uiEvent = this.uiChannel.onStdoutResolved(event);
+      if (uiEvent) this.emit(uiEvent);
+      return;
+    }
     this.mapper?.(event);
   }
 
@@ -736,7 +779,19 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       write: (chunk: string) => pipe.write(chunk),
       on: (event: string, listener: (...args: unknown[]) => void) => pipe.on(event, listener),
     };
-    return new UpstreamBridge(transport);
+    const bridge = new UpstreamBridge(transport, {
+      onClose: () => {
+        // 桥关闭：清掉桥来源的 UI 请求记账（stdout 来源的不受影响）
+        this.uiChannel.resetBridge();
+      },
+    });
+    // 桥上的 fork 私有 UI 请求（保留 channel __ui，见 upstream-ui.ts）：
+    // 与 stdout 原生帧走同一事件出口；respond 的 ack 帧在这里被忽略。
+    bridge.onReceive(UI_BRIDGE_CHANNEL, (data) => {
+      const uiEvent = this.uiChannel.onBridgeFrame(data);
+      if (uiEvent) this.emit(uiEvent);
+    });
+    return bridge;
   }
 
   async getChannelCapabilities(): Promise<Record<string, unknown>> {
@@ -774,12 +829,12 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     };
   }
 
-  /** 上游 extension UI 子协议未映射；裸聊天（零插件）不会产生 UI 请求。 */
+  /**
+   * extension UI 子协议（stdout 原生 + 桥 `__ui`）的回答出口，见 upstream-ui.ts。
+   * CLI 不在 / stdin 不可写 / 桥不可用时静默返回（fork respondUI 行为）。
+   */
   respondUI(requestId: string, response: Record<string, unknown>): void {
-    log.warn("[upstream] respondUI unsupported (extension UI subprotocol not mapped)", {
-      requestId,
-      keys: Object.keys(response ?? {}),
-    });
+    this.uiChannel.respondUI(requestId, response);
   }
 
   // ── fork-only：显式未实现（调用即抛，缺口可见） ──

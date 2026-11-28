@@ -13,6 +13,7 @@ extensions/
     channel.ts        fork 的 ServerChannel/ClientChannel/createTypedChannel（原样搬运）
     storage.ts        fork 的扩展数据目录函数（与 fork 逐字节兼容）
     compat.ts         createCompatApi：上游 ExtensionAPI + fork 私有成员
+    ui.ts             fork UI 机制：askUserQuestion / respondUI / pi.on("ui") / forkCtx
     index.ts          导出（无默认导出，避免被当成扩展）
   <name>/index.ts     迁移后的扩展
 ```
@@ -44,6 +45,22 @@ app spawn 上游 CLI 时多开一根双工管道：`stdio: ["pipe","pipe","pipe"
 | ext → app | `{ t: "push", channel, data }`       | 扩展事件推送（fork 的 `channel.send`）                               |
 | ext → app | `{ t: "hello", channels: string[] }` | 能力通告：当前已注册的全部 channel 名                                |
 
+### 保留 channel `__ui`（fork UI 机制）
+
+app ↔ 兼容层内部通道（`extensions/_compat/ui.ts` ×
+`src/shared/agent/upstream-backend/upstream-ui.ts`），承载 fork 私有 UI 方法，
+不出现在 `getChannelCapabilities()`，也不计入 capture 脚本 `--probe-channels`
+的"已注册插件 channel"。帧：
+
+- 请求（ext → app，push）：`{ t:"push", channel:"__ui", data:{ type:"extension_ui_request", id, method:"askUserQuestion", title, message?, questions, toolCallId?, hookMeta?, permissionMeta?, timeout } }`——与 fork 当年 stdout 上发的形状一致；app 侧把它作为 `extension_ui_request` 事件发出（与上游原生帧同一出口，前端卡片无差别）。
+- 回答（app → ext，call）：`{ t:"call", id, channel:"__ui", data:{ __call:"respond", id: <请求 id>, ...answer } }`——扩展侧落定 pending 并回 ack reply `{ ok:true, invokeId }`。
+- 已解决（ext → app，push）：`{ t:"push", channel:"__ui", data:{ type:"extension_ui_resolved", id, reason: "responded"|"timeout"|"aborted" } }`——由扩展侧在**每次落定**（宿主回答 / ctx.respondUI 注入 / 超时 / abort）时发，app 不重复发。
+
+app 侧按 id 记每个未决请求的来源（stdout / 桥，先登记者为准；两边 id 空间独立）：
+`respondUI(requestId, answer)` 对桥来源回 `__ui` call 帧，其余按 fork
+`RpcClient.respondUI` 的序列化写 CLI stdin（CLI 不在 / stdin 不可写 / 来源未知
+时静默，fork 行为）。
+
 fork 语义对照：
 
 - 扩展侧 `raw.send(data)`：data 是带 string `invokeId` 的对象 → `reply` 帧，
@@ -56,10 +73,69 @@ fork 语义对照：
 - 扩展发起的 `invoke(data)`（向宿主请求）：以 push 帧承载（带 invokeId），等宿主
   后续回带同一 invokeId 的帧；app 的 channel 处理器不回包时按超时结束，与 fork
   宿主行为一致。
-- 同名重复注册：按"替换处理器"处理（上游在 `switch_session` / reload 时可能重新
-  执行扩展工厂）——旧 onReceive 处理器清除、pending invoke 拒绝，然后重发 `hello`。
+- 同名重复注册：按"替换处理器"处理（上游在 `switch_session` / reload 时可能
+  重新执行扩展工厂）——旧 onReceive 处理器清除、pending invoke 拒绝，然后重发 `hello`。
 - 处理器抛错：只打日志、不回包 —— 宿主 `call` 按超时结束（fork server-channel
   行为，单测钉住）。
+
+## UI 机制（askUserQuestion / respondUI / pi.on("ui")）
+
+fork 的 UI 机制（`ctx.ui.askUserQuestion`、`ctx.respondUI`、`pi.on("ui",
+handler)`）上游 1.6.1 没有；兼容层经保留 channel `__ui` 在桥上重建（实现见
+`ui.ts`，fork 语义来源：fork runner.ts 的 wrapUIForInterception /
+pendingUIResponses / noOpUIContext 与 rpc-mode/rpc-ui.ts 的 createDialogPromise）。
+
+### 迁移写法（改动最小路径）
+
+```ts
+// fork 原始写法
+export default function (pi) {
+  pi.on("ui", (event, ctx) => { /* 观察 UI 请求，ctx.respondUI(event.id, r) 注入远程回答 */ });
+}
+export default function (pi) {
+  pi.on("session_start", async (_e, ctx) => {
+    const a = await ctx.ui.askUserQuestion(questions, { title });
+    ctx.respondUI(id, { action: "responded", answers });
+  });
+}
+
+// 迁移后：createCompatApi 的 on 会把 ctx 包装成 fork 形状（forkCtx）传入，
+// ctx.ui.askUserQuestion / ctx.respondUI / api.on("ui") 全部原样成立
+import { createCompatApi } from "../_compat/index.ts";
+export default function (pi) {
+  const api = createCompatApi(pi, undefined, "<扩展名>");
+  api.on("ui", (event, ctx) => { ... });          // fork 形状 UIEvent/UIEventResult
+  api.on("session_start", async (_e, ctx) => { ... });  // ctx 是 fork 形状
+}
+```
+
+只在**不经 `api.on` 的事件回调**（如 `pi.registerTool` 的 execute、channel 处理
+器）里拿到原始上游 ctx 时，才需要手动包装一次：`const fctx =
+forkCtx(api, ctx)`（`forkCtx` 从 `../_compat/index.ts` 导出；`api` 参数保留调用
+位，当前实现只用 ctx + 模块级 hub）。
+
+上游原生 `ctx.ui.select / confirm / input / editor / notify / setStatus /
+setWidget / setTitle / set_editor_text` 保持可用：forkCtx 的 `ui` 经原型链继承
+上游对象，它们走上游自己的 stdout 子协议，由 app 侧原生帧接住（回答仍走
+`agent.respondUI`）。`ctx.ui.custom()` 上游 RPC 模式返回 undefined（上游文档
+docs/rpc-extension-ui.md），与 fork 有真实终端时不同。
+
+### 与 fork 的行为差异（逐条）
+
+| fork 行为                                                                         | 兼容层行为                                                                                                                                            |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `askUserQuestion` 无 UI 环境（noOpUIContext）：`async () => undefined`            | 桥不可用时同：仍先派发 `ui` 事件给处理器（wrapUIForInterception 也包 noOp UI），处理器没回包则落定 `undefined`，不发桥请求                            |
+| `respondUI(id, result)`：未知 id 也调用 respondUIFn（默认 no-op），返回其取消函数 | 同：未知 id 静默，返回 `() => {}`；先到先得，晚到的被忽略                                                                                             |
+| `confirm / select / input / editor / notify` 也会派发 `ui` 事件给处理器           | 只有兼容层发出的 `askUserQuestion` 派发 `ui` 事件；上游原生对话框在 CLI 进程内不可观察（stdout 帧只到 app，进程内无钩子）                             |
+| respondUI 注入缺 `answers` 的回答时，wrappedAskUserQuestion 会重新打开对话框      | 不重开：按 rpc-ui parseResponse 语义落定 `undefined`（回答必须是 `{action:"responded", answers}` 才有效）                                             |
+| 落定通知（`extension_ui_resolved`）由 CLI 在 stdout 发（timeout/abort/responded） | 桥来源请求由扩展侧在 `__ui` 上 push（四种落定都发）；app 不重复发。上游 1.6.1 的 stdout 原生 UI 请求不发该事件（dist 无此字符串），app 侧保留接收分支 |
+| fork 私有类型 `PermissionAction[]` / `PermissionRequest["rememberOptions"]`       | `permissionMeta` 结构照抄、内部类型放宽为 `string[]` / `unknown`（字段名与层级不变）                                                                  |
+| app 回答透传整包（CLI 自行解析）                                                  | 桥回答落定时只提取 `{action, answers, annotations}`（rpc-ui parseResponse 语义），不透传 `__call/id/invokeId` 等 wire 字段                            |
+
+fork 的 `askUserQuestion` 超时 / signal 语义原样保留：`signal.aborted` 在入口
+直接 `undefined`（不发请求）；中途 abort → `undefined` + resolved(aborted)；
+`timeout` 非法值（非数字 / NaN / ≤0）回退 60s；超时 → `undefined` +
+resolved(timeout)。
 
 ## createCompatApi(pi, ctx?, extensionName?)
 
@@ -127,25 +203,25 @@ fork 扩展（23 个）实际用到的 `pi.on(...)` 事件名 × 上游 41 个�
 | `after_provider_response`       | 同名透传                        |                                                                                                                                |
 | `entries_invalidated`           | **无等价物 → no-op + 告警一次** | fork 删除/分段摘要后的上下文失效通知；上游没有                                                                                 |
 | `permission_request`            | **无等价物 → no-op + 告警一次** | fork 权限运行时的请求回调；上游没有                                                                                            |
-| `ui`                            | **无等价物 → no-op + 告警一次** | fork 远程 UI 事件（远程回包 askUserQuestion 等）；上游没有                                                                     |
+| `ui`                            | 由兼容层 UI hub 承接            | fork 远程 UI 事件（askUserQuestion 等）；兼容层派发 fork 形状 UIEvent，处理器可用 ctx.respondUI 注入回答（见「UI 机制」一节）  |
 
 （fork 的 `test_event` 只出现在 fork 自己的测试代码里，不在映射表内；未知事件名
 一律 no-op + 告警一次。）
 
 ## 与 fork 的其它差异（迁移时核对）
 
-| fork API                                                                                                                | 上游 1.6.1 状况                                                                           |
-| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `pi.appendEntry(customType, data)`                                                                                      | 签名一致，直接转发                                                                        |
-| `pi.sendMessage(message, options?)`                                                                                     | 上游多 `triggerTurn`/`deliverAs` 选项；fork 调用形态兼容                                  |
-| `pi.registerTool(tool)`                                                                                                 | 上游要求 `tool.parameters` 是对象 schema（typebox `Type.Object`）；fork 的注册形态需核对  |
-| `ctx.ui.*`（notify/select/confirm…）                                                                                    | 上游有 `ctx.ui`，方法集有差异；`ctx.ui.custom` 是上游新增                                 |
-| `ctx.fs` / `ctx.respondUI` / `ctx.fileSnapshotManager` / `ctx.permissions` / `ctx.permissionMode` / `ctx.sessionSignal` | 上游没有；迁移时需要替身或剔除                                                            |
-| `ctx.getSettings()`                                                                                                     | 上游在 `pi.getSettings()`（ExtensionAPI 成员），不在 ctx 上                               |
-| `ctx.extensionName` / `ctx.projectRoot`                                                                                 | 上游没有；用 `createCompatApi` 的 `extensionName` 参数与 `storage.resolveProjectIdentity` |
-| `@dyyz1993/pi-tui` 的 `Text`                                                                                            | 改 import `@earendil-works/pi-tui`（上游同名字段，组件 API 有版本漂移需逐个核对）         |
-| `typebox` 的 `Type`                                                                                                     | 上游官方支持 `import { Type } from "typebox"`（也经 `@earendil-works/pi-ai` 转口）        |
-| `defineTool` / `wrapRegisteredTool` 等                                                                                  | 上游 `@earendil-works/pi-coding-agent` 根入口同名导出                                     |
+| fork API                                                                                              | 上游 1.6.1 状况                                                                                                           |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `pi.appendEntry(customType, data)`                                                                    | 签名一致，直接转发                                                                                                        |
+| `pi.sendMessage(message, options?)`                                                                   | 上游多 `triggerTurn`/`deliverAs` 选项；fork 调用形态兼容                                                                  |
+| `pi.registerTool(tool)`                                                                               | 上游要求 `tool.parameters` 是对象 schema（typebox `Type.Object`）；fork 的注册形态需核对                                  |
+| `ctx.ui.*`（notify/select/confirm…）                                                                  | 上游有 `ctx.ui`，方法集有差异；`ctx.ui.custom` 是上游新增；fork 的 `askUserQuestion` 经 forkCtx 补回（见「UI 机制」一节） |
+| `ctx.fs` / `ctx.fileSnapshotManager` / `ctx.permissions` / `ctx.permissionMode` / `ctx.sessionSignal` | 上游没有；迁移时需要替身或剔除（`ctx.respondUI` 已由 forkCtx 补回）                                                       |
+| `ctx.getSettings()`                                                                                   | 上游在 `pi.getSettings()`（ExtensionAPI 成员），不在 ctx 上                                                               |
+| `ctx.extensionName` / `ctx.projectRoot`                                                               | 上游没有；用 `createCompatApi` 的 `extensionName` 参数与 `storage.resolveProjectIdentity`                                 |
+| `@dyyz1993/pi-tui` 的 `Text`                                                                          | 改 import `@earendil-works/pi-tui`（上游同名字段，组件 API 有版本漂移需逐个核对）                                         |
+| `typebox` 的 `Type`                                                                                   | 上游官方支持 `import { Type } from "typebox"`（也经 `@earendil-works/pi-ai` 转口）                                        |
+| `defineTool` / `wrapRegisteredTool` 等                                                                | 上游 `@earendil-works/pi-coding-agent` 根入口同名导出                                                                     |
 
 ## 进程清理注意（app 侧）
 

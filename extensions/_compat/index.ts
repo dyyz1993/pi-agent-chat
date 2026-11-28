@@ -66,6 +66,24 @@ export {
   type ForkExtras,
 } from "./compat";
 export {
+  forkCtx,
+  getBareForkCtx,
+  getSharedUIHub,
+  normalizeDialogTimeout,
+  resetSharedUIHubForTests,
+  type AskUserQuestion,
+  type AskUserQuestionAnswer,
+  type AskUserQuestionOption,
+  type AskUserQuestionOptions,
+  type AskUserQuestionResponse,
+  type CompatExtensionContext,
+  type CompatUIHub,
+  type ExtensionUIPermissionMeta,
+  type UIEvent,
+  type UIEventHandler,
+  type UIEventResult,
+} from "./ui";
+export {
   appendEntryReturningId,
   computeProjectHash,
   createLocalFileSystemCapability,

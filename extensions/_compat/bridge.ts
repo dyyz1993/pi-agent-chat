@@ -88,7 +88,6 @@ export interface RawChannel {
 }
 
 type BridgeState = "idle" | "active" | "unavailable" | "closed";
-
 export interface ExtensionBridgeOptions {
   /**
    * 可用性探测覆盖（测试注入用）。缺省探测真实 fd 3：存在且是管道/socket。
@@ -114,6 +113,7 @@ export class ExtensionBridge {
   private state: BridgeState = "idle";
   private endpoints: BridgeEndpoints | null = null;
   private channels = new Map<string, ChannelEntry>();
+  private closeListeners = new Set<() => void>();
   private writeQueue: string[] = [];
   private writing = false;
   private readBuffer = "";
@@ -302,6 +302,28 @@ export class ExtensionBridge {
       entry.pendingInvokes.clear();
     }
     this.writeQueue.length = 0;
+    for (const listener of [...this.closeListeners]) {
+      try {
+        listener();
+      } catch (err: unknown) {
+        console.error(
+          "[pi-agent-chat-compat] bridge close listener error:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+  }
+
+  /**
+   * 桥从 active 关闭（对端关闭 / 协议错乱）时回调一次。UI hub 等状态跟随者用
+   * 它把未决请求落定，避免悬挂到超时。仅在 active 后注册才收得到（idle 期间
+   * 注册的监听器不会补发）。
+   */
+  onClosed(listener: () => void): () => void {
+    this.closeListeners.add(listener);
+    return () => {
+      this.closeListeners.delete(listener);
+    };
   }
 
   /**

@@ -204,18 +204,21 @@ describe("compat：createCompatApi", () => {
     expect(registrations.map((r) => r.event).sort()).toEqual([...forkEvents].sort());
   });
 
-  it("fork-only 事件（entries_invalidated/permission_request/ui）注册为 no-op 且只告警一次", () => {
+  it("fork-only 事件（entries_invalidated/permission_request）注册为 no-op 且只告警一次", () => {
     const { pi, registrations } = makeFakePi();
     const api = createCompatApi(pi, makeFakeCtx(), "demo");
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const off1 = api.on("entries_invalidated", () => {});
     api.on("entries_invalidated", () => {});
     api.on("permission_request", () => {});
-    api.on("ui", () => {});
+    // ui 事件不再是 no-op：由兼容层 UI hub 承接（不透传上游、不告警），见 ui.test.ts
+    const offUi = api.on("ui", () => {});
     expect(registrations).toEqual([]);
-    expect(errorSpy).toHaveBeenCalledTimes(3); // 每个事件名只告警一次
+    expect(errorSpy).toHaveBeenCalledTimes(2); // 每个事件名只告警一次
     expect(typeof off1).toBe("function");
     expect(() => off1()).not.toThrow();
+    expect(typeof offUi).toBe("function");
+    expect(() => offUi()).not.toThrow();
   });
 
   it("未知事件名：no-op + 告警一次，不透传给上游", () => {

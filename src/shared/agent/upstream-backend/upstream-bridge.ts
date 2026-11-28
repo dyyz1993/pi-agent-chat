@@ -57,6 +57,8 @@ export interface BridgeTransport {
 export interface UpstreamBridgeOptions {
   /** 调用超时缺省（fork DEFAULT_CALL_TIMEOUT 同值）。 */
   defaultTimeoutMs?: number;
+  /** 桥关闭（CLI 退出 / 传输 close）时回调一次（UI 来源记账清理等）。 */
+  onClose?: (reason: string) => void;
 }
 
 export class UpstreamBridge {
@@ -66,11 +68,13 @@ export class UpstreamBridge {
   private pending = new Map<string, PendingBridgeCall>();
   private pushHandlers = new Map<string, Set<(data: unknown) => void>>();
   private readonly defaultTimeoutMs: number;
+  private readonly onCloseCallback: ((reason: string) => void) | null;
   private write: (line: string) => void;
   private lineBuffer = "";
 
   constructor(transport: BridgeTransport | null, options?: UpstreamBridgeOptions) {
     this.defaultTimeoutMs = options?.defaultTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
+    this.onCloseCallback = options?.onClose ?? null;
     if (transport) {
       transport.on("data", (...args: unknown[]) => {
         const chunk = args[0];
@@ -274,6 +278,11 @@ export class UpstreamBridge {
     this.pending.clear();
     this.pushHandlers.clear();
     this.registered.clear();
+    try {
+      this.onCloseCallback?.(reason);
+    } catch {
+      // 关闭回调不影响关闭流程
+    }
   }
 
   isClosed(): boolean {

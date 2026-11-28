@@ -52,6 +52,13 @@ import {
   getSessionDataDir,
   resolveProjectIdentity,
 } from "./storage";
+import {
+  forkCtx,
+  getBareForkCtx,
+  getSharedUIHub,
+  type CompatExtensionContext,
+  type UIEventHandler,
+} from "./ui";
 
 // ── callLLM（fork extensions/types.ts 的 CallLLMOptions 形状）──────────
 
@@ -99,11 +106,11 @@ const FORK_TO_UPSTREAM_EVENTS: Readonly<Record<string, string>> = {
   turn_start: "turn_start",
 };
 
-/** fork 有、上游 1.6.1 没有等价物的事件（注册为 no-op，只告警一次）。 */
+/** fork 有、上游 1.6.1 没有等价物的事件（注册为 no-op，只告警一次）。
+ *  fork 的 `ui` 事件由兼容层 UI hub 承接（见 ./ui），不再是 no-op。 */
 const FORK_ONLY_EVENTS: ReadonlySet<string> = new Set([
   "entries_invalidated", // fork 删除/分段摘要后的上下文失效通知
   "permission_request", // fork 权限运行时的请求回调
-  "ui", // fork 远程 UI 事件（askUserQuestion 等远程回包）
 ]);
 
 // ── fork 私有成员的类型面 ────────────────────────────────────────────
@@ -127,10 +134,14 @@ export interface ForkExtras {
   /** fork pi.callLLMSafe：上游没有 ctx 过期概念，行为与 callLLM 一致（名字保留）。 */
   callLLMSafe(options: CallLLMOptions): Promise<string>;
   /**
-   * fork 事件名兼容入口：上游事件名走透传；fork-only 事件名（见
-   * FORK_ONLY_EVENTS）注册为 no-op 并只告警一次。上游事件保持完整类型。
+   * fork 事件名兼容入口：上游事件名走透传（处理器拿到的 ctx 是 forkCtx 包装的
+   * fork 形状，respondUI / ctx.ui.askUserQuestion 可直接用——类型面与运行时
+   * 一致，迁移的 fork 处理器零改动、零断言）；fork-only 事件名（见
+   * FORK_ONLY_EVENTS）注册为 no-op 并只告警一次。`ui` 事件由兼容层 UI hub
+   * 承接（fork 形状 UIEvent/UIEventResult，见 ./ui）。
    */
-  on(event: string, handler: (event: never, ctx: ExtensionContext) => unknown): () => void;
+  on(event: "ui", handler: UIEventHandler): () => void;
+  on(event: string, handler: (event: never, ctx: CompatExtensionContext) => unknown): () => void;
 }
 
 export type CompatApi = ExtensionAPI & ForkExtras;
@@ -226,6 +237,12 @@ export function createCompatApi(
     return state.currentCtx;
   }
 
+  // UI hub（./ui）的 ctx 来源：最后一次事件分发看到的 ctx（forkCtx 包装成 fork
+  // 形状再给 ui 处理器——fork 每次 emit ui 事件都带 ctx）；尚无 ctx 时用兜底。
+  getSharedUIHub().setContextProvider(() =>
+    state.currentCtx ? forkCtx(null, state.currentCtx) : getBareForkCtx(),
+  );
+
   async function callLLMImpl(options: CallLLMOptions): Promise<string> {
     const current = requireContext();
     const model = current.model;
@@ -295,7 +312,13 @@ export function createCompatApi(
     callLLMSafe(options: CallLLMOptions): Promise<string> {
       return callLLMImpl(options);
     },
-    on(event: string, handler: (event: never, ctx: ExtensionContext) => unknown): () => void {
+    on(event: string, handler: (event: never, ctx: never) => unknown): () => void {
+      if (event === "ui") {
+        // fork 的 ui 事件由兼容层 UI hub 承接（fork 形状 UIEvent/UIEventResult，
+        // 见 ./ui）。impl 入参的 ctx 收窄为 never 只为同时满足 ForkExtras.on 的
+        // 两个重载；运行时形状由调用方类型保证。
+        return getSharedUIHub().onUI(handler as UIEventHandler);
+      }
       if (FORK_ONLY_EVENTS.has(event)) {
         if (!warnedForkEvents.has(event)) {
           warnedForkEvents.add(event);
@@ -321,10 +344,12 @@ export function createCompatApi(
       }
       const upstreamHandler = (upstreamEvent: never, seen: ExtensionContext): unknown => {
         noteContext(seen);
-        // 透传 handler 返回值：上游 runner.emit 会 await 处理器返回的 promise
-        // （file-store 的 turn_end 快照提交驱动依赖这一点），session_before_*
-        // 事件的 cancel/override 结果也依赖它不被吞掉。
-        return (handler as (e: unknown, c: ExtensionContext) => unknown)(upstreamEvent, seen);
+        // fork ctx 形状包装 + 透传 handler 返回值：处理器拿到的 ctx 带 respondUI /
+        // ctx.ui.askUserQuestion（迁移的 fork 处理器零改动；上游 ctx 成员经原型链完整保留）；
+        // 上游 runner.emit 会 await 处理器返回的 promise（file-store 的 turn_end 快照提交
+        // 驱动依赖这一点），session_before_* 事件的 cancel/override 结果也依赖它不被吞掉。
+        const dispatch = handler as (e: never, c: CompatExtensionContext) => unknown;
+        return dispatch(upstreamEvent, forkCtx(null, seen));
       };
       // 上游 on() 按事件名字面量重载（41 个）；映射表保证 upstream 是合法上游
       // 事件名、upstreamHandler 运行时形状就是该事件的 handler。bind 保持

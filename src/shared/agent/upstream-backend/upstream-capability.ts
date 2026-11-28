@@ -13,6 +13,7 @@
 
 import { CHANNEL_EXTENSION_REQUIREMENTS } from "../ion-backend/capability";
 import type { BackendCapabilities, ChannelCapability } from "../ion-backend/capability";
+import { RESERVED_BRIDGE_CHANNELS } from "./upstream-ui";
 
 /** upstream 后端无桥时的能力表：无任何 channel（extension-not-loaded 是事实描述）。 */
 export function upstreamCapabilities(): BackendCapabilities {
@@ -35,7 +36,11 @@ export function upstreamCapabilities(): BackendCapabilities {
  * 清单之外的 channel（如探针扩展的 probe）时按 available: true 附加进表。
  */
 export function upstreamBridgeCapabilities(registeredChannels: readonly string[]): BackendCapabilities {
-  const registered = new Set(registeredChannels);
+  // 保留 channel（__ui 等，见 upstream-ui.ts）是 app ↔ 兼容层的内部通道，
+  // 不是插件能力：从 hello 集合里剔除，不出现在能力表。
+  const registered = new Set(
+    registeredChannels.filter((name) => !RESERVED_BRIDGE_CHANNELS.has(name)),
+  );
   const channels: Record<string, ChannelCapability> = {};
   for (const name of Object.keys(CHANNEL_EXTENSION_REQUIREMENTS)) {
     const isRegistered = registered.has(name);

@@ -27,6 +27,10 @@ const EVENT_TIMEOUT_MS = 30_000;
 const READY_TIMEOUT_MS = 60_000;
 const CHANNEL_TIMEOUT_MS = 1_500;
 
+// 保留 channel（app ↔ _compat 兼容层的内部通道，见 extensions/_compat/README.md），
+// 不是插件能力：不计入 hello 通告的"已注册插件 channel"（探测与汇总都排除）。
+const RESERVED_BRIDGE_CHANNELS = new Set(["__ui", "__bridge"]);
+
 // Channel methods that are safe to call with empty params on a fresh session,
 // because they only read state. Everything else in the app's channel map
 // mutates sessions, files, goals or delegates, so it is listed from the static
@@ -232,7 +236,9 @@ class RpcRecorder {
       this.bridgeLog.push({ at: Date.now() - this.startedAt, frame });
     }
     if (frame && frame.t === "hello" && Array.isArray(frame.channels)) {
-      this.bridgeRegistered = frame.channels.filter((name) => typeof name === "string");
+      this.bridgeRegistered = frame.channels.filter(
+        (name) => typeof name === "string" && !RESERVED_BRIDGE_CHANNELS.has(name),
+      );
       return;
     }
     if (
