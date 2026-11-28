@@ -47,6 +47,8 @@ const UPSTREAM_AVAILABLE =
 
 interface ModelServer {
   baseUrl: string;
+  /** 每次模型请求的元数据；userTexts 是模型实际看到的 user 轮次文本。 */
+  calls: Array<{ index: number; userTexts?: string[]; route?: string }>;
   close: () => Promise<void>;
 }
 
@@ -84,6 +86,7 @@ function textChunk(
 }
 
 async function startMockModelServer(): Promise<ModelServer> {
+  const calls: ModelServer["calls"] = [];
   const server = createHttpServer((req, res) => {
     void (async () => {
       try {
@@ -106,6 +109,15 @@ async function startMockModelServer(): Promise<ModelServer> {
         const messages = Array.isArray(body.messages) ? body.messages : [];
         const last = messages.at(-1);
         const userText = lastUserText(messages);
+        // 模型实际看到的 user 轮次（末 64 条、每条截 2000 字符）：用来证明扩展的
+        // context 注入真的到达了 provider。
+        calls.push({
+          index: calls.length,
+          userTexts: messages
+            .filter((m) => m.role === "user")
+            .slice(-64)
+            .map((m) => lastUserText([m]).slice(0, 2000)),
+        });
         const model = typeof body.model === "string" ? body.model : "mock-1";
         const id = `chatcmpl-b3-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -184,6 +196,7 @@ async function startMockModelServer(): Promise<ModelServer> {
   const port = typeof address === "object" && address ? address.port : 0;
   return {
     baseUrl: `http://127.0.0.1:${port}/v1`,
+    calls,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections?.();
@@ -534,6 +547,56 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
       const finalList = await callWhenRegistered(client, "loop-scheduler", "list", {});
       expect(finalList.loops).toHaveLength(0);
     }, 120_000);
+
+    it("loop-scheduler：运行中的定时任务摘要经 context hook 注入模型请求（fork 里从未生效）", async () => {
+      // 成为 scheduler：锁写在隔离的 agent dir 里，不碰真实会话的锁。
+      const become = await callWhenRegistered(client, "loop-scheduler", "becomeScheduler", {});
+      expect(become.ok).toBe(true);
+      const created = await callWhenRegistered(client, "loop-scheduler", "create", {
+        name: "ctx-inject-loop",
+        cron: "0 0 1 1 *",
+        prompt: "should never fire in this test",
+        deliverAs: "followUp",
+      });
+      expect(created.ok).toBe(true);
+      const loopId = created.id as string;
+      const status = await callWhenRegistered(client, "loop-scheduler", "getStatus", {});
+      const running = (status.loops as Array<{ id: string; isRunning: boolean }>).find(
+        (l) => l.id === loopId,
+      );
+      expect(running?.isRunning).toBe(true);
+
+      try {
+        const callsBefore = mock.calls.length;
+        await client.prompt("hello from the context injection test");
+        await client.waitForIdle(120_000);
+        const requests = mock.calls.slice(callsBefore);
+        expect(requests.length).toBeGreaterThan(0);
+        const injected = requests.some((request) =>
+          (request.userTexts ?? []).some(
+            (text) => text.includes("[Loop Scheduler") && text.includes("ctx-inject-loop"),
+          ),
+        );
+        expect(injected).toBe(true);
+      } finally {
+        const removed = await callWhenRegistered(client, "loop-scheduler", "remove", {
+          id: loopId,
+        });
+        expect(removed.ok).toBe(true);
+      }
+
+      // 没有运行中的任务 → 不再注入
+      const callsAfterRemove = mock.calls.length;
+      await client.prompt("hello again after the loop was removed");
+      await client.waitForIdle(120_000);
+      const laterRequests = mock.calls.slice(callsAfterRemove);
+      expect(laterRequests.length).toBeGreaterThan(0);
+      expect(
+        laterRequests.some((request) =>
+          (request.userTexts ?? []).some((text) => text.includes("[Loop Scheduler")),
+        ),
+      ).toBe(false);
+    }, 240_000);
 
     it("todo-ext：真实 turn 调 todo 工具 add → todo channel push 形状与 fork 一致 + JSONL 落 todo 条目", async () => {
       const pushes: Array<Record<string, unknown>> = [];

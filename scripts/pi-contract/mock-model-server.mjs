@@ -203,6 +203,25 @@ function usageOf(promptTokens, completionTokens) {
   };
 }
 
+const MAX_RECORDED_TURNS = 64;
+const MAX_RECORDED_TURN_CHARS = 2000;
+
+function textOfContent(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (part && part.type === "text" && typeof part.text === "string" ? part.text : ""))
+    .join("");
+}
+
+function userTextsOf(body) {
+  if (!Array.isArray(body.messages)) return [];
+  return body.messages
+    .filter((message) => message && message.role === "user")
+    .slice(-MAX_RECORDED_TURNS)
+    .map((message) => textOfContent(message.content).slice(0, MAX_RECORDED_TURN_CHARS));
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const parts = [];
@@ -257,6 +276,10 @@ export async function startMockModelServer(options = {}) {
         stream: body.stream === true,
         messageCount: Array.isArray(body.messages) ? body.messages.length : 0,
         toolCount: Array.isArray(body.tools) ? body.tools.length : 0,
+        // What the model was actually shown as user turns (system turns are not
+        // part of this wire format): lets a test prove an extension's context
+        // injection reached the provider. Bounded: last 64 turns, 2000 chars each.
+        userTexts: userTextsOf(body),
         route: decision.route,
       });
       if (body.stream === true) {

@@ -18,9 +18,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import loopSchedulerExtension from "../../../../extensions/loop-scheduler/index.ts";
+import loopSchedulerExtension, {
+  abortableSleep,
+} from "../../../../extensions/loop-scheduler/index.ts";
 import {
   createExtensionTestRuntime,
   type ExtensionTestRuntime,
@@ -305,6 +307,112 @@ describe("loop-scheduler becomeScheduler settings sync (fork 回归)", () => {
       pid: number;
     };
     expect(lock.pid).toBe(process.pid);
+  });
+
+  it("context hook appends a read-only summary of the running loops (never injected by the fork)", async () => {
+    writeForeignLock();
+    const rt = setup();
+    updateSettings(rt, {
+      loops: [makeLoop("loop-ctx"), { ...makeLoop("loop-paused"), enabled: false }],
+    });
+    await rt.emit("session_start", { type: "session_start", reason: "startup" });
+    await callChannel(rt, "becomeScheduler");
+
+    const base = [
+      { role: "user", content: "hello", timestamp: 1 },
+      { role: "assistant", content: [{ type: "text", text: "hi" }], timestamp: 2 },
+    ];
+    const results = (await rt.emit("context", { type: "context", messages: base })) as Array<
+      | {
+          messages: unknown[];
+        }
+      | undefined
+    >;
+    expect(results).toHaveLength(1);
+    const messages = results[0]!.messages;
+    // 原消息原样保留，摘要只追加在末尾
+    expect(messages.slice(0, 2)).toEqual(base);
+    expect(messages).toHaveLength(3);
+    const appended = messages[2] as {
+      role: string;
+      content: Array<{ type: string; text: string }>;
+    };
+    expect(appended.role).toBe("user");
+    const text = appended.content[0]!.text;
+    expect(text).toContain("1 个活跃定时任务");
+    expect(text).toContain("loop-ctx");
+    // 已暂停的 loop 不计入
+    expect(text).not.toContain("loop-paused");
+  });
+
+  it("context hook leaves the messages untouched when no loop is running", async () => {
+    const rt = setup();
+    updateSettings(rt, { loops: [makeLoop("loop-idle")] });
+    await rt.emit("session_start", { type: "session_start", reason: "startup" });
+    // 非 scheduler（PI_WARM_STANDBY=1）：loop 已记录但没有运行中的任务
+    const base = [{ role: "user", content: "hello", timestamp: 1 }];
+    const results = (await rt.emit("context", { type: "context", messages: base })) as Array<
+      { messages: unknown[] } | undefined
+    >;
+    expect(results[0]).toBeUndefined();
+  });
+
+  it("abortableSleep：远于 24.8 天的延时不会因 setTimeout 溢出而立即醒来；中途 abort 立即返回", async () => {
+    // Node 把 > 2^31-1 ms 的单次延时当成 1ms：fork 里就是这个写法
+    const controller = new AbortController();
+    let woke = false;
+    const far = abortableSleep(3_000_000_000, controller.signal).then(() => {
+      woke = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(woke).toBe(false);
+
+    controller.abort();
+    await far;
+    expect(woke).toBe(true);
+
+    // 短延时照常到点
+    const started = Date.now();
+    await abortableSleep(25, new AbortController().signal);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(20);
+
+    // 已 abort 的 signal 立即返回、不挂定时器
+    const aborted = new AbortController();
+    aborted.abort();
+    const spy = vi.spyOn(globalThis, "setTimeout");
+    await abortableSleep(60_000, aborted.signal);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("远期 cron（下次触发在 24.8 天以后）不会空转刷 prompt（fork 回归）", async () => {
+    writeForeignLock();
+    const rt = setup();
+    await rt.emit("session_start", { type: "session_start", reason: "startup" });
+    const become = await callChannel(rt, "becomeScheduler");
+    expect(become.ok).toBe(true);
+
+    // 每年 1 月 1 日：到点时间距今远超单次 setTimeout 上限
+    const created = await callChannel(rt, "create", {
+      name: "yearly-loop",
+      cron: "0 0 1 1 *",
+      prompt: "must not be sent now",
+    });
+    expect(created.ok).toBe(true);
+
+    // fork 写法下这里 100ms 内 runCount 已经涨了好几次；修复后必须一次都没触发
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const status = await callChannel(rt, "getStatus");
+    const entry = (
+      status.loops as Array<{ isRunning: boolean; runCount: number; nextRun: number }>
+    )[0]!;
+    expect(entry.isRunning).toBe(true);
+    expect(entry.runCount).toBe(0);
+    expect(entry.nextRun).toBeGreaterThan(Date.now() + 30 * 24 * 3_600_000);
+    expect(rt.sendUserMessage).not.toHaveBeenCalled();
+
+    const removed = await callChannel(rt, "remove", { id: created.id });
+    expect(removed.ok).toBe(true);
   });
 
   it("becomeScheduler does not duplicate loops already in jobs (additive sync)", async () => {

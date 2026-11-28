@@ -30,9 +30,18 @@
     返回 void → 改经 `ctx.ui.notify(text, "info")` 展示（交互模式打印 /
     RPC 模式发 app）；
   - `context` hook：fork 原实现把摘要 push 进第二个参数（fork 里是
-    ExtensionContext，不是数组）——运行时抛 TypeError、被 runner 捕获，净效果
-    是什么都没注入。迁移为显式 no-op（同一净效果，不再抛错刷日志）；真正注入
-    需改用上游 context 返回值，属行为变更，未做；
+    ExtensionContext，不是数组）——运行时抛 TypeError、被 runner 捕获，从未
+    真正注入过。迁移后按 context 事件契约实现 fork 的本意：返回追加了只读摘要
+    （`[Loop Scheduler — read-only status]` + 活跃任务列表）的 messages，写法与
+    todo-ext 的注入一致（user 角色文本、放在消息末尾；只统计 enabled 且任务在
+    运行的 loop）。这是相对 fork **运行时行为**的修复（fork 本意如此，但没生效）。
+    真实 CLI 验证见 `test/integration/extensions/upstream-ext-b3-live.test.ts`
+    （模型请求里确实带上了摘要；loop 移除后不再注入）。
+  - `abortableSleep` 分段睡（单段最长 1 小时）：fork 原版一次 `setTimeout(ms)`，
+    而 Node 对超过 2^31-1 ms（约 24.8 天）的延时溢出成立即触发——下次触发在
+    24.8 天以后的 cron（每年 / 部分月度任务）会立刻空转，实测 300ms 内给自己排进
+    124 条 prompt。这是 fork 里就有的 bug，与迁移无关；回归测试在
+    `test/unit/extensions/loop-scheduler/harness.test.ts`（用 fork 原写法跑会红）。
   - 删除 fork 遗留的死变量 `isSchedulerGlobal`（写而不读）与 `grepLines` 类的
     未使用代码；channel 处理器注册改用局部 `server` 变量（上游 TS 收窄要求）。
 - **与 fork 行为的差异**：

@@ -133,18 +133,37 @@ function isValidCron(cron: string): boolean {
 
 // ── 可中断 sleep ──────────────────────────────────────────────────
 
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+/** 单段最长睡 1 小时。Node 对超过 2^31-1 ms（约 24.8 天）的单次 setTimeout 会
+ *  溢出成立即触发：fork 的任务循环因此对"下次触发在 24.8 天以后"的 cron
+ *  （每年 / 部分月度任务）立刻空转，瞬间给自己排进几十条 prompt。分段睡后
+ *  远期 cron 也只是每小时醒一次看是否到点。 */
+const MAX_SLEEP_CHUNK_MS = 3_600_000;
+
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
+    if (signal.aborted || ms <= 0) {
+      resolve();
+      return;
+    }
+    const deadline = Date.now() + ms;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      signal.removeEventListener("abort", finish);
+      if (timer !== undefined) clearTimeout(timer);
+      resolve();
+    };
+    const tick = () => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0 || signal.aborted) {
+        finish();
+        return;
+      }
+      timer = setTimeout(tick, Math.min(remaining, MAX_SLEEP_CHUNK_MS));
+      // 只是个闹钟，不该独自撑住进程
+      (timer as { unref?: () => void }).unref?.();
+    };
+    signal.addEventListener("abort", finish);
+    tick();
   });
 }
 
@@ -717,11 +736,35 @@ export default function loopSchedulerExtension(pi: ExtensionAPI): void {
     });
 
     // ── context hook ──
-    // fork 原实现把摘要 push 进第二个参数（fork 里是 ExtensionContext，不是
-    // 数组）——运行时抛 TypeError、被 fork runner 捕获，净效果是什么都没注入。
-    // 迁移为明确的 no-op（同一净效果，不再抛错刷日志）；真正注入需改用上游
-    // context 事件的返回值（{messages}），属于行为变更，不在本次迁移范围。
-    api.on("context", (_ctxEvent: ContextEvent) => {});
+    // fork 原实现想把"活跃定时任务摘要"注入上下文，但它把摘要 push 进了第二个
+    // 参数（那是 ExtensionContext 不是数组）——每次都抛 TypeError 被 runner 吞掉，
+    // 实际从未生效。这里按 context 事件契约真正注入：返回追加了摘要消息的
+    // messages（与 todo-ext 的注入同一写法：user 角色的只读说明，放在消息末尾）。
+    api.on("context", (event: ContextEvent) => {
+      const activeLoops = Array.from(jobs.values()).filter((j) => j.config.enabled && j.task);
+      if (activeLoops.length === 0) return;
+      const summary = activeLoops
+        .map(
+          (j) =>
+            `- ${j.config.name} (${j.config.cron}): 已运行 ${j.runCount} 次${j.lastRun ? `, 上次: ${new Date(j.lastRun).toLocaleString()}` : ""}`,
+        )
+        .join("\n");
+      return {
+        messages: [
+          ...event.messages,
+          {
+            role: "user" as const,
+            content: [
+              {
+                type: "text" as const,
+                text: `[Loop Scheduler — read-only status]\n当前有 ${activeLoops.length} 个活跃定时任务:\n${summary}`,
+              },
+            ],
+            timestamp: Date.now(),
+          },
+        ],
+      };
+    });
 
     // ── session 生命周期 ──
     api.on("session_start", (_event, _ctx) => {
