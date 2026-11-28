@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
 
 const REPO_ROOT = path.resolve(path.dirname(path.dirname(__dirname)), "..");
 const SCRIPT = path.join(REPO_ROOT, "scripts", "migrate-sessions.mjs");
@@ -82,7 +83,8 @@ class RpcClient {
   constructor(cliPath: string, agentDir: string, sessionDir: string, cwd: string) {
     this.proc = spawn(process.execPath, [cliPath, "--mode", "rpc", "--session-dir", sessionDir], {
       cwd,
-      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
+      // agentDir 在一次性根目录下：HOME 也指到同一个根目录里，绝不碰真实的家目录
+      env: isolatedCliEnv(path.dirname(agentDir), agentDir),
       stdio: ["pipe", "pipe", "pipe"],
     });
     rpcProc = this.proc;

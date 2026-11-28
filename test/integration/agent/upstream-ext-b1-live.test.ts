@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -407,12 +408,11 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cliPath: UPSTREAM_CLI,
         cwd: projectPath,
         sessionPath,
-        env: {
-          PI_CODING_AGENT_DIR: agentDir,
+        env: isolatedCliEnv(root, agentDir, {
           MESSAGE_BRIDGE_URL: bridge.url,
           // ask 转发的 pull 1.5s 超时：测试的 respondUI 稳赢竞争，扩展侧不留长挂起
           MESSAGE_BRIDGE_TIMEOUT_MS: "1500",
-        },
+        }),
         extraArgs: ["-ne", ...EXTENSION_ENTRIES.flatMap((entry) => ["-e", entry])],
         readyTimeoutMs: 120_000,
       });

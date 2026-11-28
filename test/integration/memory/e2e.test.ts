@@ -1,17 +1,25 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { spawn, execSync, type ChildProcess } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
+import { createServer as createNetServer } from "net";
 import WebSocket from "ws";
 import { randomUUID } from "crypto";
 import { tmpdir } from "os";
 import { join } from "path";
 import { mkdir, rm } from "fs/promises";
+import { isolatedServerEnvOverrides } from "../../helpers/extensions/isolated-runtime-env";
 
-const TEST_PORT = 3198;
+/**
+ * 这条测试会起真实的 app server（`bun src/server.ts`）。隔离是硬性要求：
+ * server 不得看到真实的 `~/.pi`（会话库、config.json）和 `~/.claude`（hooks）——
+ * HOME / PI_CODING_AGENT_DIR / PI_APP_CONFIG_DIR 全部指到一次性目录，项目也是一个
+ * 临时空目录；端口向系统要一个空闲的（不再固定端口 + kill 占用进程）。
+ */
 const AUTH_TOKEN = "pi-agent-chat-chat-token";
-const WS_URL = `ws://localhost:${TEST_PORT}/ws?token=${AUTH_TOKEN}`;
-const PROJECT_PATH = process.cwd();
 const RPC_TIMEOUT = 60000;
 const STREAM_TIMEOUT = 180000;
+
+let wsUrl = "";
+let projectPath = "";
 
 interface RPCMessage {
   id: string;
@@ -29,7 +37,7 @@ interface RPCMessage {
 
 function createWsClient(): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(WS_URL);
+    const ws = new WebSocket(wsUrl);
     const timeout = setTimeout(() => {
       ws.close();
       reject(new Error("WebSocket connection timeout"));
@@ -137,28 +145,39 @@ const hasApiKey = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_OAUT
 let serverProc: ChildProcess | null = null;
 let tmpSessionDir: string;
 
+/** 向系统要一个空闲端口（拿到后立刻释放，再交给 server 用）。 */
+function reserveFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      probe.close(() => (port ? resolve(port) : reject(new Error("no free port"))));
+    });
+  });
+}
+
 beforeAll(async () => {
   tmpSessionDir = join(tmpdir(), `pi-memory-e2e-${Date.now()}`);
-  await mkdir(tmpSessionDir, { recursive: true });
-
-  try {
-    execSync(`lsof -ti:${TEST_PORT} | xargs kill -9 2>/dev/null || true`, {
-      stdio: "pipe",
-      timeout: 3000,
-    });
-  } catch {
-    /* port free */
+  const logDir = join(tmpSessionDir, "logs");
+  projectPath = join(tmpSessionDir, "project");
+  for (const dir of [logDir, projectPath]) {
+    await mkdir(dir, { recursive: true, mode: 0o700 });
   }
+  const port = await reserveFreePort();
+  wsUrl = `ws://localhost:${port}/ws?token=${AUTH_TOKEN}`;
 
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
-    PORT: String(TEST_PORT),
+    ...isolatedServerEnvOverrides(tmpSessionDir),
+    PORT: String(port),
     AUTH_TOKEN,
-    LOG_DIR: join(tmpSessionDir, "logs"),
+    LOG_DIR: logDir,
   };
 
   serverProc = spawn("bun", ["src/server.ts"], {
-    cwd: PROJECT_PATH,
+    cwd: process.cwd(),
     env,
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -177,7 +196,7 @@ beforeAll(async () => {
         reject(new Error(`Server exited with code ${serverProc.exitCode}`));
         return;
       }
-      const ws = new WebSocket(WS_URL);
+      const ws = new WebSocket(wsUrl);
       ws.on("open", () => {
         clearTimeout(timeout);
         ws.close();
@@ -251,12 +270,12 @@ describe.skipIf(!hasApiKey)("Memory E2E: Full Chain (agent + memory RPC)", () =>
       let sessionId: string | undefined;
 
       try {
-        const session = await createSession(ws, PROJECT_PATH);
+        const session = await createSession(ws, projectPath);
         sessionId = session.sessionId;
 
         const startResp = await sendRPC(ws, "agent.start", {
           sessionId,
-          projectPath: PROJECT_PATH,
+          projectPath: projectPath,
           sessionPath: session.sessionPath,
         });
         expect(startResp.error).toBeUndefined();
@@ -287,7 +306,7 @@ describe.skipIf(!hasApiKey)("Memory E2E: Full Chain (agent + memory RPC)", () =>
         await new Promise((r) => setTimeout(r, 2000));
 
         const listResp = await sendRPC(ws, "memory.listFiles", {
-          projectPath: PROJECT_PATH,
+          projectPath: projectPath,
         });
         expect(listResp.error).toBeUndefined();
         const listResult = listResp.result as {

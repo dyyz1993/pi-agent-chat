@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentEvent } from "../../../src/shared/agent/protocol";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -139,7 +140,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
       cliPath: UPSTREAM_CLI,
       cwd: projectPath,
       sessionPath,
-      env: { PI_CODING_AGENT_DIR: agentDir },
+      env: isolatedCliEnv(root, agentDir),
       readyTimeoutMs: 90_000,
     });
     await client.start();
@@ -296,7 +297,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
     const bad = new UpstreamRpcClient({
       cliPath: path.join(root, "no-such", "cli.js"),
       cwd: projectPath,
-      env: { PI_CODING_AGENT_DIR: agentDir },
+      env: isolatedCliEnv(root, agentDir),
       readyTimeoutMs: 5_000,
     });
     await expect(bad.start()).rejects.toThrow(/upstream pi CLI not found/);

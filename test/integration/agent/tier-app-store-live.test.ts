@@ -16,6 +16,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
   repoRoot,
@@ -134,7 +136,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("app 层档位存储 × 真实上游 CLI", 
       cliPath: UPSTREAM_CLI,
       cwd: projectPath,
       sessionPath,
-      env: { PI_CODING_AGENT_DIR: agentDir },
+      env: isolatedCliEnv(testRoot, agentDir),
       readyTimeoutMs: 90_000,
     });
     await upstreamClient.start();

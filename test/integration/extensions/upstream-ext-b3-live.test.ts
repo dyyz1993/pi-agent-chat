@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -335,11 +336,10 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cliPath: UPSTREAM_CLI,
         cwd: projectPath,
         sessionPath,
-        env: {
-          PI_CODING_AGENT_DIR: agentDir,
+        env: isolatedCliEnv(root, agentDir, {
           // loop-scheduler：测试进程不参与锁竞争（不启动 cron 心跳）
           PI_WARM_STANDBY: "1",
-        },
+        }),
         extraArgs: ["-ne", ...EXTENSION_ENTRIES.flatMap((entry) => ["-e", entry])],
         readyTimeoutMs: 120_000,
       });

@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const UPSTREAM_CLI = path.join(
@@ -195,7 +196,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cliPath: UPSTREAM_CLI,
         cwd: projectPath,
         sessionPath,
-        env: { PI_CODING_AGENT_DIR: agentDir },
+        env: isolatedCliEnv(root, agentDir),
         extraArgs: ["-ne", "-e", FILE_REVIEW_ENTRY, "-e", FILE_SNAPSHOT_ENTRY],
         readyTimeoutMs: 90_000,
       });

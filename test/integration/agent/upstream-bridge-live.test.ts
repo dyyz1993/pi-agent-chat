@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -194,7 +195,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream fd3 桥 live（真实 CLI + 探�
       cliPath: UPSTREAM_CLI,
       cwd: projectPath,
       sessionPath,
-      env: { PI_CODING_AGENT_DIR: agentDir },
+      env: isolatedCliEnv(root, agentDir),
       extraArgs: ["-ne", "-e", PROBE_ENTRY],
       readyTimeoutMs: 90_000,
     });
@@ -456,7 +457,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream fd3 桥 live（不加载探针扩
     client = new UpstreamRpcClient({
       cliPath: UPSTREAM_CLI,
       cwd: projectPath,
-      env: { PI_CODING_AGENT_DIR: agentDir },
+      env: isolatedCliEnv(root, agentDir),
       readyTimeoutMs: 90_000,
     });
     await client.start();
