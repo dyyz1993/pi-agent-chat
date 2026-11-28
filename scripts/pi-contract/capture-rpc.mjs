@@ -29,7 +29,26 @@ const CHANNEL_TIMEOUT_MS = 1_500;
 
 // 保留 channel（app ↔ _compat 兼容层的内部通道，见 extensions/_compat/README.md），
 // 不是插件能力：不计入 hello 通告的"已注册插件 channel"（探测与汇总都排除）。
-const RESERVED_BRIDGE_CHANNELS = new Set(["__ui", "__bridge"]);
+// 名单以 app 侧 upstream-ui.ts 的 RESERVED_BRIDGE_CHANNELS 为唯一来源（启动时
+// 导入一次）；导入不了时退回这份内置名单。
+let reservedBridgeChannels = new Set(["__ui", "__bridge"]);
+
+async function loadReservedBridgeChannels() {
+  const source = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../src/shared/agent/upstream-backend/bridge-channels.ts",
+  );
+  try {
+    const module = await import(source);
+    if (module.RESERVED_BRIDGE_CHANNELS instanceof Set) {
+      reservedBridgeChannels = module.RESERVED_BRIDGE_CHANNELS;
+    }
+  } catch (error) {
+    console.warn(
+      `capture-rpc: could not import ${source} (${error instanceof Error ? error.message : String(error)}); using the built-in reserved channel list`,
+    );
+  }
+}
 
 // Channel methods that are safe to call with empty params on a fresh session,
 // because they only read state. Everything else in the app's channel map
@@ -242,7 +261,7 @@ class RpcRecorder {
     }
     if (frame && frame.t === "hello" && Array.isArray(frame.channels)) {
       this.bridgeRegistered = frame.channels.filter(
-        (name) => typeof name === "string" && !RESERVED_BRIDGE_CHANNELS.has(name),
+        (name) => typeof name === "string" && !reservedBridgeChannels.has(name),
       );
       return;
     }
@@ -712,6 +731,7 @@ async function main() {
   for (const dir of [agentDir, projectDir, isolatedHome]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
+  await loadReservedBridgeChannels();
 
   const model = await startMockModelServer();
   writeFileSync(path.join(agentDir, "settings.json"), `${JSON.stringify({}, null, 2)}\n`);
@@ -761,7 +781,8 @@ async function main() {
   // 上游 CLI（@earendil-works/*）+ 我们的扩展时走 fd3 桥：spawn 第 4 根管道，
   // channel 探测按桥协议发；fork CLI 保持旧协议（channel_data 帧走 stdout）。
   const bridgeCliInfo = readPackageInfo(cliPath);
-  const bridgeEnabled = values["probe-channels"] && String(bridgeCliInfo.name ?? "").startsWith("@earendil-works/");
+  const bridgeEnabled =
+    values["probe-channels"] && String(bridgeCliInfo.name ?? "").startsWith("@earendil-works/");
   const stdio = bridgeEnabled ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"];
 
   const child = spawn(nodeBin, args, {
@@ -769,7 +790,8 @@ async function main() {
     env: { ...process.env, HOME: isolatedHome, PI_CODING_AGENT_DIR: agentDir },
     stdio,
   });
-  const bridgeTransport = bridgeEnabled && child.stdio && child.stdio[3] ? child.stdio[3] : null;  const recorder = new RpcRecorder(child, (entry) => frames.push(entry), { bridgeTransport });
+  const bridgeTransport = bridgeEnabled && child.stdio && child.stdio[3] ? child.stdio[3] : null;
+  const recorder = new RpcRecorder(child, (entry) => frames.push(entry), { bridgeTransport });
   recorder.start();
 
   const steps = [];
