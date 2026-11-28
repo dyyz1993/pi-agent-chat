@@ -147,11 +147,13 @@ async function main() {
   const { values } = parseArgs({
     options: {
       keep: { type: "boolean", default: false },
+      // --warm-pool：不关预热进程池，追加一段"预热进程被收养"的验证（见文件末尾）
+      "warm-pool": { type: "boolean", default: false },
       help: { type: "boolean", default: false },
     },
   });
   if (values.help) {
-    console.log("usage: node scripts/pi-contract/e2e-app-upstream.mjs [--keep]");
+    console.log("usage: node scripts/pi-contract/e2e-app-upstream.mjs [--keep] [--warm-pool]");
     process.exit(0);
   }
   if (!existsSync(UPSTREAM_CLI)) {
@@ -219,7 +221,7 @@ async function main() {
       HOME: isolatedHome,
       PORT: String(port),
       AUTH_TOKEN: token,
-      PI_WARM_POOL: "off",
+      PI_WARM_POOL: values["warm-pool"] ? "on" : "off",
       PI_APP_CONFIG_DIR: appConfigDir,
       PI_CODING_AGENT_DIR: agentDir,
       LOG_DIR: logDir,
@@ -273,7 +275,9 @@ async function main() {
       existsSync(sessionPath) && readFileSync(sessionPath, "utf8").includes('"type":"session"'),
     );
 
+    const coldStartMs = Date.now();
     const started = await rpc(ws, "agent.start", { sessionId, projectPath, sessionPath });
+    const coldStartDurationMs = Date.now() - coldStartMs;
     ok(
       "agent.start",
       started.result?.status === "started" || started.result?.agentId === sessionId,
@@ -446,6 +450,114 @@ async function main() {
     console.log(
       `event summary: ${eventFrames.filter((f) => f.eventType === "agent.event").length} agent.event frames (${seenTypes.join(",")})`,
     );
+    console.log(`timing: cold agent.start (new CLI process) = ${coldStartDurationMs} ms`);
+
+    if (values["warm-pool"]) {
+      // ── 预热进程池：session.create 会给项目预起一个待命进程；下一个会话直接
+      //    收养它（只做 switchSession，不再 spawn）。这一段验证收养后的进程在
+      //    上游后端 + fd3 桥上是完整可用的：事件能到、channel 还在、能聊。──
+      const serverText = () => logStream.join("");
+      const cliReadyCount = () => (serverText().match(/CLI ready/g) ?? []).length;
+      const warmDeadline = Date.now() + PROMPT_TIMEOUT_MS;
+      while (!serverText().includes("Warm process ready") && Date.now() < warmDeadline) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      ok("warm pool: a standby process became ready", serverText().includes("Warm process ready"));
+
+      const readyBefore = cliReadyCount();
+      const created2 = await rpc(ws, "session.create", { projectPath });
+      const sessionId2 = created2.result?.sessionId;
+      const sessionPath2 = created2.result?.sessionPath;
+      ok("warm pool: second session created", Boolean(sessionId2 && sessionPath2));
+
+      const warmT0 = Date.now();
+      const started2 = await rpc(ws, "agent.start", {
+        sessionId: sessionId2,
+        projectPath,
+        sessionPath: sessionPath2,
+      });
+      const warmStartDurationMs = Date.now() - warmT0;
+      ok(
+        "warm pool: second session starts on the standby process",
+        started2.result?.status === "started" || started2.result?.agentId === sessionId2,
+        JSON.stringify(started2.error ?? started2.result),
+      );
+      // 没有再起新进程：server 日志里的 "CLI ready" 条数不变
+      await new Promise((r) => setTimeout(r, 1500));
+      ok(
+        "warm pool: no new CLI process was spawned for the second session",
+        cliReadyCount() === readyBefore,
+        `CLI ready lines: ${readyBefore} -> ${cliReadyCount()}`,
+      );
+      console.log(
+        `timing: warm agent.start (adopted standby, switchSession only) = ${warmStartDurationMs} ms`,
+      );
+
+      // 收养后的进程：channel 仍在（桥在 switchSession 之后照样可用）
+      const caps2 = await rpc(ws, "agent.getChannelCapabilities", { sessionId: sessionId2 });
+      const available2 = Object.entries(caps2.result?.channels ?? {})
+        .filter(([, c]) => c.available === true)
+        .map(([name]) => name)
+        .sort();
+      ok(
+        "warm pool: bridge channels survive adoption",
+        JSON.stringify(available2) === JSON.stringify(availableChannels),
+        JSON.stringify(available2),
+      );
+
+      // 收养后的进程：事件能到前端、能聊
+      const cursor = eventFrames.length;
+      const sessionEvent = (sid, type) =>
+        eventFrames
+          .slice(cursor)
+          .filter((f) => f.eventType === "agent.event")
+          .filter(
+            (f) =>
+              (f.payload?.sessionId === sid || f.metadata?.sessionId === sid) &&
+              f.payload?.event?.type === type,
+          )
+          .find(Boolean);
+      await rpc(ws, "agent.send", {
+        sessionId: sessionId2,
+        content: "hello from the adopted standby",
+      });
+      const warmEventDeadline = Date.now() + PROMPT_TIMEOUT_MS;
+      while (!sessionEvent(sessionId2, "agent_end") && Date.now() < warmEventDeadline) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      ok(
+        "warm pool: adopted standby streams events for the new session",
+        Boolean(sessionEvent(sessionId2, "agent_end")),
+        [
+          ...new Set(
+            eventFrames
+              .slice(cursor)
+              .filter((f) => f.eventType === "agent.event")
+              .map((f) => f.payload?.event?.type),
+          ),
+        ].join(","),
+      );
+      const full2 = await rpc(ws, "agent.getFullMessages", {
+        sessionId: sessionId2,
+        sessionPath: sessionPath2,
+      });
+      const warmText = (full2.result?.messages ?? [])
+        .filter((m) => m.role === "assistant")
+        .flatMap((m) => m.content ?? [])
+        .map((block) => (block.type === "text" ? block.text : ""))
+        .join("");
+      ok(
+        "warm pool: history of the adopted session is readable",
+        (full2.result?.messages ?? []).length >= 2 && warmText.includes("Hello from mock model"),
+        `${full2.result?.messages?.length} messages`,
+      );
+      const stopped2 = await rpc(ws, "agent.stop", { sessionId: sessionId2 });
+      ok(
+        "warm pool: second session stops",
+        stopped2.result?.ok === true,
+        JSON.stringify(stopped2.error),
+      );
+    }
     console.log(`=== server.log tail ===`);
     console.log(
       logStream
