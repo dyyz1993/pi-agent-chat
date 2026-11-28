@@ -210,18 +210,20 @@ fork 扩展（23 个）实际用到的 `pi.on(...)` 事件名 × 上游 41 个�
 
 ## 与 fork 的其它差异（迁移时核对）
 
-| fork API                                                                                              | 上游 1.6.1 状况                                                                                                           |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `pi.appendEntry(customType, data)`                                                                    | 签名一致，直接转发                                                                                                        |
-| `pi.sendMessage(message, options?)`                                                                   | 上游多 `triggerTurn`/`deliverAs` 选项；fork 调用形态兼容                                                                  |
-| `pi.registerTool(tool)`                                                                               | 上游要求 `tool.parameters` 是对象 schema（typebox `Type.Object`）；fork 的注册形态需核对                                  |
-| `ctx.ui.*`（notify/select/confirm…）                                                                  | 上游有 `ctx.ui`，方法集有差异；`ctx.ui.custom` 是上游新增；fork 的 `askUserQuestion` 经 forkCtx 补回（见「UI 机制」一节） |
-| `ctx.fs` / `ctx.fileSnapshotManager` / `ctx.permissions` / `ctx.permissionMode` / `ctx.sessionSignal` | 上游没有；迁移时需要替身或剔除（`ctx.respondUI` 已由 forkCtx 补回）                                                       |
-| `ctx.getSettings()`                                                                                   | 上游在 `pi.getSettings()`（ExtensionAPI 成员），不在 ctx 上                                                               |
-| `ctx.extensionName` / `ctx.projectRoot`                                                               | 上游没有；用 `createCompatApi` 的 `extensionName` 参数与 `storage.resolveProjectIdentity`                                 |
-| `@dyyz1993/pi-tui` 的 `Text`                                                                          | 改 import `@earendil-works/pi-tui`（上游同名字段，组件 API 有版本漂移需逐个核对）                                         |
-| `typebox` 的 `Type`                                                                                   | 上游官方支持 `import { Type } from "typebox"`（也经 `@earendil-works/pi-ai` 转口）                                        |
-| `defineTool` / `wrapRegisteredTool` 等                                                                | 上游 `@earendil-works/pi-coding-agent` 根入口同名导出                                                                     |
+| fork API                                                                                              | 上游 1.6.1 状况                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pi.appendEntry(customType, data)`                                                                    | 签名一致，直接转发                                                                                                                                                                                                                                                   |
+| `pi.sendMessage(message, options?)`                                                                   | 上游多 `triggerTurn`/`deliverAs` 选项；fork 调用形态兼容                                                                                                                                                                                                             |
+| `pi.registerTool(tool)`                                                                               | 上游要求 `tool.parameters` 是对象 schema（typebox `Type.Object`）；fork 的注册形态需核对                                                                                                                                                                             |
+| `ctx.ui.*`（notify/select/confirm…）                                                                  | 上游有 `ctx.ui`，方法集有差异；`ctx.ui.custom` 是上游新增；fork 的 `askUserQuestion` 经 forkCtx 补回（见「UI 机制」一节）                                                                                                                                            |
+| `ctx.fs` / `ctx.fileSnapshotManager` / `ctx.permissions` / `ctx.permissionMode` / `ctx.sessionSignal` | 上游没有；迁移时需要替身或剔除（`ctx.respondUI` 已由 forkCtx 补回）                                                                                                                                                                                                  |
+| `ctx.getSettings()`                                                                                   | 上游在 `pi.getSettings()`（ExtensionAPI 成员），不在 ctx 上                                                                                                                                                                                                          |
+| `ctx.extensionName` / `ctx.projectRoot`                                                               | 上游没有；用 `createCompatApi` 的 `extensionName` 参数与 `storage.resolveProjectIdentity`                                                                                                                                                                            |
+| `pi.background(fn)`                                                                                   | **兼容层补齐（ext-b3 起，`ForkExtras.background`）**：fork 语义是每次调用新建 AbortController、立即执行 fn、返回 `{id, signal, promise, cancel}`（cancel 调 abort，无 runtime 登记，fire-and-forget，见 fork loader.ts）。实现无模块级状态，对 jiti 复制多份天然安全 |
+| `pi.set/getToolOperationsProvider()`                                                                  | **兼容层补齐（ext-b3 起）**：fork 由 sandbox/remote 运行时注入；上游没有注入方，生产恒 undefined（`bash-ext` 走本地 spawn 分支）。存储挂 globalThis（runtime 级唯一）；测试注入用 `setToolOperationsProviderForTests`（testing 工具包 cleanup 会重置）               |
+| `@dyyz1993/pi-tui` 的 `Text`                                                                          | 改 import `@earendil-works/pi-tui`（上游同名字段，组件 API 有版本漂移需逐个核对）                                                                                                                                                                                    |
+| `typebox` 的 `Type`                                                                                   | 上游官方支持 `import { Type } from "typebox"`（也经 `@earendil-works/pi-ai` 转口）                                                                                                                                                                                   |
+| `defineTool` / `wrapRegisteredTool` 等                                                                | 上游 `@earendil-works/pi-coding-agent` 根入口同名导出                                                                                                                                                                                                                |
 
 ## 进程清理注意（app 侧）
 
@@ -291,3 +293,32 @@ runtime.emitUI(forkUiEvent, ctx)                  // 派发 ui 事件给 api.on(
 env），extension / `_compat` / `_compat/testing` 三个入口都要**动态重新
 import**，否则单例分属新旧两个模块实例（参见
 `test/unit/extensions/message-bridge/harness.test.ts` 的 `loadExtensionGraph`）。
+
+## fork 核心 bash 助手（`_compat/bash-core.ts`，ext-b3 起）
+
+上游 1.6.1 的 exports map 只暴露根入口，fork 的 bash 进程助手不在其中
+（`getShellConfig` 除外——上游根入口直接有）。`bash-core.ts` 按 fork 源码
+逐字节搬运：`killProcessTree` / `trackDetachedChildPid` / `untrackDetachedChildPid`
+/ `killTrackedDetachedChildren`（跟踪表挂 globalThis，跨 jiti 副本唯一）/
+`getShellEnv`（binDir = `<AGENT_DIR>/bin`，与 fork、上游各自实现同语义）/
+`sanitizeBinaryOutput` / `waitForChildProcess` / `spawnManagedProcess` /
+`OutputCollector`（truncateTail/DEFAULT_MAX_BYTES 用上游根入口的）。fork 的
+`spawnProcess`/`cross-spawn` 未搬运：fork 的 `spawnManagedProcess` 本来就直接
+用 node spawn。
+
+## channel 名对账（ext-b3）
+
+fork/app 运行时真实 channel 名是 `bash`（`extensions/bash-ext/contract.ts` 的
+`BASH_CHANNEL_NAME`），app 的 bash handler（`callChannel(sid, "bash", ...)`）与
+`AGENT_CHANNEL_NAMES` 都用它。静态表里的 `bash-ext` 是 ion 时代的 app 侧别名：
+
+- `src/shared/constants/channel-methods.ts` 的 `CHANNEL_METHOD_MAP` 保持
+  `bash-ext` 不动——它被 `test/regression/agent/pi-contract-baseline.test.ts`
+  与已提交的 fork-full 夹具逐键钉住，重命名需要重录夹具，且该表无运行时消费方
+  （只有 lint 规则读扁平方法名集合与 capture 脚本记 inventory）；
+- `src/shared/agent/ion-backend/capability.ts` 的
+  `CHANNEL_EXTENSION_REQUIREMENTS` 追加 `"bash": "bash"`（upstream 桥的 hello
+  通告名），`bash-ext` 别名保留给 ion 后端（两者在 ion 上门控同一扩展）；
+- `todo` channel 只有事件推送没有方法，不在静态清单里，
+  `upstreamBridgeCapabilities` 会把 hello 注册的清单外 channel（todo 等）如实
+  追加为 available。

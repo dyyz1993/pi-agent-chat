@@ -45,7 +45,10 @@ import { vi } from "vitest";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { ExtensionBridge, setSharedBridgeForTests, type BridgeEndpoints } from "../bridge";
-import { resetCompatWarnStateForTests } from "../compat";
+import {
+  resetCompatToolOperationsProviderForTests,
+  resetCompatWarnStateForTests,
+} from "../compat";
 import {
   forkCtx,
   getSharedUIHub,
@@ -383,6 +386,8 @@ function buildFakeContext(
       getSessionDir: () => "/tmp/test-session-dir",
       getSessionName: () => runtime.getSessionNameReturn,
       getEntries: vi.fn(() => []),
+      // 上游 ReadonlySessionManager 成员（todo-ext 等按分支恢复状态的扩展用）
+      getBranch: vi.fn(() => []),
     },
     model: {
       api: "openai-completions",
@@ -537,6 +542,9 @@ export function createExtensionTestRuntime(options: TestRuntimeOptions = {}): Ex
       setSharedBridgeForTests(null);
       resetSharedUIHubForTests();
       resetCompatWarnStateForTests();
+      // fork 的 runtime 级 tool operations provider 槽（bash-ext provider 分支
+      // 测试注入用）——同样按进程级单例清理。
+      resetCompatToolOperationsProviderForTests();
     },
   };
 

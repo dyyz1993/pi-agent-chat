@@ -115,6 +115,15 @@ const FORK_ONLY_EVENTS: ReadonlySet<string> = new Set([
 
 // ── fork 私有成员的类型面 ────────────────────────────────────────────
 
+/** fork pi.background：任务句柄（fork extensions/types.ts 的 BackgroundTask）。 */
+export interface BackgroundTask<T> {
+  readonly id: string;
+  readonly signal: AbortSignal;
+  readonly promise: Promise<T>;
+  /** fork 接口声明是 `cancel(): () => void`，loader 实现返回 void；按实现声明。 */
+  cancel(): void;
+}
+
 export interface ForkExtras {
   /** fork pi.registerChannel：桥上注册原始 channel（同名替换处理器并重发 hello）。 */
   registerChannel(name: string): RawChannel;
@@ -133,6 +142,23 @@ export interface ForkExtras {
   callLLM(options: CallLLMOptions): Promise<string>;
   /** fork pi.callLLMSafe：上游没有 ctx 过期概念，行为与 callLLM 一致（名字保留）。 */
   callLLMSafe(options: CallLLMOptions): Promise<string>;
+  /**
+   * fork pi.background：起一个带 abort signal 的后台任务，返回可取消句柄。
+   * fork 语义（src/core/extensions/loader.ts）：每次调用新建 AbortController，
+   * 立即以 controller.signal 执行 fn；cancel() 调 controller.abort()。实现无
+   * 模块级状态，天然对"jiti 复制多份"安全。上游没有 runtime 级任务登记
+   * （fork 也只是 fire-and-forget），行为一致。
+   */
+  background<T>(fn: (signal: AbortSignal) => Promise<T>): BackgroundTask<T>;
+  /**
+   * fork pi.set/getToolOperationsProvider：fork 里由 sandbox/remote 运行时注入
+   * 的工具操作提供方（bash-ext 用它的 bash 分支）。上游没有这个机制，运行时
+   * 无人注入 —— getToolOperationsProvider 恒为 undefined（bash-ext 走本地
+   * spawn 分支）；提供 setter 让测试可以注入假 provider 覆盖 provider 分支。
+   * 存储挂 globalThis（fork 是 runtime 级、全进程唯一；jiti 会复制本模块）。
+   */
+  setToolOperationsProvider(provider: unknown): void;
+  getToolOperationsProvider(): unknown;
   /**
    * fork 事件名兼容入口：上游事件名走透传（处理器拿到的 ctx 是 forkCtx 包装的
    * fork 形状，respondUI / ctx.ui.askUserQuestion 可直接用——类型面与运行时
@@ -235,6 +261,40 @@ export function resetCompatWarnStateForTests(): void {
   globalWarnStore[SHARED_WARN_ONCE_GLOBAL_KEY] = null;
 }
 
+// ── fork 的 runtime 级 tool operations provider（全进程唯一）──────────
+// fork：sandbox/remote 运行时经 pi.setToolOperationsProvider 注入，bash-ext 等
+// 用 pi.getToolOperationsProvider()?.bash 路由命令执行。上游没有注入方，恒为
+// undefined；槽挂 globalThis 与 bridge/ui 同一写法（jiti 复制安全）。
+
+const TOOL_OPS_GLOBAL_KEY = "__pi_agent_chat_compat_tool_operations_provider__";
+const globalToolOpsStore = globalThis as typeof globalThis & {
+  [TOOL_OPS_GLOBAL_KEY]?: { provider: unknown } | null;
+};
+let toolOpsHolder: { provider: unknown } | null = null;
+
+function getSharedToolOpsHolder(): { provider: unknown } {
+  const shared = toolOpsHolder ?? globalToolOpsStore[TOOL_OPS_GLOBAL_KEY] ?? null;
+  if (shared) {
+    toolOpsHolder = shared;
+    return shared;
+  }
+  const created: { provider: unknown } = { provider: undefined };
+  toolOpsHolder = created;
+  globalToolOpsStore[TOOL_OPS_GLOBAL_KEY] = created;
+  return created;
+}
+
+/** 测试用：清空 provider 槽（testing 工具包 cleanup 调用）。 */
+export function resetCompatToolOperationsProviderForTests(): void {
+  toolOpsHolder = null;
+  globalToolOpsStore[TOOL_OPS_GLOBAL_KEY] = null;
+}
+
+/** 测试用：注入 fork 语义的 tool operations provider（bash-ext provider 分支覆盖）。 */
+export function setToolOperationsProviderForTests(provider: unknown): void {
+  getSharedToolOpsHolder().provider = provider;
+}
+
 export function createCompatApi(
   pi: ExtensionAPI,
   ctx?: ExtensionContext,
@@ -333,6 +393,25 @@ export function createCompatApi(
     },
     callLLMSafe(options: CallLLMOptions): Promise<string> {
       return callLLMImpl(options);
+    },
+    background<T>(fn: (signal: AbortSignal) => Promise<T>): BackgroundTask<T> {
+      // fork loader.ts 的实现：无 runtime 登记，fire-and-forget；每次调用独立
+      // AbortController（无模块级状态 → jiti 复制多份安全）。
+      const controller = new AbortController();
+      const id = `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const promise = fn(controller.signal);
+      return {
+        id,
+        signal: controller.signal,
+        promise,
+        cancel: () => controller.abort(),
+      };
+    },
+    setToolOperationsProvider(provider: unknown): void {
+      getSharedToolOpsHolder().provider = provider;
+    },
+    getToolOperationsProvider(): unknown {
+      return getSharedToolOpsHolder().provider;
     },
     on(event: string, handler: (event: never, ctx: never) => unknown): () => void {
       if (event === "ui") {

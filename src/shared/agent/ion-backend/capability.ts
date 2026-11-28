@@ -14,6 +14,10 @@ export const CHANNEL_EXTENSION_REQUIREMENTS: Readonly<Record<string, string>> = 
   "file-review": "file-approval",
   "file-snapshot": "file_snapshot",
   "bash-ext": "bash",
+  // upstream 扩展注册的真实 channel 名是 "bash"（fork 同名，见
+  // extensions/bash-ext/contract.ts 的 BASH_CHANNEL_NAME）；"bash-ext" 只是
+  // ion 时代的 app 侧别名，两条记录在 ion 上门控同一个扩展，语义等价。
+  bash: "bash",
   "rules-engine": "rules-engine",
   hooks: "hooks",
   memory: "memory",

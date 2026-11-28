@@ -60,11 +60,26 @@ export {
 } from "./storage";
 export {
   createCompatApi,
+  type BackgroundTask,
   type CallLLMContentBlock,
   type CallLLMOptions,
   type CompatApi,
   type ForkExtras,
+  resetCompatToolOperationsProviderForTests,
+  setToolOperationsProviderForTests,
 } from "./compat";
+export {
+  OutputCollector,
+  getShellEnv,
+  killProcessTree,
+  killTrackedDetachedChildren,
+  sanitizeBinaryOutput,
+  spawnManagedProcess,
+  untrackDetachedChildPid,
+  waitForChildProcess,
+  type SpawnManagedOptions,
+  type SpawnedProcess,
+} from "./bash-core";
 export {
   forkCtx,
   getBareForkCtx,
