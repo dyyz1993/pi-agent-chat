@@ -564,12 +564,15 @@ describe("UpstreamUIRegistry / 能力表（来源记账与保留 channel）", ()
     expect(() => channel.respondUI("u1", { confirmed: true })).not.toThrow();
   });
 
-  it("保留 channel（__ui/__bridge）不进能力表", () => {
-    expect([...RESERVED_BRIDGE_CHANNELS].sort()).toEqual(["__bridge", "__ui"]);
-    const caps = upstreamBridgeCapabilities(["probe", UI_BRIDGE_CHANNEL, "__bridge"]);
+  it("保留 channel（__ui/__app/__bridge）不进能力表", () => {
+    // __app 是权限扩展的控制通道（get/set_permission_mode），与 __ui 同样的
+    // 保留机制，不进能力表（2026-11-28 权限运行时迁移加入）。
+    expect([...RESERVED_BRIDGE_CHANNELS].sort()).toEqual(["__app", "__bridge", "__ui"]);
+    const caps = upstreamBridgeCapabilities(["probe", UI_BRIDGE_CHANNEL, "__bridge", "__app"]);
     const names = Object.keys(caps.channels);
     expect(names).not.toContain("__ui");
     expect(names).not.toContain("__bridge");
+    expect(names).not.toContain("__app");
     expect(caps.channels["probe"]).toMatchObject({ available: true, extensionLoaded: true });
   });
 });

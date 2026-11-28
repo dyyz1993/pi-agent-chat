@@ -27,8 +27,17 @@ import type { ExtensionUIRequestEvent, ExtensionUIResolvedEvent } from "../proto
 /** 桥上承载 UI 请求/回答的保留 channel 名（扩展侧 `_compat/ui.ts` 同名字面量）。 */
 export const UI_BRIDGE_CHANNEL = "__ui";
 
-/** 保留 channel：内部用途，不得出现在能力表（getChannelCapabilities）里。 */
-export const RESERVED_BRIDGE_CHANNELS: ReadonlySet<string> = new Set(["__ui", "__bridge"]);
+/**
+ * 保留 channel：内部用途，不得出现在能力表（getChannelCapabilities）里。
+ *  - `__ui`：fork UI 机制（askUserQuestion / respondUI，见 upstream-ui 本文件）；
+ *  - `__app`：权限扩展的 fork-only 控制 RPC（get/set_permission_mode，见
+ *    extensions/permissions/index.ts 的 APP_CONTROL_CHANNEL）；
+ *  - `__bridge`：桥探针（历史保留名）。
+ */
+export const RESERVED_BRIDGE_CHANNELS: ReadonlySet<string> = new Set(["__ui", "__app", "__bridge"]);
+
+/** 权限扩展的控制 channel（extensions/permissions 的 APP_CONTROL_CHANNEL 同名）。 */
+export const APP_CONTROL_CHANNEL = "__app";
 
 /** UI 请求来源。 */
 export type UiRequestSource = "stdout" | "bridge";

@@ -16,10 +16,12 @@
  *  - `child.stdio[3]` 存在才启用桥；没有第 4 根管道时 channel 维持"不可用"桩；
  *  - 扩展经 hello 帧通告已注册 channel；`channel(name)` 的 call/invoke 以
  *    `channel <name> not available` 拒绝未注册的 channel；
+ *  - 保留 channel：`__ui`（fork UI 机制）与 `__app`（权限扩展的 fork-only
+ *    控制 RPC：get/set_permission_mode），都不进能力表；
  *  - CLI 退出时桥 close：拒绝所有 pending、清空 push 处理器与注册集合。
  *
  * 未实现的方法统一抛 `upstream backend: <method> not implemented`
- * （fork-only 命令：tier/权限/树导航/快照 diff/extension 面板等，
+ * （fork-only 命令：tier/树导航/快照 diff/extension 面板等，
  * 缺口显式暴露，不静默返回假数据）。
  */
 
@@ -52,7 +54,7 @@ import {
 import { createUpstreamEventMapper, type UpstreamEventMapper } from "./upstream-event-map";
 import { UpstreamBridge, type BridgeTransport } from "./upstream-bridge";
 import { upstreamBridgeCapabilities, upstreamCapabilities } from "./upstream-capability";
-import { UI_BRIDGE_CHANNEL, UpstreamUIChannel } from "./upstream-ui";
+import { APP_CONTROL_CHANNEL, UI_BRIDGE_CHANNEL, UpstreamUIChannel } from "./upstream-ui";
 import type { UpstreamEvent, UpstreamFrame, UpstreamTreeResult } from "./upstream-types";
 import { isResponseFrame } from "./upstream-types";
 
@@ -65,7 +67,9 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
  * 接缝上有、但包入口没有单独导出的返回类型，直接从 RuntimeClientAPI 上取，
  * 这样适配器的返回值和 fork 客户端保持同型，漏字段编译期就会报。
  */
-type ResultOf<K extends keyof RuntimeClientAPI> = RuntimeClientAPI[K] extends (...args: never[]) => infer R
+type ResultOf<K extends keyof RuntimeClientAPI> = RuntimeClientAPI[K] extends (
+  ...args: never[]
+) => infer R
   ? R
   : never;
 type BashResult = Awaited<ResultOf<"bash">>;
@@ -140,6 +144,12 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     Pick<UpstreamRpcClientOptions, "readyTimeoutMs" | "requestTimeoutMs">
   >;
   private stopWaiter: Promise<void> | null = null;
+  /**
+   * 权限档位缓存（fork get_state.permissionMode 的替代来源）：权限扩展是档位的
+   * 真相源（进程内存），app 经 `__app` 控制通道查询；setPermissionMode 成功后
+   * 用返回值刷新缓存。桥关闭时清空（CLI 退出后无真相源）。
+   */
+  private permissionModeCache: string | null = null;
 
   constructor(options: UpstreamRpcClientOptions) {
     this.options = {
@@ -152,9 +162,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       bridgeCallRespond: (params) => {
         // 桥不存在/已关闭时静默（fork respondUI 的 no-UI 行为）；call 的 ack
         // 由扩展侧回，超时/拒绝与 fork 一样不重试、不影响调用方。
-        this.bridge
-          ?.call(UI_BRIDGE_CHANNEL, "respond", params)
-          .catch(() => {});
+        this.bridge?.call(UI_BRIDGE_CHANNEL, "respond", params).catch(() => {});
       },
     });
   }
@@ -407,6 +415,51 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     }
   }
 
+  // ── `__app` 控制通道（权限扩展的 fork-only 控制 RPC）──
+
+  /**
+   * 权限扩展已加载且桥可用（`__app` 经 hello 注册）时调用其控制方法；返回
+   * 扩展的 reply data。扩展未加载时抛 notImplemented（fork-only 缺口的显式
+   * 行为，与任务约束一致：不可用时保持现在的显式 not implemented）。
+   */
+  private async callAppControl(
+    method: "get_permission_mode" | "set_permission_mode",
+    params: Record<string, unknown> = {},
+  ): Promise<{ ok?: unknown; mode?: unknown; error?: unknown }> {
+    const bridge = this.bridge;
+    if (!bridge || !bridge.hasChannel(APP_CONTROL_CHANNEL)) {
+      notImplemented(`setPermissionMode/${method} (the permissions extension is not loaded)`);
+    }
+    const reply = await bridge.call(APP_CONTROL_CHANNEL, method, params);
+    if (typeof reply !== "object" || reply === null) {
+      return {};
+    }
+    return reply as { ok?: unknown; mode?: unknown; error?: unknown };
+  }
+
+  /**
+   * getState 的 permissionMode 来源：优先缓存（setPermissionMode 成功后刷新），
+   * 缓存为空且 `__app` 已注册时查询一次。查询失败（超时/扩展异常）返回 null，
+   * 状态里保持省略（app 消费方当可选值）；不缓存失败，下次 getState 重试。
+   */
+  private async queryPermissionMode(): Promise<string | null> {
+    if (this.permissionModeCache !== null) return this.permissionModeCache;
+    const bridge = this.bridge;
+    if (!bridge || !bridge.hasChannel(APP_CONTROL_CHANNEL)) return null;
+    try {
+      const reply = await this.callAppControl("get_permission_mode");
+      if (reply.ok === true && typeof reply.mode === "string") {
+        this.permissionModeCache = reply.mode;
+        return reply.mode;
+      }
+    } catch (err) {
+      log.debug("[upstream] get_permission_mode failed", {
+        err: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return null;
+  }
+
   private nextId(): string {
     this.seq += 1;
     return `upstream-${this.seq}`;
@@ -491,11 +544,18 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   // ── 状态/模型/thinking ──
 
   async getState(): Promise<RpcSessionState> {
-    // 上游没有 permissionMode：这里是有意省略（见 mapUpstreamState），
-    // app 消费方把它当可选值。
-    return mapUpstreamState(
+    // 上游没有 permissionMode：mapUpstreamState 有意省略该字段（上游 CLI 不产
+    // 出它）；权限扩展（extensions/permissions）经 `__app` 控制通道提供 fork
+    // 语义的档位，这里合并进结果。扩展未加载（`__app` 未注册）时保持省略——
+    // app 消费方把 permissionMode 当可选值。
+    const state = mapUpstreamState(
       await this.request<Record<string, unknown>>("get_state"),
     ) as unknown as RpcSessionState;
+    const permissionMode = await this.queryPermissionMode();
+    if (permissionMode !== null) {
+      return { ...state, permissionMode };
+    }
+    return state;
   }
 
   async getAvailableModels(): Promise<ModelInfo[]> {
@@ -781,8 +841,10 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     };
     const bridge = new UpstreamBridge(transport, {
       onClose: () => {
-        // 桥关闭：清掉桥来源的 UI 请求记账（stdout 来源的不受影响）
+        // 桥关闭：清掉桥来源的 UI 请求记账（stdout 来源的不受影响）；
+        // 权限档位缓存同时失效（CLI 退出后没有真相源）。
         this.uiChannel.resetBridge();
+        this.permissionModeCache = null;
       },
     });
     // 桥上的 fork 私有 UI 请求（保留 channel __ui，见 upstream-ui.ts）：
@@ -811,8 +873,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
         name,
         send: () => {},
         onReceive: () => () => {},
-        invoke: () =>
-          Promise.reject(new Error(`upstream backend: channel ${name} not available`)),
+        invoke: () => Promise.reject(new Error(`upstream backend: channel ${name} not available`)),
         call: (method: string) =>
           Promise.reject(
             new Error(`upstream backend: channel ${name}.${method} not available (no fd3 bridge)`),
@@ -838,6 +899,22 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   }
 
   // ── fork-only：显式未实现（调用即抛，缺口可见） ──
+
+  /**
+   * fork RPC `set_permission_mode` 的替代通道：权限扩展的 `__app` 控制方法
+   * （extensions/permissions）。权限扩展未加载（`__app` 未注册 / 无桥）时保持
+   * fork-only 的显式 not implemented 行为——缺口可见，不静默降级。
+   */
+  async setPermissionMode(mode: string): Promise<{ mode: string }> {
+    const reply = await this.callAppControl("set_permission_mode", { mode });
+    if (reply.ok !== true || typeof reply.mode !== "string") {
+      throw new Error(
+        `upstream backend: setPermissionMode failed: ${String(reply.error ?? "unexpected reply shape")}`,
+      );
+    }
+    this.permissionModeCache = reply.mode;
+    return { mode: reply.mode };
+  }
 
   async continue(): Promise<never> {
     notImplemented("continue");
@@ -949,9 +1026,6 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   }
   async getAgentDetail(): Promise<never> {
     notImplemented("getAgentDetail");
-  }
-  async setPermissionMode(): Promise<never> {
-    notImplemented("setPermissionMode");
   }
   async getMcpServers(): Promise<never> {
     notImplemented("getMcpServers");
