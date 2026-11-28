@@ -38,11 +38,18 @@ describe("Channel timeout configuration", () => {
   });
 
   it("subagent RPC clients should only exclude LSP extensions", () => {
-    const source = readFileSync(join(SRC_ROOT, "shared/agent/process-manager.ts"), "utf-8");
+    // 名单收口在 agent-runtime-config（唯一实现）；process-manager 引用它并保留 PI_SKIP_MCP
+    const configSource = readFileSync(
+      join(SRC_ROOT, "shared/agent/agent-runtime-config.ts"),
+      "utf-8",
+    );
+    expect(configSource).toContain("EXCLUDED_EXTENSION_NAMES");
+    expect(configSource).toContain('new Set(["lsp"])');
+    expect(configSource).not.toContain("SUBAGENT_REQUIRED_EXTENSIONS");
 
-    expect(source).toContain("SUBAGENT_EXCLUDED_EXTENSIONS");
-    expect(source).toContain('new Set(["lsp"])');
-    expect(source).toContain("PI_SKIP_MCP");
-    expect(source).not.toContain("SUBAGENT_REQUIRED_EXTENSIONS");
+    const pmSource = readFileSync(join(SRC_ROOT, "shared/agent/process-manager.ts"), "utf-8");
+    expect(pmSource).toContain("filterExtensionPathsByExcludedNames");
+    expect(pmSource).toContain("PI_SKIP_MCP");
+    expect(pmSource).not.toContain("SUBAGENT_REQUIRED_EXTENSIONS");
   });
 });

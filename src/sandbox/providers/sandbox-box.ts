@@ -1,12 +1,26 @@
 import { execFile } from "child_process";
+import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
-import { existsSync } from "fs";
+import { fileURLToPath } from "url";
 import { createLogger } from "../../shared/lib/logger";
-import { FORK_PACKAGE_SPECIFIER } from "../../shared/agent/fork-runtime-loader";
+import { UPSTREAM_PI_PACKAGE_NAME } from "../../server-config";
 import { getProjectRoot } from "../../shared/lib/paths";
 import type { ISandboxProvider, SandboxInstance } from "../types";
 
 const log = createLogger("sandbox-box");
+
+/**
+ * 沙箱内安装的上游 pi 包 specifier：`@earendil-works/pi-coding-agent@<version>`。
+ * 版本从 app 自身 package.json 读取（单一事实来源，避免常量与依赖声明漂移）；
+ * sandbox-box 只在 server 侧运行，app 根 package.json 一定可达。
+ */
+function upstreamPiPackageSpecifier(): string {
+  const repoRoot = resolve(fileURLToPath(import.meta.url), "..", "..", "..", "..");
+  const pkg = JSON.parse(readFileSync(resolve(repoRoot, "package.json"), "utf8")) as {
+    version?: string;
+  };
+  return `${UPSTREAM_PI_PACKAGE_NAME}@${pkg.version ?? ""}`;
+}
 
 export interface SandboxBoxConfig {
   sshHost: string;
@@ -296,7 +310,7 @@ export class SandboxBoxProvider implements ISandboxProvider {
       if (piExists.trim() !== "yes") {
         await this.nsenter(
           newPid,
-          `bash -c 'PATH="/usr/local/bin:/usr/bin:/bin" npm install -g ${FORK_PACKAGE_SPECIFIER} 2>&1 || true'`,
+          `bash -c 'PATH="/usr/local/bin:/usr/bin:/bin" npm install -g ${upstreamPiPackageSpecifier()} 2>&1 || true'`,
         ).catch(() => log.warn("npm install pi failed (non-fatal)", { name }));
       }
       log.info("pi ready", { name, pid: newPid, existed: piExists.trim() === "yes" });

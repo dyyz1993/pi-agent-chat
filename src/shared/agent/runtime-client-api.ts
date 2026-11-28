@@ -10,9 +10,7 @@
  *    （getChannelCapabilities / getMessageNavPage / getFullMessagesAround）。
  *
  * 实现方：
- *  - fork 后端：fork RpcClient 实例（构造处断言为 RuntimeClientAPI，见
- *    fork-runtime-loader.ts）；
- *  - upstream 后端：UpstreamRpcClient implements RuntimeClientAPI（fork-only
+ *  - upstream 后端（默认）：UpstreamRpcClient implements RuntimeClientAPI（fork-only
  *    方法显式抛 not implemented）；
  *  - ion 后端 / 沙箱：ion-rpc-client.ts / sandbox-rpc-client.ts 以本接口为
  *    目标类型。

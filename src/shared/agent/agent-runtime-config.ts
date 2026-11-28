@@ -10,15 +10,25 @@ const log = createLogger("agent");
 export const TIER_KEYS = ["fast", "pro", "max"] as const;
 export type TierKey = (typeof TIER_KEYS)[number];
 
-export const BUILTIN_INTERNAL_EXTENSION_NAMES = new Set(["_multi-compaction"]);
+/**
+ * 按扩展目录名写死排除的名单（fork 时代遗留，下一步迁移插件时逐一核对）：
+ *  - "lsp"：LSP 扩展拖慢子代理 ready —— 子代理进程（forceNewProcess）跳过它，
+ *    同时以 PI_SKIP_MCP=1 跳过 MCP 连接（见 process-manager 的 childEnv）。
+ * 保留"按名排除"这个通用能力；具体名单集中在这张表，不散落。
+ */
+export const EXCLUDED_EXTENSION_NAMES = new Set(["lsp"]);
 
 interface ScanExtensionDirOptions {
   allowPrivateEntries?: ReadonlySet<string>;
 }
 
 function getAgentSettingsPath(): string {
-  const agentDir = process.env.PI_CODING_AGENT_DIR?.trim() || path.join(homedir(), ".pi", "agent");
-  return path.join(agentDir, "settings.json");
+  // 保留原语义：空白字符串（trim 后为空）也要回落默认目录
+  const trimmedAgentDir = process.env.PI_CODING_AGENT_DIR?.trim() ?? "";
+  if (trimmedAgentDir !== "") {
+    return path.join(trimmedAgentDir, "settings.json");
+  }
+  return path.join(homedir(), ".pi", "agent", "settings.json");
 }
 
 function pathKeys(value: string): string[] {
@@ -135,34 +145,46 @@ export function scanExtensionDir(
   }
 }
 
-function extensionDirForPackageRoot(pkgDir: string): string {
-  const srcDir = path.join(pkgDir, "src", "extensions");
-  if (existsSync(srcDir)) return srcDir;
-  return path.join(pkgDir, "dist", "extensions");
+/**
+ * app 自带的扩展目录：<app 根>/extensions（扩展包化后由仓内提供）。
+ * 现在通常还不存在：存在才扫描，不存在静默跳过。
+ */
+export function getAppExtensionsDir(cwd: string = process.cwd()): string {
+  return path.join(cwd, "extensions");
 }
 
-export function getBuiltinExtensionsDirForCliPath(cliPath: string): string {
-  const resolvedCliPath = existsSync(cliPath) ? realpathSync(cliPath) : cliPath;
-  const packageRootFromCli = path.resolve(resolvedCliPath, "..", "..");
-  const legacyPackageRoot = path.join(
-    path.resolve(resolvedCliPath, "..", ".."),
-    "@dyyz1993",
-    "pi-coding-agent",
-  );
-
-  for (const pkgDir of [packageRootFromCli, legacyPackageRoot]) {
-    const extDir = extensionDirForPackageRoot(pkgDir);
-    if (existsSync(extDir)) return extDir;
-  }
-
-  return extensionDirForPackageRoot(packageRootFromCli);
+/** 从扩展入口路径提取目录名（…/extensions/<name>/index.ts 的 <name>；文件型扩展返回 ""）。 */
+export function extensionEntryName(extensionPath: string): string {
+  const match = extensionPath.match(/\/extensions\/([^/]+)\//);
+  return match?.[1] ?? "";
 }
 
-export function getBuiltinExtensionsDir(): string {
-  return getBuiltinExtensionsDirForCliPath(config.piCliPath);
+/** 按扩展目录名排除（通用能力；名单见 EXCLUDED_EXTENSION_NAMES）。 */
+export function filterExtensionPathsByExcludedNames(
+  extensionPaths: string[],
+  excludedNames: ReadonlySet<string> = EXCLUDED_EXTENSION_NAMES,
+): string[] {
+  if (excludedNames.size === 0) return extensionPaths;
+  return extensionPaths.filter((extensionPath) => {
+    const extName = extensionEntryName(extensionPath);
+    return !extName || !excludedNames.has(extName);
+  });
 }
 
-export function discoverExtensionArgs(options?: { includeUser?: boolean }): string[] {
+export interface DiscoverExtensionPathsOptions {
+  includeUser?: boolean;
+}
+
+/**
+ * 扩展发现（全仓唯一实现；process-manager / agent-runtime-client 都引用这里）：
+ *  (a) 用户扩展目录 config.piExtensionsDir（~/.pi/agent/extensions，存在才扫）；
+ *  (b) app 自带扩展目录 <app 根>/extensions（存在才扫）。
+ * 返回扩展入口路径列表；CLI 参数由各后端渲染（上游是 -ne -e <path>，
+ * 见 upstreamExtensionArgs）。settings.json 里 `-path` 禁用项仍然生效。
+ */
+export function discoverExtensionPaths(
+  options?: DiscoverExtensionPathsOptions,
+): string[] {
   const extensionPaths: string[] = [];
   const includeUser = options?.includeUser ?? true;
 
@@ -173,25 +195,40 @@ export function discoverExtensionArgs(options?: { includeUser?: boolean }): stri
     log.warn("Global extensions directory not found", { extDir: userExtDir });
   }
 
-  const builtinExtDir = getBuiltinExtensionsDir();
-  if (existsSync(builtinExtDir)) {
-    scanExtensionDir(builtinExtDir, extensionPaths, {
-      allowPrivateEntries: BUILTIN_INTERNAL_EXTENSION_NAMES,
-    });
+  const appExtDir = getAppExtensionsDir();
+  if (existsSync(appExtDir)) {
+    scanExtensionDir(appExtDir, extensionPaths);
   }
 
   const filteredExtensionPaths = filterDisabledExtensionPaths(extensionPaths);
 
   log.info("Discovered extensions", {
     userDir: userExtDir,
-    builtinDir: builtinExtDir,
+    appDir: appExtDir,
     count: filteredExtensionPaths.length,
     filteredCount: extensionPaths.length - filteredExtensionPaths.length,
   });
   for (const p of filteredExtensionPaths) {
     log.info("  -> extension:", { path: p });
   }
-  return filteredExtensionPaths.flatMap((p) => ["--extension", p]);
+  return filteredExtensionPaths;
+}
+
+/**
+ * 上游 CLI 的扩展参数：`-ne` 关闭默认发现/内置扩展，`-e <path>` 显式挂载
+ * （上游明确 "explicit -e paths still work"，与 fork 的
+ * `--no-extensions --extension <path>` 语义一致）。
+ */
+export function upstreamExtensionArgs(extensionPaths: string[]): string[] {
+  if (extensionPaths.length === 0) return ["-ne"];
+  return ["-ne", ...extensionPaths.flatMap((p) => ["-e", p])];
+}
+
+/** discoverExtensionPaths + 上游参数渲染（缓存由调用方负责）。 */
+export function discoverUpstreamExtensionArgs(
+  options?: DiscoverExtensionPathsOptions,
+): string[] {
+  return upstreamExtensionArgs(discoverExtensionPaths(options));
 }
 
 export function parseTierModel(

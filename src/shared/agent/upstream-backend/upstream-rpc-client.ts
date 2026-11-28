@@ -67,7 +67,7 @@ type SlashCommands = Awaited<ResultOf<"getCommands">>;
 type RawCommand = Parameters<RuntimeClientAPI["rawSend"]>[0];
 
 export interface UpstreamRpcClientOptions {
-  /** 上游 CLI 入口（dist/cli.js），由 server-config.upstreamPiCliPath 解析 */
+  /** 上游 CLI 入口（dist/cli.js），由 server-config.resolvePiCliPath 解析 */
   cliPath: string;
   cwd: string;
   /** node 可执行文件；缺省 PATH 上的 node（与 fork 的 RpcClient 一致） */
@@ -153,7 +153,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     if (!this.clientOptions.cliPath || !existsSync(this.clientOptions.cliPath)) {
       throw new Error(
         `upstream backend: upstream pi CLI not found at "${this.clientOptions.cliPath}" ` +
-          `(set UPSTREAM_PI_CLI_PATH or install @earendil-works/pi-coding-agent)`,
+          `(set PI_CLI_PATH or install @earendil-works/pi-coding-agent)`,
       );
     }
     // 与 fork 的 RpcClient 保持一致：用 PATH 上的 node 启动 CLI（app server 本身

@@ -1,53 +1,35 @@
-import { existsSync, mkdirSync } from "fs";
-import { relative, resolve, sep } from "path";
+import { resolve } from "path";
 import { performance } from "perf_hooks";
 
 import type { RuntimeClientAPI } from "./runtime-client-api";
-import { loadForkRpcClientModule } from "./fork-runtime-loader";
 
 import { SandboxManager } from "../../sandbox/sandbox-manager";
 import { SandboxBoxProvider } from "../../sandbox/providers/sandbox-box";
 import { RemoteSshProvider } from "../../sandbox/providers/ssh";
-import {
-  bootstrapRemoteChild,
-  resolveRemoteChildLocalBinaryPath,
-} from "../../sandbox/remote-child-bootstrap";
-import { syncRemoteAgentResources } from "../../sandbox/remote-resource-sync";
 import { SandboxRpcClient } from "../../sandbox/sandbox-rpc-client";
 import type { ISandboxProvider } from "../../sandbox/types";
 import { config } from "../../server-config";
 import { createLogger } from "../lib/logger";
-import {
-  discoverExtensionArgs,
-  getBuiltinExtensionsDir,
-  scanExtensionDir,
-} from "./agent-runtime-config";
-import {
-  applyExecutionSandboxEnv,
-  readProjectExecutionSandbox,
-} from "../lib/execution-sandbox-config";
-import { buildRemoteAgentChildRuntimeEnv, buildSshCommandRuntimeEnv } from "./runtime-resource-env";
-import {
-  buildRemoteChildSshArgs,
-  resolveActiveRuntimeSelection,
-  shouldCreateLocalRuntimeCwd,
-} from "./remote-runtime-selection";
-import { attachRemoteSessionMirror, getRemoteChildSessionDir } from "./remote-session-mirror";
-import { startModelProxy, type StartedModelProxy } from "./model-proxy";
-import {
-  getRemoteProjectTrustArgs,
-  resolveRemoteResourceSyncPlan,
-  toRemoteResourceSyncOptions,
-} from "./remote-resource-sync-policy";
+import { discoverUpstreamExtensionArgs } from "./agent-runtime-config";
 
 const log = createLogger("agent");
 const perfLog = createLogger("session-perf");
 
-const EXTENSION_ARGS = ["--no-extensions", ...discoverExtensionArgs()];
-const BUILTIN_EXTENSION_ARGS = [
-  "--no-extensions",
-  ...discoverExtensionArgs({ includeUser: false }),
-];
+/**
+ * 扩展参数 lazy 化：discoverUpstreamExtensionArgs() 会扫文件系统，不能在模块
+ * 加载时执行（历史上顶层 const 曾让 8 个测试套件在 import 阶段就崩）。
+ */
+let _extensionArgs: string[] | undefined;
+let _builtinExtensionArgs: string[] | undefined;
+
+function getExtensionArgs(includeUser: boolean): string[] {
+  if (includeUser) {
+    _extensionArgs ??= discoverUpstreamExtensionArgs({ includeUser: true });
+    return _extensionArgs;
+  }
+  _builtinExtensionArgs ??= discoverUpstreamExtensionArgs({ includeUser: false });
+  return _builtinExtensionArgs;
+}
 
 type RpcClientInstance = RuntimeClientAPI;
 
@@ -81,25 +63,6 @@ export function getSessionIdFromSessionPath(sessionPath: string | undefined): st
   const fileName = sessionPath.split(/[\\/]/).pop();
   if (!fileName) return undefined;
   return fileName.endsWith(".jsonl") ? fileName.slice(0, -".jsonl".length) : fileName;
-}
-
-function getRemoteExtensionArgs(
-  localExtensionsDir: string | undefined,
-  remoteExtensionsDir: string | undefined,
-): string[] {
-  if (!localExtensionsDir || !remoteExtensionsDir || !existsSync(localExtensionsDir)) {
-    return ["--no-extensions"];
-  }
-
-  const localExtensionPaths: string[] = [];
-  scanExtensionDir(localExtensionsDir, localExtensionPaths);
-  return [
-    "--no-extensions",
-    ...localExtensionPaths.flatMap((localExtensionPath) => {
-      const relativePath = relative(localExtensionsDir, localExtensionPath);
-      return ["--extension", `${remoteExtensionsDir}/${relativePath.split(sep).join("/")}`];
-    }),
-  ];
 }
 
 export function initSandboxManager(projectsRoot: string): SandboxManager {
@@ -181,11 +144,9 @@ export async function createRpcClient(
   userId?: string,
 ): Promise<{ client: RpcClientInstance; timings: { dynamicImport: number; construct: number } }> {
   const t0 = performance.now();
-  const runtime = await resolveActiveRuntimeSelection(cwd);
-  const useRemoteChild = runtime.kind === "remote-agent-child";
-  const remoteChildRuntime = runtime.kind === "remote-agent-child" ? runtime : undefined;
 
-  if (runtime.kind === "local" && config.sandboxEnabled && globalSandboxManager && userId) {
+  // 沙箱模式：SandboxRpcClient 转发到沙箱容器（语义不变）。
+  if (config.sandboxEnabled && globalSandboxManager && userId) {
     const sandbox = await globalSandboxManager.getOrCreate(userId);
     const client = new SandboxRpcClient(sandbox.endpoint) as unknown as RpcClientInstance;
     const t1 = performance.now();
@@ -194,142 +155,29 @@ export async function createRpcClient(
     return { client, timings };
   }
 
-  const cachedModule = await loadForkRpcClientModule();
-  const t1 = performance.now();
-
-  if (shouldCreateLocalRuntimeCwd(runtime) && !existsSync(cwd)) {
-    mkdirSync(cwd, { recursive: true });
-  }
-
-  const localRemoteChildExtensionsDir =
-    config.remoteChildLocalExtensionsDir || (useRemoteChild ? getBuiltinExtensionsDir() : "");
-  const localRemoteChildBinaryPath =
-    useRemoteChild && config.remoteChildAutoUpload
-      ? await resolveRemoteChildLocalBinaryPath({
-          explicitPath: config.remoteChildLocalBinaryPath || undefined,
-          cliPath: config.piCliPath,
-          target: runtime.target,
-          port: runtime.port,
-          keyPath: runtime.keyPath,
-          remoteShell: runtime.shell,
-        })
-      : "";
-  if (useRemoteChild && config.remoteChildAutoUpload && !localRemoteChildBinaryPath) {
-    throw new Error(
-      "Standard SSH requires a local remote-child binary. Set REMOTE_CHILD_LOCAL_BINARY_PATH or build a matching dist/pi-<platform>-<arch> binary.",
-    );
-  }
-  const remoteChildBootstrap =
-    useRemoteChild && config.remoteChildAutoUpload && localRemoteChildBinaryPath
-      ? await bootstrapRemoteChild({
-          target: runtime.target,
-          port: runtime.port,
-          keyPath: runtime.keyPath,
-          remoteShell: runtime.shell,
-          remoteRuntimeDir: config.remoteChildRemoteRuntimeDir,
-          localBinaryPath: localRemoteChildBinaryPath,
-          localExtensionsDir: localRemoteChildExtensionsDir,
-          binaryName: config.remoteChildBinaryName,
-        })
-      : undefined;
-  const remoteChildCliPath = remoteChildBootstrap?.remoteBinaryPath ?? config.remoteChildPiCliPath;
-  const remoteChildNodePath = remoteChildBootstrap ? "" : config.remoteChildNodePath;
-  const remoteResourceSyncPlan =
-    useRemoteChild && remoteChildRuntime
-      ? resolveRemoteResourceSyncPlan({ runtime: remoteChildRuntime, cwd })
-      : null;
-  const remoteResourceSync =
-    remoteResourceSyncPlan && remoteChildRuntime
-      ? await syncRemoteAgentResources(
-          toRemoteResourceSyncOptions(remoteResourceSyncPlan, remoteChildRuntime),
-        ).catch((err: unknown) => {
-          log.warn("[createRpcClient] optional remote resource sync failed; continuing", {
-            cwd,
-            err: err instanceof Error ? err.message : String(err),
-          });
-          return undefined;
-        })
-      : undefined;
-  const runtimeRemotePiAgentDir = useRemoteChild ? runtime.remotePiAgentDir : undefined;
-  const remotePiAgentDir = remoteResourceSync?.remoteAgentDir ?? runtimeRemotePiAgentDir;
-  const modelProxy = useRemoteChild ? await startModelProxy() : undefined;
-  const remoteSessionDir =
-    useRemoteChild && remotePiAgentDir
-      ? getRemoteChildSessionDir({ remotePiAgentDir, remoteCwd: runtime.remoteCwd })
-      : undefined;
-  const remoteSessionId = useRemoteChild ? getSessionIdFromSessionPath(sessionPath) : undefined;
-  const args = buildRpcClientArgs({
-    extensionArgs: useRemoteChild
-      ? [
-          ...getRemoteExtensionArgs(
-            localRemoteChildExtensionsDir,
-            remoteChildBootstrap?.remoteExtensionsDir,
-          ),
-          ...getRemoteProjectTrustArgs({ runtime, cwd }),
-        ]
-      : runtime.kind === "ssh-command"
-        ? BUILTIN_EXTENSION_ARGS
-        : EXTENSION_ARGS,
-    sessionId: remoteSessionId,
-    sessionDir: remoteSessionDir,
-    sessionPath: useRemoteChild ? undefined : sessionPath,
-    sessionExists: Boolean(!useRemoteChild && sessionPath && existsSync(sessionPath)),
-  });
-
-  const client = new cachedModule.RpcClient({
-    cliPath: useRemoteChild ? remoteChildCliPath : cliPath,
+  // fork spawn 分支已删除；本地 runtime 走上游原装 pi（UpstreamRpcClient）。
+  // 本函数当前没有生产调用方（仅其纯函数辅助被测试使用），保持最小 upstream 实现。
+  const upstreamModule = await import("./upstream-backend");
+  const upstreamClient = new upstreamModule.UpstreamRpcClient({
+    cliPath,
     cwd,
-    args,
-    env: {
-      ...applyExecutionSandboxEnv(process.env, readProjectExecutionSandbox(cwd).mode),
-      NODE_OPTIONS: "--max-old-space-size=4096",
-      ...(runtime.kind === "ssh-command" ? buildSshCommandRuntimeEnv(runtime.remoteProject) : {}),
-    },
-    ...(useRemoteChild
-      ? {
-          remoteSsh: {
-            target: runtime.target,
-            cwd: runtime.remoteCwd,
-            sshArgs: [...(modelProxy?.sshArgs ?? []), ...buildRemoteChildSshArgs(runtime)],
-            nodePath: remoteChildNodePath,
-            shell: runtime.shell,
-            env: buildRemoteAgentChildRuntimeEnv({
-              remotePiAgentDir,
-              nodeOptions: config.remoteChildNodeOptions,
-              modelProxyEnv: modelProxy?.env,
-            }),
-          },
-        }
-      : {}),
+    sessionPath,
+    extraArgs: getExtensionArgs(true),
   });
-  attachModelProxyCleanup(client, modelProxy);
-  const tBeforeStart = performance.now();
-  perfLog.info("[createRpcClient] calling client.start()", {
+  const t1 = performance.now();
+  perfLog.info("[createRpcClient] upstream start", {
     sessionId: sessionPath?.split("/").pop(),
     cwd,
-    argsCount: args.length,
   });
   try {
-    await client.start();
+    await upstreamClient.start();
   } catch (startErr) {
-    await modelProxy?.stop().catch(() => {});
-    const startMs = Math.round(performance.now() - tBeforeStart);
-    perfLog.error("[createRpcClient] client.start() FAILED", {
+    const startMs = Math.round(performance.now() - t1);
+    perfLog.error("[createRpcClient] upstream client.start() FAILED", {
       startMs,
       err: startErr instanceof Error ? startErr.message.split("\n")[0] : String(startErr),
     });
     throw startErr;
-  }
-  const startMs = Math.round(performance.now() - tBeforeStart);
-  perfLog.info("[createRpcClient] client.start() succeeded", { startMs });
-  if (useRemoteChild) {
-    attachRemoteSessionMirror({
-      client,
-      runtime,
-      sessionId: remoteSessionId,
-      localProjectPath: cwd,
-      localSessionPath: sessionPath,
-    });
   }
   const t2 = performance.now();
 
@@ -340,28 +188,8 @@ export async function createRpcClient(
   };
   perfLog.info("[createRpcClient] done", timings);
 
-  return { client, timings };
-}
-
-function attachModelProxyCleanup(
-  client: RpcClientInstance,
-  modelProxy: StartedModelProxy | undefined,
-): void {
-  if (!modelProxy) return;
-  const originalStop = client.stop.bind(client);
-  let stopped = false;
-  client.stop = async (...args: Parameters<RpcClientInstance["stop"]>) => {
-    try {
-      return await originalStop(...args);
-    } finally {
-      if (!stopped) {
-        stopped = true;
-        await modelProxy.stop().catch((err: unknown) => {
-          log.warn("model proxy cleanup failed", {
-            err: err instanceof Error ? err.message : String(err),
-          });
-        });
-      }
-    }
+  return {
+    client: upstreamModule.asRpcClientAPI(upstreamClient) as unknown as RpcClientInstance,
+    timings,
   };
 }

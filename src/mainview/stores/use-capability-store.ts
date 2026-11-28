@@ -2,7 +2,7 @@
  * 后端能力 store —— 壳模式的 UI 侧数据源。
  *
  * 用户定则：插件能力"有则显示、无则消失"。启动/切会话时拉一次
- * agent.getChannelCapabilities；pi 后端恒全有（UI 行为不变），
+ * agent.getChannelCapabilities；upstream 后端（默认）channel 全关，
  * ion 后端按 channel-map × 实际加载扩展显隐插件面板。
  */
 
@@ -21,7 +21,7 @@ interface ChannelCapabilityInfo {
 }
 
 interface CapabilityState {
-  backend: "pi" | "ion" | "upstream";
+  backend: "ion" | "upstream";
   channels: Record<string, ChannelCapabilityInfo>;
   fetchedSessionId: string | null;
   fetchCapabilities: (sessionId: string | null) => Promise<void>;
@@ -30,7 +30,7 @@ interface CapabilityState {
 }
 
 const initialState = {
-  backend: "pi" as const,
+  backend: "upstream" as const,
   channels: {} as Record<string, ChannelCapabilityInfo>,
   fetchedSessionId: null as string | null,
 };

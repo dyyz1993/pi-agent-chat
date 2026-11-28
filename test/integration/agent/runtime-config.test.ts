@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  */
-import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import * as os from "os";
 import * as path from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,10 +23,13 @@ vi.mock("../../../src/shared/lib/logger", () => ({
 }));
 
 import {
+  EXCLUDED_EXTENSION_NAMES,
+  extensionEntryName,
   filterDisabledExtensionPaths,
-  getBuiltinExtensionsDirForCliPath,
+  filterExtensionPathsByExcludedNames,
   parseTierModel,
   scanExtensionDir,
+  upstreamExtensionArgs,
 } from "../../../src/shared/agent/agent-runtime-config";
 
 const tempDirs: string[] = [];
@@ -134,29 +137,31 @@ describe("agent runtime config", () => {
     expect(filterDisabledExtensionPaths([linkedIndex], [`-${targetIndex}`])).toEqual([]);
   });
 
-  it("resolves builtin extensions from a yalc/node_modules package cli path", () => {
-    const root = makeTempDir();
-    const packageRoot = path.join(root, "node_modules", "@dyyz1993", "pi-coding-agent");
-    const cliPath = path.join(packageRoot, "dist", "cli.js");
-    const extensionsDir = path.join(packageRoot, "dist", "extensions");
-    touch(cliPath);
-    touch(path.join(extensionsDir, "file-review", "index.ts"));
-
-    expect(getBuiltinExtensionsDirForCliPath(cliPath)).toBe(realpathSync(extensionsDir));
+  it("renders upstream CLI extension args: -ne plus explicit -e entries", () => {
+    expect(upstreamExtensionArgs([])).toEqual(["-ne"]);
+    expect(upstreamExtensionArgs(["/ext/a/index.ts", "/ext/b/index.ts"])).toEqual([
+      "-ne",
+      "-e",
+      "/ext/a/index.ts",
+      "-e",
+      "/ext/b/index.ts",
+    ]);
   });
 
-  it("resolves builtin extensions from a package bin symlink", () => {
-    const root = makeTempDir();
-    const packageRoot = path.join(root, "node_modules", "@dyyz1993", "pi-coding-agent");
-    const cliPath = path.join(packageRoot, "dist", "cli.js");
-    const binPath = path.join(root, "node_modules", ".bin", "pi");
-    const extensionsDir = path.join(packageRoot, "dist", "extensions");
-    touch(cliPath);
-    touch(path.join(extensionsDir, "file-review", "index.ts"));
-    mkdirSync(path.dirname(binPath), { recursive: true });
-    symlinkSync(cliPath, binPath);
+  it("extracts extension directory names and excludes the subagent-blocked list", () => {
+    expect(extensionEntryName("/root/.pi/agent/extensions/lsp/index.ts")).toBe("lsp");
+    expect(extensionEntryName("/app/extensions/memory/index.js")).toBe("memory");
+    expect(extensionEntryName("/app/extensions/single-file.ts")).toBe("");
 
-    expect(getBuiltinExtensionsDirForCliPath(binPath)).toBe(realpathSync(extensionsDir));
+    const paths = [
+      "/root/.pi/agent/extensions/lsp/index.ts",
+      "/root/.pi/agent/extensions/memory/index.ts",
+    ];
+    expect(filterExtensionPathsByExcludedNames(paths)).toEqual([
+      "/root/.pi/agent/extensions/memory/index.ts",
+    ]);
+    // 名单内容本身是 fork 时代遗留的契约：lsp 被排除
+    expect(EXCLUDED_EXTENSION_NAMES.has("lsp")).toBe(true);
   });
 
   it("parses provider and nested model ids from tier mappings", () => {

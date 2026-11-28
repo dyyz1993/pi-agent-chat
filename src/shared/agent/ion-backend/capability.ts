@@ -3,7 +3,7 @@
  *
  * 用户定则：UI 是壳，插件能力"有则显示、无则消失"。能力不写死，
  * 从 channel-map（已映射的方法面）× ion 实际加载的扩展（get_extensions）
- * 两个事实推导；pi 后端恒全有（UI 行为不变）。
+ * 两个事实推导；upstream 后端（默认）channel 全关（upstreamCapabilities）。
  */
 
 import { ION_CHANNEL_MAP } from "./channel-map";
@@ -39,23 +39,8 @@ export interface ChannelCapability {
 }
 
 export interface BackendCapabilities {
-  backend: "pi" | "ion" | "upstream";
+  backend: "ion" | "upstream";
   channels: Record<string, ChannelCapability>;
-}
-
-/** pi 后端：全部 channel 恒可用（保持既有 UI 行为） */
-export function piCapabilities(): BackendCapabilities {
-  const channels: Record<string, ChannelCapability> = {};
-  for (const name of Object.keys(CHANNEL_EXTENSION_REQUIREMENTS)) {
-    channels[name] = {
-      available: true,
-      mappedMethods: 0,
-      requiresExtension: CHANNEL_EXTENSION_REQUIREMENTS[name],
-      extensionLoaded: true,
-      reason: null,
-    };
-  }
-  return { backend: "pi", channels };
 }
 
 /** ion 后端：channel-map 映射面 × get_extensions 实际加载列表 → 能力表 */

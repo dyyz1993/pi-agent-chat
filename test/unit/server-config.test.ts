@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -23,15 +23,19 @@ describe("resolvePiCliPath", () => {
     expect(resolvePiCliPath({ PI_CLI_PATH: "/custom/pi" }, "/missing")).toBe("/custom/pi");
   });
 
-  it("falls back to PWD node_modules bin for desktop dev launches", () => {
-    const root = mkdtempSync(join(tmpdir(), "pi-agent-chat-config-"));
-    tempDirs.push(root);
-    const binDir = join(root, "node_modules", ".bin");
-    mkdirSync(binDir, { recursive: true });
-    const piPath = join(binDir, "pi");
-    writeFileSync(piPath, "#!/usr/bin/env node\n");
-
-    expect(resolvePiCliPath({ PWD: root }, "/app-bundle/Contents/MacOS")).toBe(resolve(piPath));
+  it("falls back to app-root node_modules upstream CLI when PI_CLI_PATH is unset", () => {
+    expect(resolvePiCliPath({}, "/app-bundle/Contents/MacOS")).toBe(
+      join(
+        "/app-bundle",
+        "Contents",
+        "MacOS",
+        "node_modules",
+        "@earendil-works",
+        "pi-coding-agent",
+        "dist",
+        "cli.js",
+      ),
+    );
   });
 
   it("loads .env from an app bundle ancestor before resolving PI_CLI_PATH", () => {

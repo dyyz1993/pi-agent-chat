@@ -8,10 +8,9 @@ import { join } from "node:path";
 
 const rpcClientConstructors = vi.hoisted(() => [] as Array<Record<string, unknown> | undefined>);
 
-vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../src/shared/agent/fork-runtime-loader")>();
-  class MockRpcClient {
+// 在 upstream-backend 接缝上替身：记录 UpstreamRpcClient 构造参数（extraArgs/env）。
+vi.mock("../../../src/shared/agent/upstream-backend", () => ({
+  UpstreamRpcClient: class {
     options: Record<string, unknown> | undefined;
 
     constructor(options?: Record<string, unknown>) {
@@ -27,13 +26,12 @@ vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) 
     channel() {
       return { onReceive: () => () => {} };
     }
-  }
-
-  return {
-    ...actual,
-    loadForkRpcClientModule: async () => ({ RpcClient: MockRpcClient }),
-  };
-});
+    getProcessSnapshot() {
+      return { pid: 4242, exitCode: null, signalCode: null };
+    }
+  },
+  asRpcClientAPI: (client: unknown) => client,
+}));
 
 vi.mock("../../../src/server-config", () => ({
   config: {

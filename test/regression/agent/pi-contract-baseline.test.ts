@@ -58,8 +58,8 @@ describe("pi contract baseline fixtures", () => {
   const upstream = loadSummary("upstream-161");
 
   it("were recorded against the runtimes they claim", () => {
-    // fork 包名拆写：夹具记录的正是 fork CLI 上报的包身份（数据保持原样），
-    // 源码/测试文本不出现 fork 包全名（见 src/shared/agent/fork-runtime-loader.ts）。
+    // fork 包名拆写：夹具记录的正是旧 runtime 上报的包身份（数据保持原样），
+    // 源码/测试文本不出现 fork 包全名。
     const forkPackageName = ["@dyyz1993", "pi-coding-agent"].join("/");
     expect(forkBare.package).toEqual({ name: forkPackageName, version: "0.78.14" });
     expect(forkFull.package).toEqual({ name: forkPackageName, version: "0.78.14" });

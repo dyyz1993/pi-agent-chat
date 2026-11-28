@@ -265,17 +265,11 @@ describe("ION_CHANNEL_MAP（声明式映射表）", () => {
 });
 
 import {
-  piCapabilities,
   ionCapabilities,
   PANEL_TAB_CHANNEL,
 } from "../../../src/shared/agent/ion-backend/capability";
 
 describe("capability 动态发现（壳模式）", () => {
-  it("pi 后端恒全有（UI 行为不变）", () => {
-    const caps = piCapabilities();
-    expect(caps.backend).toBe("pi");
-    expect(Object.values(caps.channels).every((c) => c.available)).toBe(true);
-  });
 
   it("ion：已映射且扩展加载 → available", () => {
     const caps = ionCapabilities(["file-approval", "bash", "rules-engine"]);

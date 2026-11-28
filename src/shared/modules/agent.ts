@@ -46,7 +46,7 @@ export interface AgentMethods {
   "agent.getChannelCapabilities": {
     params: { sessionId?: string };
     result: {
-      backend: "pi" | "ion" | "upstream";
+      backend: "ion" | "upstream";
       channels: Record<
         string,
         { available: boolean; mappedMethods: number; requiresExtension: string; extensionLoaded: boolean; reason: string | null }

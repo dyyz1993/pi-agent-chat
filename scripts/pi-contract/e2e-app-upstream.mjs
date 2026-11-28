@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * upstream 后端 app 级 E2E —— 零 token 全链路验证（PI_BACKEND=upstream）。
+ * upstream 后端 app 级 E2E —— 零 token 全链路验证（缺省后端，不设 PI_BACKEND）。
  *
  * 自带编排：隔离端口 + 假模型服务 + 隔离 PI_APP_CONFIG_DIR / PI_CODING_AGENT_DIR /
  * LOG_DIR，拉起 `bun src/server.ts`，按 AGENTS.md "WebSocket RPC 端到端测试方法"
@@ -205,10 +205,13 @@ async function main() {
   const server = spawn("bun", [path.join(REPO_ROOT, "src/server.ts")], {
     cwd: REPO_ROOT,
     env: {
-      ...process.env,
+      // 缺省后端路径验证：显式剥掉继承的 PI_BACKEND，证明不设它也能走 upstream
+      ...(() => {
+        const { PI_BACKEND: _stripped, ...rest } = process.env;
+        return rest;
+      })(),
       PORT: String(port),
       AUTH_TOKEN: token,
-      PI_BACKEND: "upstream",
       PI_WARM_POOL: "off",
       PI_APP_CONFIG_DIR: appConfigDir,
       PI_CODING_AGENT_DIR: agentDir,
@@ -238,7 +241,7 @@ async function main() {
 
   try {
     await waitTcpReady(`http://127.0.0.1:${port}/`, READY_TIMEOUT_MS, "app server");
-    console.log(`=== app server ready (port ${port}, PI_BACKEND=upstream, pid ${server.pid}) ===`);
+    console.log(`=== app server ready (port ${port}, backend=default(upstream), pid ${server.pid}) ===`);
 
     ws = await wsConnect(`ws://127.0.0.1:${port}/ws?token=${token}`);
     ok("ws connect", true);

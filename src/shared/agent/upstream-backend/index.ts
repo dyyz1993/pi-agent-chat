@@ -30,7 +30,7 @@ export {
   type UpstreamTreeResult,
 } from "./upstream-types";
 
-/** PI_BACKEND=upstream（大小写不敏感）即启用 upstream 后端；默认 pi */
+/** PI_BACKEND 显式等于 upstream（大小写不敏感）时返回 true；注意默认后端现在就是 upstream */
 export function isUpstreamBackendEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return (env.PI_BACKEND ?? "").toLowerCase() === "upstream";
 }

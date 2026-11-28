@@ -37,17 +37,24 @@ vi.mock("../../../src/shared/agent/agent-start-operations", () => ({
   takeWarmProcess: vi.fn(() => undefined),
 }));
 
-vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../src/shared/agent/fork-runtime-loader")>();
-  return {
-    ...actual,
-    loadForkRpcClientModule: async () => ({
-    AuthStorage: vi.fn(),
-    ModelRegistry: vi.fn(),
-    }),
-  };
-});
+// fork 时代的加载器替身已随 fork 删除；现在在 upstream-backend
+// 接缝上替身（本测试 mock 了 startAgentClientOperation，替身只需让模块可加载）。
+vi.mock("../../../src/shared/agent/upstream-backend", () => ({
+  UpstreamRpcClient: class {
+    async start() {}
+    async stop() {}
+    onEvent() {
+      return () => {};
+    }
+    channel() {
+      return { onReceive: () => () => {} };
+    }
+    getProcessSnapshot() {
+      return { pid: undefined, exitCode: null, signalCode: null };
+    }
+  },
+  asRpcClientAPI: (client: unknown) => client,
+}));
 
 import { AgentProcessManager } from "../../../src/shared/agent/process-manager";
 

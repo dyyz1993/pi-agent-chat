@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  *
- * server-config 的 agentBackend 选择 + upstream CLI 路径解析。
+ * server-config 的 agentBackend 选择 + pi CLI 路径解析。
  *
  * 放在独立文件而不是 runtime-config.test.ts：那个文件顶层 vi.mock 了
  * server-config，同文件内无法再动态导入真实模块做 env 矩阵测试。
@@ -36,13 +36,13 @@ async function importServerConfig() {
 }
 
 describe("agentBackend selection（server-config）", () => {
-  it("缺省仍是 pi", async () => {
+  it("缺省是 upstream（上游原装 pi）", async () => {
     withEnv({ PI_BACKEND: undefined });
     const { config } = await importServerConfig();
-    expect(config.agentBackend).toBe("pi");
+    expect(config.agentBackend).toBe("upstream");
   });
 
-  it("PI_BACKEND=upstream 选中 upstream（大小写不敏感）；ion 不受影响", async () => {
+  it("PI_BACKEND 大小写不敏感；ion 需要显式声明", async () => {
     withEnv({ PI_BACKEND: "upstream" });
     expect((await importServerConfig()).config.agentBackend).toBe("upstream");
     withEnv({ PI_BACKEND: "ION" });
@@ -51,14 +51,29 @@ describe("agentBackend selection（server-config）", () => {
     expect((await importServerConfig()).config.agentBackend).toBe("upstream");
   });
 
-  it("upstreamPiCliPath：UPSTREAM_PI_CLI_PATH 优先，默认 app 根 node_modules 安装产物", async () => {
-    withEnv({ UPSTREAM_PI_CLI_PATH: "/custom/upstream/cli.js", PI_BACKEND: "upstream" });
+  it("非法 PI_BACKEND 值启动即抛错（不静默强转到默认后端）", async () => {
+    withEnv({ PI_BACKEND: "pi" });
+    await expect(importServerConfig()).rejects.toThrow(/Invalid PI_BACKEND value: "pi"/);
+    withEnv({ PI_BACKEND: "bogus" });
+    await expect(importServerConfig()).rejects.toThrow(
+      /Invalid PI_BACKEND value: "bogus". Supported values: "upstream" \(default\), "ion"/,
+    );
+    // resolveAgentBackend 纯函数层面的边界：空白值回落默认，非法值抛错
+    withEnv({ PI_BACKEND: undefined });
+    const { resolveAgentBackend } = await importServerConfig();
+    expect(resolveAgentBackend(undefined)).toBe("upstream");
+    expect(resolveAgentBackend("  ")).toBe("upstream");
+    expect(() => resolveAgentBackend("fork")).toThrow(/Invalid PI_BACKEND value: "fork"/);
+  });
+
+  it("piCliPath：PI_CLI_PATH 优先，默认 app 根 node_modules 上游安装产物", async () => {
+    withEnv({ PI_CLI_PATH: "/custom/upstream/cli.js" });
     const mod = await importServerConfig();
-    expect(mod.config.upstreamPiCliPath).toBe(path.resolve("/custom/upstream/cli.js"));
-    expect(mod.resolveUpstreamPiCliPath({ UPSTREAM_PI_CLI_PATH: "relative/cli.js" })).toBe(
+    expect(mod.config.piCliPath).toBe(path.resolve("/custom/upstream/cli.js"));
+    expect(mod.resolvePiCliPath({ PI_CLI_PATH: "relative/cli.js" })).toBe(
       path.resolve("relative/cli.js"),
     );
-    const defaulted = mod.resolveUpstreamPiCliPath({}, "/app-root");
+    const defaulted = mod.resolvePiCliPath({}, "/app-root");
     expect(defaulted).toBe(
       path.join(
         "/app-root",
@@ -81,11 +96,11 @@ describe("agentBackend selection（server-config）", () => {
       readyTimeoutMs: 1000,
     });
     await expect(client.start()).rejects.toThrow(
-      /upstream pi CLI not found at ".*" \(set UPSTREAM_PI_CLI_PATH or install/,
+      /upstream pi CLI not found at ".*" \(set PI_CLI_PATH or install/,
     );
     // 本仓的正常安装路径应可解析且存在（bun install 后）
-    const { resolveUpstreamPiCliPath } = await importServerConfig();
-    const expected = resolveUpstreamPiCliPath({}, process.cwd());
+    const { resolvePiCliPath } = await importServerConfig();
+    const expected = resolvePiCliPath({}, process.cwd());
     if (existsSync(path.join(process.cwd(), "node_modules", "@earendil-works"))) {
       expect(existsSync(expected)).toBe(true);
     }
