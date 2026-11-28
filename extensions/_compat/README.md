@@ -450,3 +450,45 @@ const unregister = registerPermissionRequestHandler(async (event) => {
 - 真实 CLI 集成：`test/integration/extensions/permissions/upstream-permissions-live.test.ts`
   （审批/拒绝/记住/yolo/readonly/setPermissionMode/输入改写探针/fail-safe 探针/
   能力表/进程清理）。
+
+## 宿主面（`extensions/_host` + 保留 channel `__host`）
+
+fork 独有 RPC 命令（设置/扩展/技能/工具/Agent 面板、树导航 + 文件回滚、快照
+diff、系统事件等）在上游的还原：`extensions/_host`（内部扩展，`_` 目录不参与
+扩展发现，由 `agent-runtime-config.discoverExtensionPaths` 显式追加）经保留
+控制通道 `__host`（`RESERVED_BRIDGE_CHANNELS` 登记，不进能力表）按 `__call`
+方法名分发，回包 `{ ok, data?, invokeId }`（void 成功不带 data，与 fork 的
+无数据成功同形）；错误 `{ ok: false, error, invokeId }`，error 文案与 fork
+rpc-mode 的 `error(id, command, message)` 一致，app 侧 `UpstreamRpcClient.callHost`
+转成 throw（与上游 RPC 失败路径同型）。未知方法回结构化拒绝
+（`Unknown __host method`，比 fork channel 的"不回包等超时"更快失败，与
+fork RPC 对未知命令回 error 同语义）。
+
+命令上下文（`ctx.navigateTree` / `ctx.reload` 只在 `ExtensionCommandContext`
+上）：扩展注册内部命令 `__host_bootstrap` 捕获命令 ctx；app 侧见 reply 的
+`ctxMissing` 标记时经上游 RPC `prompt "/__host_bootstrap"` 自动引导后重试
+（命令处理器不做任何事，不触发模型回合）。`reload()` 之后通道经 hello 重新
+注册，适配器重新引导一次。
+
+fork 语义还原要点（详见扩展头注释与 `extensions/_host/agents.ts`）：
+
+- `navigate_tree`：fork 的新叶子计算（user/custom_message 目标跳过 custom
+  祖先链）、"会移除全部 user 消息"保护与 `editorText` 提取都照搬；文件回滚由
+  file-snapshot 的 `session_tree` 处理器承担，`skipFiles` 经
+  `_compat/host-navigation` 的全进程标志（上游 `SessionTreeEvent` 没有该字段）
+  arm → 消费（读后即清）。
+- `set_settings`/`get_settings`：文件级 read-modify-write（全局
+  `<agentDir>/settings.json`、项目 `<cwd>/.pi/settings.json`），项目写入过
+  `ctx.isProjectTrusted()` 信任门（fork 同文案拒绝，不静默降级）。
+- Agent 发现（get_agents/get_agent_detail/get_agents_files）：fork
+  agent-types 的三个 builtin + 用户/项目 `.pi/agents/*.md` frontmatter 解析
+  （fork 同优先级合并）；fork 切换运行时（系统提示词重建、agent_change 条目）
+  上游没有等价物，`switch_agent` 保持显式 not implemented。
+- MCP：上游扩展 API 看不到连接状态，`get_mcp_servers` 从已注册工具
+  （`mcp__<server>__<tool>`）+ 设置的 mcp.servers 配置合成（status/scope/
+  disabled 近似）；toggle/restart 无上游入口，保持 not implemented。
+
+对账工具：`scripts/pi-contract/probe-host-rpc.mjs`（fork / upstream+`__host`
+两个运行时各跑一次，输出形状摘要并逐命令对比；夹具
+`test/fixtures/extensions/host/fork-shapes.json`）。真实 CLI 集成测试：
+`test/integration/extensions/host/upstream-host-live.test.ts`。
