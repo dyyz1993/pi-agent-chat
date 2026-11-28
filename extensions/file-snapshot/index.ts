@@ -23,10 +23,11 @@ import type {
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  appendEntryReturningId,
   createCompatApi,
   createTypedChannel,
   consumeSkipNextFileRestore,
-  installFileSnapshotDrivers,
+  getSessionFileSnapshotManager,
   type GCResult,
   type ModifiedFileInfo,
 } from "../_compat/index.ts";
@@ -360,7 +361,38 @@ export default function fileSnapshot(pi: ExtensionAPI) {
     }
   });
 
-  // 每轮快照提交（fork 是核心 agent-session.ts:1232 的 turn_end 钩子做的）：
-  // 安装在自身订阅之后，保证提交发生在本扩展/其他扩展的 turn_end 处理之后。
-  installFileSnapshotDrivers(pi, api.on.bind(api));
+  // 每轮快照提交（fork 是核心 agent-session.ts:1232 的 turn_end 钩子做的）。
+  //
+  // 为什么不用 _compat 的 installFileSnapshotDrivers：它的安装守卫是**进程级
+  // once**（globalThis），而上游 reload / switch_session 会作废旧 runner 并
+  // 重新执行扩展工厂——新 runner 里守卫仍为 true，turn_end 提交就此断掉
+  // （2026-11-28 host-live 集成测试实测：reload 后 get_modified_files 恒空）。
+  // 本扩展是唯一的安装方，按"工厂运行一次 = 每个 runner 世代一次"安装，
+  // reload 后由新工厂自然补装，跨世代恰好一份处理器。
+  // 订阅顺序保持原语义：session_start 先建 manager（捕获 session-start 基线，
+  // 必须先于首轮 turn_end，否则基线会把首轮变更扫进去）；turn_end 的提交发生在
+  // 本扩展/其他扩展的 turn_end 处理之后（factory 末尾注册）。
+  api.on("session_start", (_event: unknown, context: ExtensionContext) => {
+    getSessionFileSnapshotManager(context);
+  });
+  api.on("turn_end", (event: unknown, context: ExtensionContext): unknown => {
+    const turnIndex =
+      typeof (event as { turnIndex?: number }).turnIndex === "number"
+        ? (event as { turnIndex: number }).turnIndex
+        : 0;
+    const signal = context.signal;
+    const manager = getSessionFileSnapshotManager(context);
+    // fork 语义：abort 导致的失败静默（fork agent-session.ts:1240-1242）
+    return manager
+      .onTurnEndAsync(
+        context.cwd,
+        turnIndex,
+        (type: string, data: unknown) => appendEntryReturningId(pi, context, type, data) ?? "",
+        signal,
+      )
+      .catch((err: unknown) => {
+        if (signal?.aborted) return undefined;
+        throw err;
+      });
+  });
 }

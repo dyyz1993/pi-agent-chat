@@ -88,10 +88,25 @@ const SIDE_EFFECT_PROBES = [
   { method: "rollback_preview", params: { targetId: "<firstUserEntry>" }, afterPrompt: true },
   // 导航（到第一条 user 消息，再导航回叶子）；upstream 需要先引导命令上下文
   { method: "navigate_tree", params: { targetId: "<firstUserEntry>" }, afterPrompt: true },
-  { method: "navigate_tree", params: { targetId: "<leafEntry>" }, afterPrompt: true, id: "navigate_tree:back" },
+  {
+    method: "navigate_tree",
+    params: { targetId: "<leafEntry>" },
+    afterPrompt: true,
+    id: "navigate_tree:back",
+  },
   // 会话操作
-  { method: "copy_fork", params: { entryId: "<firstUserEntry>" }, afterPrompt: true, cleanup: "copy_fork" },
-  { method: "delete_entries", params: { targetIds: ["<lastCustomEntry>"] }, afterPrompt: true, optional: true },
+  {
+    method: "copy_fork",
+    params: { entryId: "<firstUserEntry>" },
+    afterPrompt: true,
+    cleanup: "copy_fork",
+  },
+  {
+    method: "delete_entries",
+    params: { targetIds: ["<lastCustomEntry>"] },
+    afterPrompt: true,
+    optional: true,
+  },
   {
     method: "summarize_entries",
     params: { targetIds: ["<firstUserEntry>"], summary: "probe summary" },
@@ -336,7 +351,8 @@ function sanitizeEntry(entry) {
 
 function resolveTargets(probe, targets) {
   const params = { ...probe.params };
-  if (params.targetId === "<firstUserEntry>") params.targetId = targets.firstUserEntryId ?? "missing-target";
+  if (params.targetId === "<firstUserEntry>")
+    params.targetId = targets.firstUserEntryId ?? "missing-target";
   if (params.targetId === "<leafEntry>") params.targetId = targets.leafId ?? "missing-target";
   if (Array.isArray(params.targetIds)) {
     if (params.targetIds[0] === "<firstUserEntry>") {
@@ -346,7 +362,8 @@ function resolveTargets(probe, targets) {
       params.targetIds = [targets.lastCustomEntryId ?? "missing-target"];
     }
   }
-  if (params.entryId === "<firstUserEntry>") params.entryId = targets.firstUserEntryId ?? "missing-target";
+  if (params.entryId === "<firstUserEntry>")
+    params.entryId = targets.firstUserEntryId ?? "missing-target";
   if (params.cwd === "<projectDir>") params.cwd = targets.projectDir ?? "/nonexistent-probe-cwd";
   return params;
 }
@@ -361,8 +378,7 @@ async function collectTargets(client, isFork, projectDir) {
     // 一个 custom 条目从 get_full_messages 拿（带 entryId/role）
     const fullFrame = await client.rpc("get_full_messages", {});
     const messages = Array.isArray(fullFrame.data?.messages) ? fullFrame.data.messages : [];
-    targets.firstUserEntryId =
-      messages.find((message) => message.role === "user")?.entryId ?? null;
+    targets.firstUserEntryId = messages.find((message) => message.role === "user")?.entryId ?? null;
     const customEntries = Array.isArray(fullFrame.data?.customEntries)
       ? fullFrame.data.customEntries
       : [];
@@ -376,7 +392,8 @@ async function collectTargets(client, isFork, projectDir) {
     : [];
   targets.firstUserEntryId =
     rows.find((entry) => entry.type === "message" && entry.message?.role === "user")?.id ?? null;
-  targets.lastCustomEntryId = [...rows].reverse().find((entry) => entry.type === "custom")?.id ?? null;
+  targets.lastCustomEntryId =
+    [...rows].reverse().find((entry) => entry.type === "custom")?.id ?? null;
   targets.leafId = rows.at(-1)?.id ?? null;
   return targets;
 }
@@ -490,7 +507,13 @@ async function main() {
       try {
         await sendProbe(probe);
       } catch (error) {
-        probes.push(sanitizeEntry({ method: probe.id ?? probe.method, ok: null, error: String(error.message ?? error) }));
+        probes.push(
+          sanitizeEntry({
+            method: probe.id ?? probe.method,
+            ok: null,
+            error: String(error.message ?? error),
+          }),
+        );
       }
     }
 
@@ -508,12 +531,19 @@ async function main() {
       }
     }
 
-    let targets = { projectDir: env.projectDir, firstUserEntryId: null, lastCustomEntryId: null, leafId: null };
+    let targets = {
+      projectDir: env.projectDir,
+      firstUserEntryId: null,
+      lastCustomEntryId: null,
+      leafId: null,
+    };
     if (promptDone) {
       try {
         targets = await collectTargets(client, isFork, env.projectDir);
       } catch (error) {
-        probes.push(sanitizeEntry({ method: "<tree>", ok: null, error: String(error.message ?? error) }));
+        probes.push(
+          sanitizeEntry({ method: "<tree>", ok: null, error: String(error.message ?? error) }),
+        );
       }
     }
 
@@ -525,7 +555,11 @@ async function main() {
           await client.rpc("prompt", { message: "/__host_bootstrap" }, COMMAND_TIMEOUT_MS);
         } catch (error) {
           probes.push(
-            sanitizeEntry({ method: "<bootstrap>", ok: null, error: String(error.message ?? error) }),
+            sanitizeEntry({
+              method: "<bootstrap>",
+              ok: null,
+              error: String(error.message ?? error),
+            }),
           );
         }
       }
@@ -576,11 +610,15 @@ async function main() {
     fatal,
   };
   writeFileSync(outFile, `${JSON.stringify({ summary, probes }, null, 2)}\n`);
-  console.log(`probe-host-rpc: ${summary.mode} ok=${okCount}/${probes.length} (${summary.durationMs}ms, load ${summary.loadavg1})`);
+  console.log(
+    `probe-host-rpc: ${summary.mode} ok=${okCount}/${probes.length} (${summary.durationMs}ms, load ${summary.loadavg1})`,
+  );
   console.log(`  ${outFile}`);
   for (const probe of probes) {
     const mark = probe.ok === true ? "ok  " : probe.ok === false ? "REJ " : "ERR ";
-    console.log(`  ${mark} ${String(probe.method).padEnd(26)} ${probe.error ? sanitizeText(probe.error).slice(0, 90) : ""}`);
+    console.log(
+      `  ${mark} ${String(probe.method).padEnd(26)} ${probe.error ? sanitizeText(probe.error).slice(0, 90) : ""}`,
+    );
   }
   process.exit(0);
 }
@@ -624,10 +662,14 @@ function compareRuns(forkFile, upstreamFile) {
   console.log(`compare: ${same} shape-equal, ${different} different/missing of ${methods.length}`);
   for (const row of rows) {
     const mark = row.shapeEqual ? "SAME" : "DIFF";
-    console.log(`  ${mark} ${String(row.method).padEnd(26)} fork=${row.forkOk} upstream=${row.upstreamOk}`);
+    console.log(
+      `  ${mark} ${String(row.method).padEnd(26)} fork=${row.forkOk} upstream=${row.upstreamOk}`,
+    );
     if (!row.shapeEqual) {
-      if (row.forkShape !== undefined) console.log(`        fork:     ${JSON.stringify(row.forkShape)}`);
-      if (row.upstreamShape !== undefined) console.log(`        upstream: ${JSON.stringify(row.upstreamShape)}`);
+      if (row.forkShape !== undefined)
+        console.log(`        fork:     ${JSON.stringify(row.forkShape)}`);
+      if (row.upstreamShape !== undefined)
+        console.log(`        upstream: ${JSON.stringify(row.upstreamShape)}`);
       if (row.forkError) console.log(`        forkErr:  ${sanitizeText(row.forkError)}`);
       if (row.upstreamError) console.log(`        upErr:    ${sanitizeText(row.upstreamError)}`);
     }

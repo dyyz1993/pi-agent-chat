@@ -1,0 +1,114 @@
+{
+  "comment": "fork (0.78.x, fork-final-0.78.14) RPC 响应形状摘要，由 scripts/pi-contract/probe-host-rpc.mjs 在隔离环境实录（logs/pi-contract/probe-host-fork.json）后人工挑选结构。只含结构与字面量枚举，不含本机路径与配置内容。字段名是 app 接缝（RuntimeClientAPI）依赖的 fork 契约。",
+  "methods": {
+    "get_settings": {
+      "topLevelKeys": [],
+      "note": "全局设置文件内容对象（探针环境为空设置 → {}）；真实字段集见 runtime-client-api.Settings"
+    },
+    "get_skills": {
+      "topLevelKeys": ["skills"],
+      "itemKeys": [
+        "name",
+        "description",
+        "filePath",
+        "baseDir",
+        "sourceInfo",
+        "disableModelInvocation"
+      ]
+    },
+    "get_extensions": {
+      "topLevelKeys": ["extensions"],
+      "itemKeys": [
+        "path",
+        "resolvedPath",
+        "sourceInfo",
+        "toolNames",
+        "commandNames",
+        "channelNames",
+        "eventNames",
+        "permissionProviderNames"
+      ]
+    },
+    "get_flags": {
+      "topLevelKeys": ["flags"],
+      "itemKeys": ["name", "description", "type", "default", "extensionPath"]
+    },
+    "get_flag_values": { "topLevelKeys": ["values"] },
+    "get_tools": {
+      "topLevelKeys": ["tools"],
+      "itemKeys": ["name", "label", "description", "sourceInfo"]
+    },
+    "get_all_tools": {
+      "topLevelKeys": ["tools"],
+      "itemKeys": ["name", "description", "sourceInfo"]
+    },
+    "get_active_tools": { "topLevelKeys": ["toolNames"] },
+    "get_mcp_servers": {
+      "topLevelKeys": ["servers"],
+      "itemKeys": ["name", "status", "error", "tools", "scope", "disabled"],
+      "itemItemKeys": ["originalName", "fullName", "description"]
+    },
+    "get_queue": { "topLevelKeys": ["steering", "followUp"] },
+    "get_system_prompt": { "topLevelKeys": ["systemPrompt", "appendSystemPrompt"] },
+    "get_agents": {
+      "topLevelKeys": ["agents"],
+      "itemKeys": [
+        "name",
+        "description",
+        "tier",
+        "tools",
+        "disallowedTools",
+        "permissionMode",
+        "source",
+        "filePath",
+        "color",
+        "avatar"
+      ]
+    },
+    "get_agent_detail": {
+      "topLevelKeys": ["agent"],
+      "agentKeys": [
+        "name",
+        "description",
+        "systemPrompt",
+        "source",
+        "filePath",
+        "tier",
+        "color",
+        "avatar",
+        "mode"
+      ]
+    },
+    "get_current_agent": { "topLevelKeys": ["agentName"] },
+    "get_latest_agent_change": { "shape": "null | {agentName, agentConfig, timestamp}" },
+    "get_agents_files": { "topLevelKeys": ["agentsFiles"], "itemKeys": ["path", "content"] },
+    "get_modified_files": {
+      "topLevelKeys": ["files", "resolvedFromEntryId"],
+      "itemKeys": ["path", "status", "turnIndex", "entryId"],
+      "statusValues": ["added", "modified", "deleted"]
+    },
+    "get_batch_diffs": {
+      "topLevelKeys": ["files", "summary"],
+      "itemKeys": ["path", "status", "diff"],
+      "summaryKeys": ["totalFiles", "added", "modified", "deleted"],
+      "diffKeys": ["path", "oldContent", "newContent", "unifiedDiff"]
+    },
+    "get_file_diff": { "shape": "null | {path, oldContent, newContent, unifiedDiff}" },
+    "get_file_history": {
+      "topLevelKeys": ["history"],
+      "itemKeys": ["entryId", "turnIndex", "timestamp", "status", "snapshotHash", "previousHash"]
+    },
+    "navigate_tree": {
+      "topLevelKeys": ["cancelled", "editorText", "newLeafId", "reason"],
+      "note": "editorText 仅 user/custom_message 目标；reason 仅取消时"
+    },
+    "rollback_preview": {
+      "topLevelKeys": ["restored", "deleted", "skipped", "dirty", "forceRestored"]
+    },
+    "append_system_event": { "topLevelKeys": ["entryId"] },
+    "copy_fork": { "topLevelKeys": ["newSessionFile", "newSessionId"] },
+    "get_queue_forkRpcData": {
+      "note": "clear_queue/promote_follow_up 的 data 同 get_queue：{steering, followUp}"
+    }
+  }
+}

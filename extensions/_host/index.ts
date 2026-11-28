@@ -100,7 +100,10 @@ interface HostCallFrame {
 // ── fork session-manager 的两个纯查询（上游 SessionManager 没有它们）────
 
 /** fork findBranchPointAbove：从 entry 向上走，跳过 "custom" 祖先链。 */
-function findBranchPointAbove(entries: Array<Record<string, unknown>>, entryId: string): string | null {
+function findBranchPointAbove(
+  entries: Array<Record<string, unknown>>,
+  entryId: string,
+): string | null {
   const byId = new Map<string, Record<string, unknown>>();
   for (const entry of entries) {
     if (typeof entry.id === "string") byId.set(entry.id, entry);
@@ -118,7 +121,10 @@ function findBranchPointAbove(entries: Array<Record<string, unknown>>, entryId: 
 }
 
 /** fork countUserMessagesOnPath：leafId 到根路径上的 user message 数。 */
-function countUserMessagesOnPath(entries: Array<Record<string, unknown>>, leafId: string | null): number {
+function countUserMessagesOnPath(
+  entries: Array<Record<string, unknown>>,
+  leafId: string | null,
+): number {
   const byId = new Map<string, Record<string, unknown>>();
   for (const entry of entries) {
     if (typeof entry.id === "string") byId.set(entry.id, entry);
@@ -140,7 +146,9 @@ function extractUserMessageText(content: unknown): string {
     return content
       .filter(
         (block): block is { type: "text"; text: string } =>
-          block !== null && typeof block === "object" && (block as { type?: unknown }).type === "text",
+          block !== null &&
+          typeof block === "object" &&
+          (block as { type?: unknown }).type === "text",
       )
       .map((block) => block.text)
       .join("");
@@ -192,7 +200,10 @@ interface McpToolRow {
  *  - disabled：配置条目 disabled===true 或 enabled===false（fork 的
  *    config.disabled 字段语义；上游 mcp.json 用 enabled 表达）。
  */
-function synthesizeMcpServers(api: CompatApi, ctx: ExtensionContext): Array<Record<string, unknown>> {
+function synthesizeMcpServers(
+  api: CompatApi,
+  ctx: ExtensionContext,
+): Array<Record<string, unknown>> {
   const globalServers = readMcpServersConfig(readScopedSettings(ctx.cwd, "global"));
   const projectServers = readMcpServersConfig(readScopedSettings(ctx.cwd, "project"));
 
@@ -357,7 +368,12 @@ function copyBranchedSession(
 function appendSystemEventEntry(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
-  event: { eventType: string; eventLabel: string; data?: Record<string, unknown>; display: boolean },
+  event: {
+    eventType: string;
+    eventLabel: string;
+    data?: Record<string, unknown>;
+    display: boolean;
+  },
 ): string | undefined {
   return appendEntryReturningId(pi, ctx, "system_event", {
     eventType: event.eventType,
@@ -407,7 +423,8 @@ function extensionTools(api: CompatApi): Array<Record<string, unknown>> {
     .getAllTools()
     .filter(
       (tool) =>
-        !tool.name.startsWith("mcp__") && !String(tool.sourceInfo?.path ?? "").startsWith("builtin:"),
+        !tool.name.startsWith("mcp__") &&
+        !String(tool.sourceInfo?.path ?? "").startsWith("builtin:"),
     )
     .map((tool) => ({
       // 上游 ToolInfo 不含 fork 的 label（ToolDefinition 有但没被 Pick 进
@@ -430,7 +447,10 @@ function synthesizeExtensions(
   api: CompatApi,
   selfEntryPath: string | undefined,
 ): Array<Record<string, unknown>> {
-  const byPath = new Map<string, { sourceInfo: unknown; toolNames: string[]; commandNames: string[] }>();
+  const byPath = new Map<
+    string,
+    { sourceInfo: unknown; toolNames: string[]; commandNames: string[] }
+  >();
   const ensureGroup = (path: string, sourceInfo: unknown) => {
     let group = byPath.get(path);
     if (!group) {
@@ -571,7 +591,11 @@ export default function hostExtension(pi: ExtensionAPI): void {
       if (invokeId) {
         // 已知集合之外也回一个结构化拒绝：fork RPC 对未知命令回
         // "Unknown command" 错误；这里保留同语义（宿主不必等超时）。
-        channel.send({ ok: false, error: `Unknown __host method: ${String(call.__call)}`, invokeId });
+        channel.send({
+          ok: false,
+          error: `Unknown __host method: ${String(call.__call)}`,
+          invokeId,
+        });
       }
       return;
     }
@@ -714,7 +738,9 @@ export default function hostExtension(pi: ExtensionAPI): void {
         if (!Array.isArray(call.toolNames)) {
           throw new Error("toolNames must be an array");
         }
-        api.setActiveTools(call.toolNames.filter((name): name is string => typeof name === "string"));
+        api.setActiveTools(
+          call.toolNames.filter((name): name is string => typeof name === "string"),
+        );
         // fork：无数据成功
         return undefined;
       }
@@ -907,10 +933,16 @@ export default function hostExtension(pi: ExtensionAPI): void {
     const toEntryId = typeof call.toEntryId === "string" ? call.toEntryId : undefined;
     const toTurnIndex = numberParam(call.toTurnIndex);
     const fromTurnIndex = numberParam(call.fromTurnIndex);
-    const toUserMsgEntryId = typeof call.toUserMsgEntryId === "string" ? call.toUserMsgEntryId : undefined;
+    const toUserMsgEntryId =
+      typeof call.toUserMsgEntryId === "string" ? call.toUserMsgEntryId : undefined;
 
     if (fromEntryId || toEntryId || toTurnIndex !== undefined || fromTurnIndex !== undefined) {
-      const files = manager.getModifiedFiles({ fromEntryId, toEntryId, toTurnIndex, fromTurnIndex });
+      const files = manager.getModifiedFiles({
+        fromEntryId,
+        toEntryId,
+        toTurnIndex,
+        fromTurnIndex,
+      });
       return { files, resolvedFromEntryId: fromEntryId ?? null };
     }
 
