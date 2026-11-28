@@ -256,7 +256,7 @@ export const config = {
   /** 本地 pi-coding-agent 包目录（上游包），用于 SSH runtime 私有 bootstrap */
   remoteLocalPiPackagePath:
     process.env.REMOTE_LOCAL_PI_PACKAGE_PATH ?? join("node_modules", UPSTREAM_PI_PACKAGE_NAME),
-  /** 本地 pi monorepo packages 目录；提供时用于同步完整 workspace 包而不是 yalc stub */
+  /** 本地上游运行时依赖所在目录；提供时连同依赖闭包一起同步，而不是只带 pi-coding-agent 一个包 */
   remoteLocalPiWorkspacePackagesPath: process.env.REMOTE_LOCAL_PI_WORKSPACE_PACKAGES_PATH ?? "",
   /** Remote child MVP：直接通过 SSH 启动远端 pi --mode rpc，而不是本地 CLI 或 sandbox bridge */
   remoteChildEnabled: process.env.REMOTE_CHILD_ENABLED === "true",

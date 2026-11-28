@@ -153,8 +153,9 @@ export function buildRemoteStartCommand(options: RemoteSshProviderOptions): stri
   ].join(" && ");
 }
 
+/** 本地上游运行时包目录（与 server-config 的 remoteLocalPiPackagePath 缺省值一致）。 */
 export function getDefaultLocalPiPackagePath(): string {
-  return resolve(getProjectRoot(), ".yalc", "@dyyz1993", "pi-coding-agent");
+  return resolve(getProjectRoot(), "node_modules", "@earendil-works", "pi-coding-agent");
 }
 
 function readPackageName(packageDir: string): string | null {
