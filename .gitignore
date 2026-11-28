@@ -96,6 +96,8 @@ output/
 # Temporary/generated files
 patches/
 *.cjs
+# test fixture, not a generated file (the simulated remote transport's fake ssh)
+!test/integration/remote/fixtures/*.cjs
 scripts/*.err
 scripts/monitor-state.json
 scripts/test-progress.json

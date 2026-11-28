@@ -162,6 +162,8 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - **PR 描述里 "Closes #N" 必须基于测试证据**：复现测试 green 才能写 `Closes`；只基于代码阅读判断的写 `Relates to`。`Closes #N` 会让 GitHub 自动关 issue，如果实际没修，重新打开 issue 比误导更糟。
 - **base 落后时优先 rebase，不直接 merge**：分支基于老 main 时，PR diff 会显示大量"假删除"（实际是 main 后来的代码）。即使 GitHub 显示 Mergeable，主 session 也必须先 `git fetch origin && git merge-tree $(git merge-base HEAD origin/main) HEAD origin/main` 做 dry-run，或直接 rebase + force push 让 diff 干净。
 - **defer 前必须自己写测试验证**：subagent 报告"issue 第 X 条 defer（设计限制/架构问题）"时，主 session 必须先写一个精确复现测试确认 bug 真实存在再同意 defer。这次 #151 clause 1 被 subagent 误判为"部分修"，实际已完整修复，靠测试定位才纠正。
+- **新测试依赖的文件必须被 git 跟踪**：subagent 报告"工作树干净、测试全绿"时，它 worktree 里可能躺着被 `.gitignore` 吞掉的文件（`*.cjs` 规则吞过远程运行时测试的假 `ssh` 夹具），合并到别的检出就红。合入前对它新增的测试目录跑 `git ls-files <dir>` 与磁盘文件对比；`test/regression/agent/isolated-runtime-in-tests.test.ts` 会扫描测试里引用的 `test/…/fixtures/<file>` 是否被跟踪。
+- **只在 subagent 自己的 worktree 里绿不算数**：rebase 到主分支后主 session 自己重跑它的全部测试文件 + 端到端（本机用模拟传输验证的能力，还要在主分支检出上再跑一次）。
 
 ### CI vs 本地环境差异（"本地绿、CI 红" 防护）
 

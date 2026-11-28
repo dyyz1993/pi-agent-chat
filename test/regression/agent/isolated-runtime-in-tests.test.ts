@@ -13,6 +13,7 @@
  * src/server.ts、spawn 时带 --mode rpc），就必须同时出现隔离证据（HOME: 键、
  * isolatedCliEnv( 或 isolatedServerEnvOverrides(）。只做静态扫描，不起任何进程。
  */
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,5 +106,26 @@ describe("tests and scripts that start the real runtime isolate HOME", () => {
         `${rel} is in the allowlist but no longer matches a spawn marker: remove it`,
       ).toBe(true);
     }
+  });
+
+  it("every fixture path a test or script names is tracked by git", () => {
+    // A fixture that .gitignore happens to match (the `*.cjs` rule once swallowed
+    // the fake ssh shim) exists only on the machine that wrote it: the suite is
+    // green there and fails everywhere else. Any `test/.../fixtures/<file>` literal
+    // in a test or script must therefore be a tracked file.
+    const fileLiteral = /["'`](test\/[\w./-]*\/fixtures\/[\w./-]+\.\w+)["'`]/g;
+    const tracked = new Set(
+      execFileSync("git", ["ls-files", "test"], { cwd: repoRoot, encoding: "utf8" })
+        .split("\n")
+        .filter(Boolean),
+    );
+    const untracked: string[] = [];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(fileLiteral)) {
+        if (!tracked.has(match[1])) untracked.push(`${relative(file)} -> ${match[1]}`);
+      }
+    }
+    expect(untracked).toEqual([]);
   });
 });
