@@ -280,10 +280,18 @@ async function main() {
       caps?.backend === "upstream",
       JSON.stringify(caps?.backend),
     );
+    // ext-b2 起 app 自带 file-review / file-snapshot 两个扩展（fd3 桥），
+    // 其余 channel 仍应不可用（面板按能力显隐）。
+    const capsValues = Object.values(caps?.channels ?? {});
+    const availableChannels = Object.entries(caps?.channels ?? {})
+      .filter(([, c]) => c.available === true)
+      .map(([name]) => name)
+      .sort();
     ok(
-      "channels all unavailable（插件面板隐藏）",
-      Object.keys(caps?.channels ?? {}).length > 0 &&
-        Object.values(caps.channels).every((c) => c.available === false),
+      "channels: file-review/file-snapshot available，其余不可用",
+      capsValues.length > 0 &&
+        JSON.stringify(availableChannels) === JSON.stringify(["file-review", "file-snapshot"]) &&
+        capsValues.every((c) => typeof c.available === "boolean"),
     );
 
     const sent = await rpc(ws, "agent.send", { sessionId, content: "hello" });
