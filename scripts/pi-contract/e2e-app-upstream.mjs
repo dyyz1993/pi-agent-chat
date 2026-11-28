@@ -301,28 +301,47 @@ async function main() {
     // 不存在名为 memory 的 channel）。其余 channel 仍应不可用（面板按能力
     // 显隐）。todo 不在 ion 时代的静态清单里，由 upstreamBridgeCapabilities 作为
     // 清单外 channel 追加。
-    const capsValues = Object.values(caps?.channels ?? {});
-    const availableChannels = Object.entries(caps?.channels ?? {})
-      .filter(([, c]) => c.available === true)
-      .map(([name]) => name)
-      .sort();
+    const expectedChannels = [
+      "bash",
+      "coordinator",
+      "file-review",
+      "file-snapshot",
+      "hooks",
+      "learning",
+      "loop-scheduler",
+      "lsp",
+      "rules-engine",
+      "subagent",
+      "todo",
+    ];
+    // hello 帧在 CLI ready 之后由各扩展陆续发来：能力表是异步"长出来"的（真实 app 的
+    // 面板按"有则显示"随之出现）。这里等到全部内置扩展注册完再断言（有上限），
+    // 避免 agent.start 之后立刻读能力表的竞态造成假失败。
+    const availableOf = (result) =>
+      Object.entries(result?.channels ?? {})
+        .filter(([, c]) => c.available === true)
+        .map(([name]) => name)
+        .sort();
+    const channelDeadline = Date.now() + 30_000;
+    let capsResult = caps;
+    let capabilityPolls = 1;
+    while (
+      !expectedChannels.every((name) => availableOf(capsResult).includes(name)) &&
+      Date.now() < channelDeadline
+    ) {
+      await new Promise((r) => setTimeout(r, 200));
+      capsResult = (await rpc(ws, "agent.getChannelCapabilities", { sessionId })).result;
+      capabilityPolls += 1;
+    }
+    if (capabilityPolls > 1) {
+      console.log(`  ...capability table needed ${capabilityPolls} reads to fill in`);
+    }
+    const capsValues = Object.values(capsResult?.channels ?? {});
+    const availableChannels = availableOf(capsResult);
     ok(
       "channels: the 11 bundled bridge extensions available，其余不可用",
       capsValues.length > 0 &&
-        JSON.stringify(availableChannels) ===
-          JSON.stringify([
-            "bash",
-            "coordinator",
-            "file-review",
-            "file-snapshot",
-            "hooks",
-            "learning",
-            "loop-scheduler",
-            "lsp",
-            "rules-engine",
-            "subagent",
-            "todo",
-          ]) &&
+        JSON.stringify(availableChannels) === JSON.stringify(expectedChannels) &&
         capsValues.every((c) => typeof c.available === "boolean"),
     );
 
