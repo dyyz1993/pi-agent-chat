@@ -143,6 +143,26 @@ async function waitForAgentEvent(type, timeoutMs, label) {
   }
 }
 
+/** 只看 cursor 之后、属于某个会话的 agent.event（回滚 / 多会话场景用）。 */
+async function waitForSessionEventAfter(cursor, sessionId, type, timeoutMs, label) {
+  const start = Date.now();
+  for (;;) {
+    const found = eventFrames
+      .slice(cursor)
+      .find(
+        (f) =>
+          f.eventType === "agent.event" &&
+          (f.payload?.sessionId === sessionId || f.metadata?.sessionId === sessionId) &&
+          f.payload?.event?.type === type,
+      );
+    if (found) return found;
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`timeout waiting for ${label} (${type}) after event #${cursor}`);
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -512,6 +532,113 @@ async function main() {
         result.length > 0 &&
         !result.some((command) => command.name === "__host_bootstrap"),
       (result) => result.map((command) => command.name).join(","),
+    );
+
+    // ── 分支导航 + 回滚预览 + 工具启停（app 层：handler → 适配器 → __host）──
+    // 目标条目从会话 JSONL 里取（和 WebSocket RPC 端到端测试方法里的做法一致）
+    const readJsonlEntries = () =>
+      readFileSync(sessionPath, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => {
+          try {
+            return JSON.parse(line);
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+    const firstUserEntry = readJsonlEntries().find(
+      (entry) => entry.type === "message" && entry.message?.role === "user",
+    );
+    const firstAssistantEntry = readJsonlEntries().find(
+      (entry) => entry.type === "message" && entry.message?.role === "assistant",
+    );
+    ok(
+      "session entries expose ids for navigation",
+      typeof firstUserEntry?.id === "string" && typeof firstAssistantEntry?.id === "string",
+    );
+    const preview = await rpc(ws, "agent.previewRollback", {
+      sessionId,
+      targetId: firstAssistantEntry?.id,
+    });
+    ok(
+      "agent.previewRollback returns restored/deleted lists",
+      !preview.error &&
+        Array.isArray(preview.result?.restored) &&
+        Array.isArray(preview.result?.deleted),
+      JSON.stringify(preview.error ?? preview.result).slice(0, 240),
+    );
+    const activeBefore = await rpc(ws, "agent.getActiveTools", { sessionId });
+    const withoutBash = (activeBefore.result?.toolNames ?? []).filter((name) => name !== "bash");
+    const setActive = await rpc(ws, "agent.setActiveTools", { sessionId, toolNames: withoutBash });
+    const activeAfter = await rpc(ws, "agent.getActiveTools", { sessionId });
+    ok(
+      "agent.setActiveTools round trip",
+      !setActive.error &&
+        JSON.stringify(activeAfter.result?.toolNames) === JSON.stringify(withoutBash),
+      JSON.stringify(setActive.error ?? activeAfter.result).slice(0, 200),
+    );
+    await rpc(ws, "agent.setActiveTools", { sessionId, toolNames: activeBefore.result.toolNames });
+
+    // 回滚到第一条用户消息（只回滚对话，不回滚文件），然后在这条分支上继续聊
+    const rollbackCursor = eventFrames.length;
+    const navigated = await rpc(ws, "agent.navigateTree", {
+      sessionId,
+      targetId: firstUserEntry?.id,
+      skipFiles: true,
+    });
+    ok(
+      "agent.navigateTree to the first user message",
+      !navigated.error && navigated.result?.cancelled === false,
+      JSON.stringify(navigated.error ?? navigated.result).slice(0, 240),
+    );
+    // fork 语义（extensions/_host 原样照搬）：导航到一条用户消息 = 回到它之前——运行时
+    // 的叶子落在它上面的分支点，editorText 把这条消息还回输入框；app 的历史读到目标
+    // 为止：助手回复消失，最后一条是那条用户消息。上游会话里的 system 条目不计。
+    const nonSystemMessages = (list) => list.filter((m) => m.role !== "system");
+    const rolesOf = (list) => list.map((m) => m.role).join(",");
+    const textOf = (message) =>
+      (Array.isArray(message?.content) ? message.content : [])
+        .map((block) => (block.type === "text" ? block.text : ""))
+        .join("");
+    const rollbackDeadline = Date.now() + 30_000;
+    let rolledBack = null;
+    while (Date.now() < rollbackDeadline) {
+      const history = await rpc(ws, "agent.getFullMessages", { sessionId, sessionPath });
+      rolledBack = history.result?.messages ?? [];
+      if (rolesOf(nonSystemMessages(rolledBack)) === "user") break;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    ok(
+      "history is rolled back to the target entry",
+      rolesOf(nonSystemMessages(rolledBack)) === "user",
+      rolesOf(rolledBack),
+    );
+    await rpc(ws, "agent.send", { sessionId, content: "hello again after the rollback" });
+    await waitForSessionEventAfter(
+      rollbackCursor,
+      sessionId,
+      "agent_end",
+      PROMPT_TIMEOUT_MS,
+      "turn after rollback",
+    );
+    await waitForSessionEventAfter(
+      rollbackCursor,
+      sessionId,
+      "agent_settled",
+      30_000,
+      "settle after rollback",
+    );
+    const afterRollback = await rpc(ws, "agent.getFullMessages", { sessionId, sessionPath });
+    const afterMessages = afterRollback.result?.messages ?? [];
+    const afterTurn = nonSystemMessages(afterMessages);
+    ok(
+      "a new turn on the rolled-back branch works",
+      rolesOf(afterTurn) === "user,assistant" &&
+        textOf(afterTurn[0]).includes("hello again after the rollback") &&
+        textOf(afterTurn[1]).includes("Hello from mock model"),
+      `${rolesOf(afterMessages)} | ${textOf(afterTurn[0]).slice(0, 40)}`,
     );
 
     const state = await rpc(ws, "agent.getState", { sessionId });
