@@ -60,6 +60,7 @@ import {
 } from "../_compat/index";
 import { getAgentDir } from "../_compat/storage";
 import { discoverAgents, type DiscoveredAgent } from "./agents";
+import { synthesizeExtensions } from "./extension-inventory";
 import { readScopedSettings, writeScopedSettings, type SettingsRecord } from "./settings-io";
 
 /**
@@ -436,92 +437,6 @@ function extensionTools(api: CompatApi): Array<Record<string, unknown>> {
     }));
 }
 
-/**
- * fork get_extensions 的扩展侧部分：按 sourceInfo.path 分组工具与命令
- * （builtin 的 path 带 `builtin:` 前缀，剔除；`__host_bootstrap` 引导命令
- * 不对外；skill / prompt 注册的斜杠命令不是扩展，同样剔除——否则每个技能都会
- * 变成一条"扩展"）。channelNames/eventNames/permissionProviderNames 上游无法按扩展
- * 归属，只在 `__host` 自己的条目上如实填 [__host]，其余为空数组（app 侧按
- * spawn 的 -e 清单列出加载了的扩展，见 mergeExtensionList）。
- */
-function synthesizeExtensions(
-  api: CompatApi,
-  selfEntryPath: string | undefined,
-): Array<Record<string, unknown>> {
-  const byPath = new Map<
-    string,
-    { sourceInfo: unknown; toolNames: string[]; commandNames: string[] }
-  >();
-  const ensureGroup = (path: string, sourceInfo: unknown) => {
-    let group = byPath.get(path);
-    if (!group) {
-      group = { sourceInfo, toolNames: [], commandNames: [] };
-      byPath.set(path, group);
-    }
-    return group;
-  };
-  /** 只有扩展自己的注册才算数：path 非空、不是 builtin、来源是 extension。 */
-  const registrationPath = (sourceInfo: unknown): string => {
-    const info =
-      sourceInfo !== null && typeof sourceInfo === "object"
-        ? (sourceInfo as { path?: unknown; source?: unknown })
-        : undefined;
-    const path = String(info?.path ?? "");
-    if (!path || path.startsWith("builtin:")) return "";
-    if (info?.source !== undefined && info.source !== "extension") return "";
-    return path;
-  };
-
-  for (const tool of api.getAllTools()) {
-    if (tool.name.startsWith("mcp__")) continue;
-    const path = registrationPath(tool.sourceInfo);
-    if (!path) continue;
-    ensureGroup(path, tool.sourceInfo).toolNames.push(tool.name);
-  }
-  for (const command of api.getCommands()) {
-    const path = registrationPath(command.sourceInfo);
-    if (!path) continue;
-    if (command.name === HOST_BOOTSTRAP_COMMAND) continue;
-    ensureGroup(path, command.sourceInfo).commandNames.push(command.name);
-  }
-
-  const extensions: Array<Record<string, unknown>> = [];
-  const selfDirectory = selfEntryPath ? selfEntryPath.replace(/\/[^/]+$/, "/") : undefined;
-  let selfSeen = false;
-  for (const [path, group] of byPath) {
-    // `__host_bootstrap` 的 sourceInfo.path 就是本扩展入口（唯一可靠的自识别
-    // 来源；jiti 下 import.meta.url 不可依赖）。同目录兜底：sourceInfo 可能给
-    // realpath。
-    const isSelf =
-      path === selfEntryPath ||
-      (selfDirectory !== undefined && path.startsWith(selfDirectory) && path.endsWith("index.ts"));
-    if (isSelf) selfSeen = true;
-    extensions.push({
-      path,
-      resolvedPath: path,
-      sourceInfo: group.sourceInfo,
-      toolNames: group.toolNames,
-      commandNames: group.commandNames,
-      channelNames: isSelf ? [HOST_CONTROL_CHANNEL] : [],
-      eventNames: [],
-      permissionProviderNames: [],
-    });
-  }
-  if (!selfSeen && selfEntryPath !== undefined) {
-    extensions.push({
-      path: selfEntryPath,
-      resolvedPath: selfEntryPath,
-      sourceInfo: { path: selfEntryPath, source: "extension", scope: "project", origin: "file" },
-      toolNames: [],
-      commandNames: [],
-      channelNames: [HOST_CONTROL_CHANNEL],
-      eventNames: [],
-      permissionProviderNames: [],
-    });
-  }
-  return extensions;
-}
-
 // ── 参数读取辅助 ─────────────────────────────────────────────────────
 
 function readScope(value: unknown): "global" | "project" | undefined {
@@ -711,7 +626,15 @@ export default function hostExtension(pi: ExtensionAPI): void {
       case "get_skills":
         return { skills: loadSkillsFor(requireContext()) };
       case "get_extensions":
-        return { extensions: synthesizeExtensions(api, selfEntryPath()) };
+        return {
+          extensions: synthesizeExtensions({
+            tools: api.getAllTools(),
+            commands: api.getCommands(),
+            selfEntryPath: selfEntryPath(),
+            hostChannel: HOST_CONTROL_CHANNEL,
+            bootstrapCommand: HOST_BOOTSTRAP_COMMAND,
+          }),
+        };
       case "get_flags":
         return { flags: [...flagDefinitions.values()] };
       case "get_flag_values":

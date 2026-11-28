@@ -712,18 +712,23 @@ async function main() {
     console.log(`timing: cold agent.start (new CLI process) = ${coldStartDurationMs} ms`);
 
     if (values["warm-pool"]) {
-      // ── 预热进程池：session.create 会给项目预起一个待命进程；下一个会话直接
-      //    收养它（只做 switchSession，不再 spawn）。这一段验证收养后的进程在
-      //    上游后端 + fd3 桥上是完整可用的：事件能到、channel 还在、能聊。──
+      // ── 预热进程池：一次成功的 agent.start 之后，池子在后台给同一个项目预起一个
+      //    待命进程；下一次启动直接收养它（只做 switchSession，不再 spawn）。这一段
+      //    验证收养后的进程在上游后端 + fd3 桥上是完整可用的：进程对、事件能到、
+      //    channel 还在、能聊。──
       const serverText = () => logStream.join("");
-      const cliReadyCount = () => (serverText().match(/CLI ready/g) ?? []).length;
+      /** 日志里每条 "CLI ready" 对应一个真正起来的 CLI 进程 */
+      const cliReadyPids = () =>
+        [...serverText().matchAll(/CLI ready \{[^\n]*?"pid":(\d+)/g)].map((match) => Number(match[1]));
+      const warmReadyCount = () => (serverText().match(/Warm process ready/g) ?? []).length;
       const warmDeadline = Date.now() + PROMPT_TIMEOUT_MS;
       while (!serverText().includes("Warm process ready") && Date.now() < warmDeadline) {
         await new Promise((r) => setTimeout(r, 250));
       }
       ok("warm pool: a standby process became ready", serverText().includes("Warm process ready"));
 
-      const readyBefore = cliReadyCount();
+      const readyBefore = cliReadyPids();
+      const warmReadyBefore = warmReadyCount();
       const created2 = await rpc(ws, "session.create", { projectPath });
       const sessionId2 = created2.result?.sessionId;
       const sessionPath2 = created2.result?.sessionPath;
@@ -741,15 +746,47 @@ async function main() {
         started2.result?.status === "started" || started2.result?.agentId === sessionId2,
         JSON.stringify(started2.error ?? started2.result),
       );
-      // 没有再起新进程：server 日志里的 "CLI ready" 条数不变
-      await new Promise((r) => setTimeout(r, 1500));
+      // 第二个会话必须是收养了待命进程，而不是冷启动新进程：启动流程里会落下
+      // "Warm process adopted for session"（冷启动不会）。不能用"日志里没有新的
+      // CLI ready"来判——收养之后池子会按设计立刻在后台补一个待命进程，那条记录
+      // 早晚会出现，只差一个等待窗口。
+      const adoptedBy = (sid) =>
+        new RegExp(`Warm process adopted for session \\{[^\\n]*"sessionId":"${sid}"`).test(
+          serverText(),
+        );
+      const adoptDeadline = Date.now() + READY_TIMEOUT_MS;
+      while (!adoptedBy(sessionId2) && Date.now() < adoptDeadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
       ok(
-        "warm pool: no new CLI process was spawned for the second session",
-        cliReadyCount() === readyBefore,
-        `CLI ready lines: ${readyBefore} -> ${cliReadyCount()}`,
+        "warm pool: second session adopted the standby instead of spawning a CLI",
+        adoptedBy(sessionId2),
+        `CLI pids ready before the start: [${readyBefore.join(", ")}]`,
+      );
+      // 反向对照：第一个会话是冷启动，日志里不该有它的收养记录——证明上面那条匹配
+      // 不是什么都匹配
+      ok(
+        "warm pool: negative control — the cold first session has no adoption record",
+        !adoptedBy(sessionId),
+      );
+      // 收养走的是 switchSession：耗时应当远低于冷启动（上面打印的 cold start）
+      ok(
+        "warm pool: adoption is a session switch, not a process start",
+        warmStartDurationMs < coldStartDurationMs,
+        `warm ${warmStartDurationMs} ms vs cold ${coldStartDurationMs} ms`,
       );
       console.log(
         `timing: warm agent.start (adopted standby, switchSession only) = ${warmStartDurationMs} ms`,
+      );
+      // 待命进程被收养后，池子会在后台再补一个，留给下一次启动
+      const refillDeadline = Date.now() + READY_TIMEOUT_MS;
+      while (warmReadyCount() === warmReadyBefore && Date.now() < refillDeadline) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      ok(
+        "warm pool: the pool refills a standby after the adoption",
+        warmReadyCount() > warmReadyBefore,
+        `standbys ready: ${warmReadyBefore} -> ${warmReadyCount()}`,
       );
 
       // 收养后的进程：channel 仍在（桥在 switchSession 之后照样可用）
