@@ -202,15 +202,37 @@ function toCallLlmMessages(messages: CallLLMOptions["messages"], model: Model<Ap
 
 // ── createCompatApi ─────────────────────────────────────────────────
 
-/** 模块级 warn-once 集合（跨扩展工厂重复执行共享，见 createCompatApi 注释）。 */
+/**
+ * warn-once 集合（跨 jiti 副本共享）：上游 loader 对每个 `-e` 扩展建独立
+ * jiti 实例（moduleCache: false），本模块会被复制成多份——fork 语义是每个
+ * 事件名全进程只告警一次，模块级 Set 在副本间不共享，放 globalThis 共享槽
+ * （写法与 bridge.ts / ui.ts 的共享单例一致）。
+ */
+const SHARED_WARN_ONCE_GLOBAL_KEY = "__pi_agent_chat_compat_shared_warn_once__";
+const globalWarnStore = globalThis as typeof globalThis & {
+  [SHARED_WARN_ONCE_GLOBAL_KEY]?: Set<string> | null;
+};
 let setSharedWarnedForkEvents: Set<string> | null = null;
 
 /** ctx.fs 的本地实现单例（无状态，跨扩展共享）。 */
 let localWorkspaceFs: FileSystemCapability | null = null;
 
+function getSharedWarnedForkEvents(): Set<string> {
+  const shared = setSharedWarnedForkEvents ?? globalWarnStore[SHARED_WARN_ONCE_GLOBAL_KEY] ?? null;
+  if (shared) {
+    setSharedWarnedForkEvents = shared;
+    return shared;
+  }
+  const created = new Set<string>();
+  setSharedWarnedForkEvents = created;
+  globalWarnStore[SHARED_WARN_ONCE_GLOBAL_KEY] = created;
+  return created;
+}
+
 /** 测试用：清空 warn-once 记录。 */
 export function resetCompatWarnStateForTests(): void {
   setSharedWarnedForkEvents = null;
+  globalWarnStore[SHARED_WARN_ONCE_GLOBAL_KEY] = null;
 }
 
 export function createCompatApi(
@@ -221,7 +243,7 @@ export function createCompatApi(
   const state: { currentCtx: ExtensionContext | null } = { currentCtx: ctx ?? null };
   // 模块级 warn-once：上游在 switch_session / reload 时会重新执行扩展工厂，
   // 每个 api 实例各告警一次会刷屏（实测 capture 场景 4 次）。
-  const warnedForkEvents = (setSharedWarnedForkEvents ??= new Set<string>());
+  const warnedForkEvents = getSharedWarnedForkEvents();
 
   function noteContext(seen: ExtensionContext | undefined): void {
     if (seen) state.currentCtx = seen;
@@ -344,10 +366,13 @@ export function createCompatApi(
       }
       const upstreamHandler = (upstreamEvent: never, seen: ExtensionContext): unknown => {
         noteContext(seen);
-        // fork ctx 形状包装 + 透传 handler 返回值：处理器拿到的 ctx 带 respondUI /
-        // ctx.ui.askUserQuestion（迁移的 fork 处理器零改动；上游 ctx 成员经原型链完整保留）；
-        // 上游 runner.emit 会 await 处理器返回的 promise（file-store 的 turn_end 快照提交
-        // 驱动依赖这一点），session_before_* 事件的 cancel/override 结果也依赖它不被吞掉。
+        // fork ctx 形状包装：处理器拿到的 ctx 带 respondUI / ctx.ui.askUserQuestion，
+        // 迁移的 fork 处理器零改动；上游 ctx 成员经原型链完整保留。
+        // 处理器返回值（tool_call 的 block、tool_result 的 content 替换等）必须
+        // 透传给上游 runner——fork 处理器靠返回值拦截事件；先前版本在这里丢掉了
+        // 返回值，file-time-guard 的 block 路径迁移时暴露（2026-11-28 ext-b1 修复）。
+        // 上游 runner.emit 还会 await 处理器返回的 promise（file-store 的 turn_end
+        // 快照提交驱动依赖这一点），session_before_* 的 cancel/override 结果也依赖它。
         const dispatch = handler as (e: never, c: CompatExtensionContext) => unknown;
         return dispatch(upstreamEvent, forkCtx(null, seen));
       };

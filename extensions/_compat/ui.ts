@@ -358,6 +358,17 @@ export class CompatUIHub {
     return this.handlers.size;
   }
 
+  /**
+   * 测试工具用（extensions/_compat/testing）：直接派发一个 UI 事件给已注册的
+   * ui 处理器（fork emitUIEventAsync 语义：顺序派发，回包 action=responded
+   * 即返回）。兼容层只有 askUserQuestion 会自然产生 ui 事件；notify / confirm
+   * 等方法的事件只能由此触发（上游原生对话框在 CLI 进程内不可观察，见
+   * README「UI 机制」差异表）。
+   */
+  emitUIEventForTests(event: UIEvent, ctx?: CompatExtensionContext): Promise<UIEventResult> {
+    return this.emitUIEvent(event, ctx);
+  }
+
   /** 确保保留 channel `__ui` 已在共享桥上注册（懒注册，hello 会带上它）。 */
   private ensureChannel(): RawChannel | null {
     const bridge = getSharedBridge();
@@ -469,26 +480,56 @@ export function forkCtx(api: CompatApi | null, ctx: ExtensionContext): CompatExt
   return wrapped;
 }
 
-// ── 模块级单例 ──────────────────────────────────────────────────────
-
-/** 兜底 fork 形状 ctx（无真实 ctx 时的派发目标；respondUI/askUserQuestion 可用）。 */
-let bareForkCtx: CompatExtensionContext | null = null;
-
-export function getBareForkCtx(): CompatExtensionContext {
-  // Object.create(null) 没有任何上游成员；forkCtx 只往上挂 respondUI 与 ui
-  bareForkCtx ??= forkCtx(null, Object.create(null) as ExtensionContext);
-  return bareForkCtx;
-}
+/**
+ * 跨 jiti 实例的共享槽：上游 loader 对每个 `-e` 扩展路径都新建一个 jiti 实例
+ * （moduleCache: false，写法与 bridge.ts 的共享桥一致），_compat 是多份模块
+ * 副本——fork 的 UI hub（ui 处理器表 / pendingUIResponses）与 bare ctx 是
+ * runner 级共享，必须全进程唯一，否则 message-bridge 的 ui 处理器与
+ * ask-tools 的 askUserQuestion 会落在不同的 hub 副本上互相看不到
+ * （ext-b1 批次的 live 测试抓到过）。
+ */
+const SHARED_UI_HUB_GLOBAL_KEY = "__pi_agent_chat_compat_shared_ui_hub__";
+const SHARED_BARE_FORK_CTX_GLOBAL_KEY = "__pi_agent_chat_compat_shared_bare_fork_ctx__";
+const globalUiStore = globalThis as typeof globalThis & {
+  [SHARED_UI_HUB_GLOBAL_KEY]?: CompatUIHub | null;
+  [SHARED_BARE_FORK_CTX_GLOBAL_KEY]?: CompatExtensionContext | null;
+};
 
 let sharedUIHub: CompatUIHub | null = null;
 
-/** 模块级单例：整个 CLI 进程一个 UI hub（jiti 对同一绝对路径共享模块缓存）。 */
+/** 进程级单例：整个 CLI 进程一个 UI hub（跨 jiti 副本共享）。 */
 export function getSharedUIHub(): CompatUIHub {
-  sharedUIHub ??= new CompatUIHub();
-  return sharedUIHub;
+  const shared = sharedUIHub ?? globalUiStore[SHARED_UI_HUB_GLOBAL_KEY] ?? null;
+  if (shared) {
+    sharedUIHub = shared;
+    return shared;
+  }
+  const created = new CompatUIHub();
+  sharedUIHub = created;
+  globalUiStore[SHARED_UI_HUB_GLOBAL_KEY] = created;
+  return created;
+}
+
+let bareForkCtx: CompatExtensionContext | null = null;
+
+/** 兜底 fork 形状 ctx（无真实 ctx 时的派发目标；respondUI/askUserQuestion 可用）。 */
+export function getBareForkCtx(): CompatExtensionContext {
+  const shared = bareForkCtx ?? globalUiStore[SHARED_BARE_FORK_CTX_GLOBAL_KEY] ?? null;
+  if (shared) {
+    bareForkCtx = shared;
+    return shared;
+  }
+  // Object.create(null) 没有任何上游成员；forkCtx 只往上挂 respondUI 与 ui
+  const created = forkCtx(null, Object.create(null) as ExtensionContext);
+  bareForkCtx = created;
+  globalUiStore[SHARED_BARE_FORK_CTX_GLOBAL_KEY] = created;
+  return created;
 }
 
 /** 测试用：重置单例（连同桥重置一起用）。 */
 export function resetSharedUIHubForTests(): void {
   sharedUIHub = null;
+  bareForkCtx = null;
+  globalUiStore[SHARED_UI_HUB_GLOBAL_KEY] = null;
+  globalUiStore[SHARED_BARE_FORK_CTX_GLOBAL_KEY] = null;
 }
