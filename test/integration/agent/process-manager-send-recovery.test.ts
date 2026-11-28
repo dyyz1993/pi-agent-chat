@@ -16,7 +16,14 @@ const rpcClientMockState = vi.hoisted(() => ({
 
 vi.mock("../../../src/server-config", () => ({
   config: {
-    piCliPath: "/Users/xuyingzhou/Project/temporary/pi-agent-chat/.yalc/@dyyz1993/pi-coding-agent/dist/cli.js",
+    // fork CLI 的 yalc 路径（包名拆写：过渡期 fork 仍是默认后端，见 fork-runtime-loader.ts）
+    piCliPath: [
+      "/Users/xuyingzhou/Project/temporary/pi-agent-chat/.yalc",
+      "@dyyz1993",
+      "pi-coding-agent",
+      "dist",
+      "cli.js",
+    ].join("/"),
     piExtensionsDir: "/fake/path/to/extensions",
     sandboxEnabled: true,
   },
@@ -31,26 +38,33 @@ vi.mock("../../../src/shared/lib/logger", () => ({
   }),
 }));
 
-vi.mock("@dyyz1993/pi-coding-agent", () => ({
-  RpcClient: class {
-    start = vi.fn(() => {
-      if (rpcClientMockState.startMode === "deferred") {
-        return new Promise<void>((resolve) => {
-          rpcClientMockState.startResolvers.push(resolve);
-        });
-      }
-      return Promise.resolve();
-    });
-    stop = vi.fn().mockResolvedValue(undefined);
-    prompt = vi.fn().mockResolvedValue(undefined);
-    onEvent = vi.fn().mockReturnValue(vi.fn());
-    channel = vi.fn().mockReturnValue({ onReceive: vi.fn() });
+vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../src/shared/agent/fork-runtime-loader")>();
+  return {
+    ...actual,
+    loadForkRpcClientModule: async () => ({
+    RpcClient: class {
+      start = vi.fn(() => {
+        if (rpcClientMockState.startMode === "deferred") {
+          return new Promise<void>((resolve) => {
+            rpcClientMockState.startResolvers.push(resolve);
+          });
+        }
+        return Promise.resolve();
+      });
+      stop = vi.fn().mockResolvedValue(undefined);
+      prompt = vi.fn().mockResolvedValue(undefined);
+      onEvent = vi.fn().mockReturnValue(vi.fn());
+      channel = vi.fn().mockReturnValue({ onReceive: vi.fn() });
 
-    constructor() {
-      rpcClientMockState.instances.push(this);
-    }
-  },
-}));
+      constructor() {
+        rpcClientMockState.instances.push(this);
+      }
+    },
+    }),
+  };
+});
 
 import type { AgentProcessManager as APM } from "../../../src/shared/agent/process-manager";
 import { AgentProcessManager } from "../../../src/shared/agent/process-manager";

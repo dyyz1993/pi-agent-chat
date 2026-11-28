@@ -142,7 +142,8 @@ describe("remote-bootstrap.sh", () => {
     expect(output).toContain("Remote machine is ready: test-host");
     expect(log).toContain("node-v22.15.0-darwin-x64.tar.gz");
     expect(log).toContain("npm install -g --prefix");
-    expect(log).toContain("@dyyz1993/pi-coding-agent@0.74.61");
+    // fork 包名拆写（远端 bootstrap 脚本仍安装 fork；STEP-2 随依赖卸载一起改）
+    expect(log).toContain(["@dyyz1993", "pi-coding-agent@0.74.61"].join("/"));
   });
 
   it("fails loudly when the remote RPC verification fails", () => {

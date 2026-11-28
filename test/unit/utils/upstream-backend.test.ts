@@ -5,15 +5,15 @@
  *
  * 输入是真实帧：scripts/pi-contract/capture-rpc.mjs 对上游 1.6.1 和 fork
  * 0.78.14（bare）回放同一 mock 场景的 stdout 帧，经脱敏（路径/本机地址/
- * 超长 prompt 文本截断）后落在 test/fixtures/pi-contract/raw/。每类事件至少
+ * 超长 prompt 文本截断）后落在 docs/fixtures/pi-contract/raw/。每类事件至少
  * 一条正向用例；契约差异对照
- * test/fixtures/pi-contract/diff-fork-bare-vs-upstream-161.md。
+ * docs/fixtures/pi-contract/diff-fork-bare-vs-upstream-161.md。
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import type { AgentEvent } from "@dyyz1993/pi-agent-core";
+import type { AgentEvent } from "../../../src/shared/agent/protocol";
 
 import {
   flattenUpstreamTree,
@@ -32,7 +32,7 @@ import { isUpstreamBackendEnabled } from "../../../src/shared/agent/upstream-bac
 import type { UpstreamEvent } from "../../../src/shared/agent/upstream-backend/upstream-types";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
-const rawDir = path.join(repoRoot, "test/fixtures/pi-contract/raw");
+const rawDir = path.join(repoRoot, "docs/fixtures/pi-contract/raw");
 
 interface FixtureFile {
   source: string;

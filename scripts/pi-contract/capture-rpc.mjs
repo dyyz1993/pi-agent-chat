@@ -56,7 +56,7 @@ async function loadChannelMethodMap() {
 
 /**
  * Strip what must not be committed: local paths, host details and stderr.
- * The fixtures under test/fixtures keep shapes and outcomes only.
+ * The fixtures (curated copies live under docs/fixtures/pi-contract) keep shapes and outcomes only.
  */
 export function sanitizeForFixture(summary) {
   const { stderrTail, cli, args, frames, host, ...rest } = summary;

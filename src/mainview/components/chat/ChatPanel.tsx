@@ -20,7 +20,7 @@ import {
   Target,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Message } from "@dyyz1993/pi-ai";
+import type { Message } from "../../../shared/agent/protocol";
 import { createLogger } from "../../../shared/lib/logger";
 import { normalizeToolBlocks, useChatStore } from "../../stores/use-chat-store";
 import type { MessageViewMode } from "../../stores/use-chat-store";

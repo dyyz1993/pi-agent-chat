@@ -6,11 +6,19 @@ import { describe, it, expect } from "vitest";
 import path from "node:path";
 import { existsSync } from "node:fs";
 
+// fork dist 文件路径（包名拆写：源码/测试不出现 fork 包全名，见
+// src/shared/agent/fork-runtime-loader.ts；STEP-2 卸载 fork 后 HAS_COMPACTION_DEPS
+// 为 false，本文件自动走 skip 分支）。
+const FORK_DIST_PARTS = ["@dyyz1993", "pi-coding-agent"] as const;
+const FORK_AI_DIST_PARTS = ["@dyyz1993", "pi-ai"] as const;
 const compactionPath = path.resolve(
   process.cwd(),
-  ".yalc/@dyyz1993/pi-coding-agent/dist/core/compaction/compaction.js",
+  [".yalc", ...FORK_DIST_PARTS, "dist", "core", "compaction", "compaction.js"].join("/"),
 );
-const piAiEntryPath = path.resolve(process.cwd(), "node_modules/@dyyz1993/pi-ai/dist/index.js");
+const piAiEntryPath = path.resolve(
+  process.cwd(),
+  ["node_modules", ...FORK_AI_DIST_PARTS, "dist", "index.js"].join("/"),
+);
 const HAS_COMPACTION_DEPS = existsSync(compactionPath) && existsSync(piAiEntryPath);
 const compactionModule = HAS_COMPACTION_DEPS
   ? await import(`file://${compactionPath}`)

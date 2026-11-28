@@ -1,5 +1,5 @@
 import type { CompactionResult } from "./agent";
-import type { Message } from "@dyyz1993/pi-ai";
+import type { Message } from "../agent/protocol";
 
 export interface SubagentSessionInfo {
   toolCallId?: string;

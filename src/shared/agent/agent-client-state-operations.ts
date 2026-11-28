@@ -1,4 +1,4 @@
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type { RuntimeClientAPI } from "./runtime-client-api";
 
 import { createLogger } from "../lib/logger";
 import type { ExtensionUIRequestEvent } from "../modules/agent";
@@ -6,7 +6,7 @@ import type { ExtensionUIRequestEvent } from "../modules/agent";
 const log = createLogger("agent");
 
 interface ManagedClientLike {
-  client: Pick<RpcClientAPI, "getState" | "getCommands" | "getSessionStats">;
+  client: Pick<RuntimeClientAPI, "getState" | "getCommands" | "getSessionStats">;
   info?: {
     activeToolExecutions?: Array<{
       toolCallId: string;

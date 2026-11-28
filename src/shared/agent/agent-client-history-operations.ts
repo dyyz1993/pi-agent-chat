@@ -1,4 +1,4 @@
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type { RuntimeClientAPI } from "./runtime-client-api";
 
 import { createLogger } from "../lib/logger";
 import { stripParentSessionFromHeader } from "./coordinator-delegate-utils";
@@ -7,7 +7,7 @@ const log = createLogger("agent");
 
 interface ManagedClientLike {
   client: Pick<
-    RpcClientAPI,
+    RuntimeClientAPI,
     | "getLastAssistantText"
     | "getForkMessages"
     | "fork"

@@ -1,4 +1,4 @@
-import type { AssistantMessage, AssistantMessageEvent } from "@dyyz1993/pi-ai";
+import type { AssistantMessage, AssistantMessageEvent } from "./protocol";
 import type { AgentEvent } from "../modules/agent";
 
 type SanitizedMessageUpdate = Extract<AgentEvent, { type: "message_update" }> & {

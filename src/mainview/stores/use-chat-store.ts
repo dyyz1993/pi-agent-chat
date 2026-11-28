@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Message, ImageContent } from "@dyyz1993/pi-ai";
+import type { Message, ImageContent } from "../../shared/agent/protocol";
 import type { ChatMessage, ContentBlock } from "../types";
 import { buildPreservedStreamingMessage, normalizeToolBlocks } from "../lib/chat-tool-normalizer";
 import { hasSameMessageSnapshots } from "../utils/chat-message-snapshot";

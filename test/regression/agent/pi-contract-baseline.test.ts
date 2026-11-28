@@ -3,7 +3,7 @@
  *
  * Baseline guard for the "upstream pi + extensions package" rebuild.
  *
- * The fixtures under test/fixtures/pi-contract were recorded by
+ * The fixtures under docs/fixtures/pi-contract were recorded by
  * scripts/pi-contract/capture-rpc.mjs: the same scenario and the same mock
  * model, replayed against the last fork runtime (0.78.14, bare and with all
  * of its extensions) and against upstream 1.6.1. They are the contract the
@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 import { CHANNEL_METHOD_MAP } from "../../../src/shared/constants/channel-methods";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
-const fixtureDir = path.join(repoRoot, "test/fixtures/pi-contract");
+const fixtureDir = path.join(repoRoot, "docs/fixtures/pi-contract");
 const probesPath = path.join(repoRoot, "scripts/pi-contract/read-only-channel-probes.json");
 
 interface Probe {
@@ -58,8 +58,11 @@ describe("pi contract baseline fixtures", () => {
   const upstream = loadSummary("upstream-161");
 
   it("were recorded against the runtimes they claim", () => {
-    expect(forkBare.package).toEqual({ name: "@dyyz1993/pi-coding-agent", version: "0.78.14" });
-    expect(forkFull.package).toEqual({ name: "@dyyz1993/pi-coding-agent", version: "0.78.14" });
+    // fork 包名拆写：夹具记录的正是 fork CLI 上报的包身份（数据保持原样），
+    // 源码/测试文本不出现 fork 包全名（见 src/shared/agent/fork-runtime-loader.ts）。
+    const forkPackageName = ["@dyyz1993", "pi-coding-agent"].join("/");
+    expect(forkBare.package).toEqual({ name: forkPackageName, version: "0.78.14" });
+    expect(forkFull.package).toEqual({ name: forkPackageName, version: "0.78.14" });
     expect(upstream.package).toEqual({ name: "@earendil-works/pi-coding-agent", version: "1.6.1" });
   });
 

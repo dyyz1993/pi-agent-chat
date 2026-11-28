@@ -9,7 +9,7 @@ import type {
   ToolCall,
   ImageContent,
   Usage,
-} from "@dyyz1993/pi-ai";
+} from "../../shared/agent/protocol";
 import { providerRequestFromMessage } from "./provider-error-diagnostics";
 
 function extractTokenUsage(usage: Usage | undefined): TokenUsage | undefined {

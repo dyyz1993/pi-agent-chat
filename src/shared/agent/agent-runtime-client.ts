@@ -2,7 +2,8 @@ import { existsSync, mkdirSync } from "fs";
 import { relative, resolve, sep } from "path";
 import { performance } from "perf_hooks";
 
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type { RuntimeClientAPI } from "./runtime-client-api";
+import { loadForkRpcClientModule } from "./fork-runtime-loader";
 
 import { SandboxManager } from "../../sandbox/sandbox-manager";
 import { SandboxBoxProvider } from "../../sandbox/providers/sandbox-box";
@@ -48,10 +49,9 @@ const BUILTIN_EXTENSION_ARGS = [
   ...discoverExtensionArgs({ includeUser: false }),
 ];
 
-type RpcClientInstance = RpcClientAPI;
+type RpcClientInstance = RuntimeClientAPI;
 
-let cachedModule: { RpcClient: new (options?: Record<string, unknown>) => RpcClientAPI } | null =
-  null;
+
 
 let globalSandboxManager: SandboxManager | null = null;
 
@@ -194,9 +194,7 @@ export async function createRpcClient(
     return { client, timings };
   }
 
-  cachedModule ??= (await import("@dyyz1993/pi-coding-agent")) as unknown as {
-    RpcClient: new (options?: Record<string, unknown>) => RpcClientAPI;
-  };
+  const cachedModule = await loadForkRpcClientModule();
   const t1 = performance.now();
 
   if (shouldCreateLocalRuntimeCwd(runtime) && !existsSync(cwd)) {

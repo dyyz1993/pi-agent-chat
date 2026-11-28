@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLogger } from "./shared/lib/logger";
+import { FORK_PACKAGE_SPECIFIER } from "./shared/agent/fork-runtime-loader";
 
 const log = createLogger("config");
 
@@ -284,9 +285,9 @@ export const config = {
   remoteChildNodeOptions: process.env.REMOTE_CHILD_NODE_OPTIONS ?? "--max-old-space-size=1536",
   /** 远端没有 pi 命令时，是否上传本地 yalc 包到远端私有目录 */
   remoteBootstrapPiPackage: process.env.REMOTE_BOOTSTRAP_PI_PACKAGE !== "false",
-  /** 本地 pi-coding-agent 包目录，用于 SSH runtime 私有 bootstrap */
+  /** 本地 pi-coding-agent 包目录，用于 SSH runtime 私有 bootstrap（fork；STEP-2 删除项） */
   remoteLocalPiPackagePath:
-    process.env.REMOTE_LOCAL_PI_PACKAGE_PATH ?? ".yalc/@dyyz1993/pi-coding-agent",
+    process.env.REMOTE_LOCAL_PI_PACKAGE_PATH ?? `.yalc/${FORK_PACKAGE_SPECIFIER}`,
   /** 本地 pi monorepo packages 目录；提供时用于同步完整 workspace 包而不是 yalc stub */
   remoteLocalPiWorkspacePackagesPath: process.env.REMOTE_LOCAL_PI_WORKSPACE_PACKAGES_PATH ?? "",
   /** Remote child MVP：直接通过 SSH 启动远端 pi --mode rpc，而不是本地 CLI 或 sandbox bridge */

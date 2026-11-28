@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { AgentEvent } from "@dyyz1993/pi-agent-core";
+import type { AgentEvent } from "../../../src/shared/agent/protocol";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
 

@@ -1,5 +1,5 @@
 /**
- * IonRpcClient —— RpcClientAPI 的 ion 后端实现（Phase 1 核心闭环）。
+ * IonRpcClient —— RuntimeClientAPI 的 ion 后端实现（Phase 1 核心闭环）。
  *
  * 范围（docs/plans/2026-09-25-ion-backend-adoption-plan.md Phase 1）：
  *  - 生命周期：start（ensureHost + 幂等 create_session + 订阅泵）/ stop（只断客户端）；
@@ -18,8 +18,8 @@
 
 import net, { type Socket } from "node:net";
 import { basename } from "node:path";
-import type { AgentEvent, ThinkingLevel } from "@dyyz1993/pi-agent-core";
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type { AgentEvent, ThinkingLevel } from "../protocol";
+import type { RuntimeClientAPI } from "../runtime-client-api";
 import { IonSocketTransport } from "./ion-socket-transport";
 import { IonSubscribePump } from "./ion-subscribe-pump";
 import { flattenIonMessages } from "./ion-flatten";
@@ -1098,9 +1098,9 @@ export class IonRpcClient {
   }
 }
 
-/** 接缝转换：process-manager 以 RpcClientAPI 消费 */
-export function asRpcClientAPI(client: IonRpcClient): RpcClientAPI {
-  return client as unknown as RpcClientAPI;
+/** 接缝转换：process-manager 以 RuntimeClientAPI 消费 */
+export function asRpcClientAPI(client: IonRpcClient): RuntimeClientAPI {
+  return client as unknown as RuntimeClientAPI;
 }
 
 /** channel 调用执行：查映射表 → 顶层 RPC 或 extension_rpc → 形状适配 */

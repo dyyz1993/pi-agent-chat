@@ -1,4 +1,4 @@
-import type { ImageContent } from "@dyyz1993/pi-ai";
+import type { ImageContent } from "../../shared/agent/protocol";
 
 import { apiClient } from "./api-client";
 

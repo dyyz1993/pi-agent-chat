@@ -1,4 +1,4 @@
-import type { ImageContent } from "@dyyz1993/pi-ai";
+import type { ImageContent } from "./protocol";
 
 import { createLogger } from "../lib/logger";
 import type { SanitizedEvent } from "./hold-events";

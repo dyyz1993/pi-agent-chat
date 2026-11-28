@@ -13,7 +13,7 @@
  *  - extension_event 的 channel_data/custom 映射 Phase 1 不做（capability flag 层面降级）。
  */
 
-import type { AgentEvent } from "@dyyz1993/pi-agent-core";
+import type { AgentEvent } from "../protocol";
 import type { IonInstanceEvent } from "./ion-types";
 
 interface TextContentLike {

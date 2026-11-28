@@ -37,10 +37,17 @@ vi.mock("../../../src/shared/agent/agent-start-operations", () => ({
   takeWarmProcess: vi.fn(() => undefined),
 }));
 
-vi.mock("@dyyz1993/pi-coding-agent", () => ({
-  AuthStorage: vi.fn(),
-  ModelRegistry: vi.fn(),
-}));
+vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../src/shared/agent/fork-runtime-loader")>();
+  return {
+    ...actual,
+    loadForkRpcClientModule: async () => ({
+    AuthStorage: vi.fn(),
+    ModelRegistry: vi.fn(),
+    }),
+  };
+});
 
 import { AgentProcessManager } from "../../../src/shared/agent/process-manager";
 

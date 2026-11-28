@@ -39,21 +39,28 @@ vi.mock("../../../src/shared/lib/session-scanner", () => ({
   findSessionById: sessionScannerMockState.findSessionById,
 }));
 
-vi.mock("@dyyz1993/pi-coding-agent", () => ({
-  RpcClient: class {
-    options: Record<string, unknown> | undefined;
-    start = vi.fn().mockResolvedValue(undefined);
-    stop = vi.fn().mockResolvedValue(undefined);
-    prompt = vi.fn().mockResolvedValue(undefined);
-    onEvent = vi.fn().mockReturnValue(vi.fn());
-    channel = vi.fn().mockReturnValue({ onReceive: vi.fn(), call: vi.fn() });
+vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../src/shared/agent/fork-runtime-loader")>();
+  return {
+    ...actual,
+    loadForkRpcClientModule: async () => ({
+    RpcClient: class {
+      options: Record<string, unknown> | undefined;
+      start = vi.fn().mockResolvedValue(undefined);
+      stop = vi.fn().mockResolvedValue(undefined);
+      prompt = vi.fn().mockResolvedValue(undefined);
+      onEvent = vi.fn().mockReturnValue(vi.fn());
+      channel = vi.fn().mockReturnValue({ onReceive: vi.fn(), call: vi.fn() });
 
-    constructor(options?: Record<string, unknown>) {
-      this.options = options;
-      rpcClientMockState.instances.push(this);
-    }
-  },
-}));
+      constructor(options?: Record<string, unknown>) {
+        this.options = options;
+        rpcClientMockState.instances.push(this);
+      }
+    },
+    }),
+  };
+});
 
 import type { AgentProcessManager as APM } from "../../../src/shared/agent/process-manager";
 import { AgentProcessManager } from "../../../src/shared/agent/process-manager";

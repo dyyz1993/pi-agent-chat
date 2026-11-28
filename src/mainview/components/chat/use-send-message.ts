@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import type { ImageContent } from "@dyyz1993/pi-ai";
+import type { ImageContent } from "../../../shared/agent/protocol";
 import { useAttachmentStore } from "../../stores/use-attachment-store";
 import { useChatStore } from "../../stores/use-chat-store";
 import {

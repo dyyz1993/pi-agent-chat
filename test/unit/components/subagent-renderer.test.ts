@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useSubagentStore, handleSubagentEvent } from "../../../src/mainview/stores/use-subagent-store";
-import type { AgentEvent } from "@dyyz1993/pi-agent-core";
+import type { AgentEvent } from "../../../src/shared/agent/protocol";
 
 const uiDialogMocks = vi.hoisted(() => ({
   registerUIRequest: vi.fn(),

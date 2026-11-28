@@ -1,5 +1,5 @@
 import type { AgentMessageForUI } from "../modules/agent";
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type { RuntimeClientAPI } from "./runtime-client-api";
 import { createLogger } from "../lib/logger";
 import type { TierKey } from "./agent-runtime-config";
 import type { SessionCacheData, SessionCacheHit } from "./session-message-cache";
@@ -56,10 +56,10 @@ import { readJsonlTreeEntriesOperation } from "./agent-tree-navigation-operation
 
 const log = createLogger("agent");
 
-type McpServerInfo = Awaited<ReturnType<RpcClientAPI["getMcpServers"]>>[number];
+type McpServerInfo = Awaited<ReturnType<RuntimeClientAPI["getMcpServers"]>>[number];
 
 export interface AgentApiManagedClient {
-  client: RpcClientAPI;
+  client: RuntimeClientAPI;
   info: {
     projectPath: string;
     sessionPath: string;

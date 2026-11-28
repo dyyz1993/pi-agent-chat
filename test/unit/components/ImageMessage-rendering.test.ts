@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { messageToChatMessage, extractContent } from "../../../src/mainview/lib/message-mapper";
-import type { UserMessage, ImageContent, TextContent } from "@dyyz1993/pi-ai";
+import type { UserMessage, ImageContent, TextContent } from "../../../src/shared/agent/protocol";
 
 const FAKE_B64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

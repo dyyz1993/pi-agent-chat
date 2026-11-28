@@ -3,13 +3,16 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@dyyz1993/pi-coding-agent", () => ({
-  AuthStorage: {
-    create: vi.fn(() => ({})),
+// model-operations 经协议模块引用上游包的 ModelRuntime + ModelRegistry
+// （fork 的 ModelRegistry.create(AuthStorage) 在上游 1.6.1 变为
+// new ModelRegistry(await ModelRuntime.create())，见 agent-client-model-operations）。
+vi.mock("@earendil-works/pi-coding-agent", () => ({
+  ModelRuntime: {
+    create: vi.fn(async () => ({})),
   },
-  ModelRegistry: {
-    create: vi.fn(() => ({
-      getAvailable: () => [
+  ModelRegistry: class {
+    getAvailable() {
+      return [
         {
           provider: "deepseek",
           id: "deepseek-v4-flash",
@@ -18,8 +21,8 @@ vi.mock("@dyyz1993/pi-coding-agent", () => ({
           reasoning: false,
           input: ["text"],
         },
-      ],
-    })),
+      ];
+    }
   },
 }));
 

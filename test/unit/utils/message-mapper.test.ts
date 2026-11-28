@@ -6,13 +6,11 @@ import {
   extractContent,
   extractToolCallNameMap,
 } from "../../../src/mainview/lib/message-mapper";
-import type {
-  Message,
+import type {Message,
   UserMessage,
   AssistantMessage,
   ToolResultMessage,
-  Usage,
-} from "@dyyz1993/pi-ai";
+  Usage,} from "../../../src/shared/agent/protocol";
 
 describe("messageToChatMessage", () => {
   it("returns null for null input", () => {

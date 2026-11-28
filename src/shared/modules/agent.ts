@@ -1,4 +1,3 @@
-import type { AgentEvent as UpstreamAgentEvent } from "@dyyz1993/pi-agent-core";
 export interface TreeEntry {
   id: string;
   parentId: string | null;
@@ -6,6 +5,7 @@ export interface TreeEntry {
   label?: string;
 }
 import type {
+  AppAgentEvent,
   AssistantMessage,
   AssistantMessageEvent,
   TextContent,
@@ -13,8 +13,9 @@ import type {
   StopReason,
   ToolCall,
   ThinkingContent,
-} from "@dyyz1993/pi-ai";
-import type { ImageContent } from "@dyyz1993/pi-ai";
+} from "../agent/protocol";
+import type { ExtensionUIRequestEvent } from "../agent/protocol";
+import type { ImageContent } from "../agent/protocol";
 
 export interface AgentMethods {
   "agent.start": {
@@ -765,149 +766,32 @@ export interface AgentBatchEventPayload {
   events: AgentEvent[];
 }
 
-export interface ChannelDataEvent {
-  type: "channel_data";
-  name: string;
-  data: Record<string, unknown>;
-}
+// channel/extension-UI 事件类型已收口到协议模块（../agent/protocol），
+// 这里转口保持既有 import 路径不变。
+export type {
+  ChannelDataEvent,
+  HookMeta,
+  PermissionMeta,
+  AskUserQuestionOption,
+  AskUserQuestion,
+  AskUserQuestionAnswer,
+  ExtensionUIRequestEvent,
+  ExtensionUIResolvedEvent,
+} from "../agent/protocol";
 
-export interface HookMeta {
-  toolName: string;
-  matcher: string;
-  description?: string;
-  command?: string;
-  hookCommand?: string;
-  eventName?: string;
-  source?: string;
-  reason: string;
-  confirmText?: string;
-  cancelText?: string;
-}
-
-export type PermissionMeta =
-  | {
-      type: "path_boundary" | "dangerous_bash" | "hook_approval";
-      path: string;
-      cwd: string;
-      toolName: string;
-      scope: "read" | "write";
-      relativeTo: string;
-    }
-  | {
-      type: "permission_runtime";
-      requestId: string;
-      provider: string;
-      subject: string;
-      toolCallId?: string;
-      metadata?: Record<string, unknown>;
-    }
-  | {
-      type: "goal_approval";
-      kind: "contract" | "authority_amendment" | "pending_risk";
-      goalId: string;
-      generation: number;
-      objective?: string;
-      rationale?: string;
-      authorities?: Array<Record<string, unknown>>;
-    };
-
-export interface AskUserQuestionOption {
-  label: string;
-  description: string;
-  preview?: string;
-}
-
-export interface AskUserQuestion {
-  id: string;
-  question: string;
-  header: string;
-  options: AskUserQuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface AskUserQuestionAnswer {
-  selected: string[];
-  text?: string;
-}
-
-export interface ExtensionUIRequestEvent {
-  type: "extension_ui_request";
-  id: string;
-  method:
-    | "askUserQuestion"
-    | "select"
-    | "confirm"
-    | "input"
-    | "editor"
-    | "notify"
-    | "setStatus"
-    | "setWidget"
-    | "setTitle"
-    | "set_editor_text";
-  title?: string;
-  message?: string;
-  options?: string[];
-  questions?: AskUserQuestion[];
-  multiple?: boolean;
-  placeholder?: string;
-  prefill?: string;
-  timeout?: number;
-  toolCallId?: string;
-  confirmText?: string;
-  cancelText?: string;
-  hookMeta?: HookMeta;
-  notifyType?: "info" | "warning" | "error";
-  statusKey?: string;
-  statusText?: string;
-  widgetKey?: string;
-  widgetLines?: string[];
-  widgetPlacement?: "aboveEditor" | "belowEditor";
-  text?: string;
-  permissionMeta?: PermissionMeta;
-}
-
-export interface ExtensionUIResolvedEvent {
-  type: "extension_ui_resolved";
-  id: string;
-  reason: "responded" | "timeout" | "aborted";
-}
-
+/** compaction_end 事件携带的压缩结果摘要（与协议模块 CompactionEventResult 同型）。 */
 export interface CompactionResult {
   tokensAfter?: number;
   tokensBefore?: number;
 }
 
-export type AgentEvent =
-  | UpstreamAgentEvent
-  | { type: "compaction_start"; reason: string }
-  | { type: "compaction_end"; reason: string; result: CompactionResult; aborted: boolean }
-  | { type: "queue_update"; steering: string[]; followUp: string[] }
-  | ExtensionUIRequestEvent
-  | ExtensionUIResolvedEvent
-  | ChannelDataEvent
-  | { type: "custom_entry"; customType: string; data: unknown; id: string; display?: boolean }
-  | { type: "session_rename"; oldName: string | undefined; newName: string }
-  | { type: "session_info_changed"; name: string }
-  | {
-      type: "auto_retry_start";
-      attempt: number;
-      maxAttempts: number;
-      delayMs: number;
-      errorMessage: string;
-    }
-  | { type: "auto_retry_end"; success: boolean; attempt: number; finalError?: string }
-  | { type: "auto_continue"; reason: string; iteration: number }
-  | { type: "extension_llm_error"; error: string; source?: string }
-  | {
-      type: "mcp_connection_change";
-      name: string;
-      status: "connecting" | "connected" | "error" | "disconnected";
-      error?: string;
-      tools: Array<{ originalName: string; fullName: string; description: string }>;
-    };
+/**
+ * app 事件联合已收口到协议模块的 AppAgentEvent（上游 core AgentEvent +
+ * app 自有 RPC 层事件）；这里保留 AgentEvent 名称作为既有消费面的别名。
+ */
+export type AgentEvent = AppAgentEvent;
 
 export type { AssistantMessage, AssistantMessageEvent, TextContent };
-
 export interface AgentProcessInfo {
   sessionId: string;
   projectPath: string;

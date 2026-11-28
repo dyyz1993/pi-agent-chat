@@ -1,5 +1,5 @@
 import type { AgentEvent, ChannelDataEvent, ExtensionUIRequestEvent } from "../modules/agent";
-import type { AssistantMessageEvent } from "@dyyz1993/pi-ai";
+import type { AssistantMessageEvent } from "./protocol";
 import type { TodoChannelEvent } from "../modules/todo";
 import type { BashChannelEvent } from "../modules/bash";
 import type { LspChannelEvent } from "../modules/lsp";

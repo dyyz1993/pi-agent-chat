@@ -1,17 +1,17 @@
-import type { RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import type { RuntimeClientAPI } from "./runtime-client-api";
 
 import { createLogger } from "../lib/logger";
 
 const log = createLogger("agent");
 
-type McpServerInfo = Awaited<ReturnType<RpcClientAPI["getMcpServers"]>>[number];
+type McpServerInfo = Awaited<ReturnType<RuntimeClientAPI["getMcpServers"]>>[number];
 
 export type QueueItemRef = { type: "steering" | "followUp"; index: number; text: string };
 export type FollowUpQueueItemRef = { type: "followUp"; index: number; text: string };
 
 interface ManagedClientLike {
   client: Pick<
-    RpcClientAPI,
+    RuntimeClientAPI,
     | "compact"
     | "setAutoCompaction"
     | "setAutoRetry"
@@ -138,7 +138,7 @@ export async function setSteeringModeOperation<TManaged extends ManagedClientLik
   const managed = options.getActiveManaged(options.sessionId);
   if (!managed) return;
   await managed.client
-    .setSteeringMode(options.mode as Parameters<RpcClientAPI["setSteeringMode"]>[0])
+    .setSteeringMode(options.mode as Parameters<RuntimeClientAPI["setSteeringMode"]>[0])
     .catch((err: unknown) => {
       log.warn("setSteeringMode error", {
         sessionId: options.sessionId,
@@ -155,7 +155,7 @@ export async function setFollowUpModeOperation<TManaged extends ManagedClientLik
   const managed = options.getActiveManaged(options.sessionId);
   if (!managed) return;
   await managed.client
-    .setFollowUpMode(options.mode as Parameters<RpcClientAPI["setFollowUpMode"]>[0])
+    .setFollowUpMode(options.mode as Parameters<RuntimeClientAPI["setFollowUpMode"]>[0])
     .catch((err: unknown) => {
       log.warn("setFollowUpMode error", {
         sessionId: options.sessionId,
@@ -174,7 +174,7 @@ export async function setPermissionModeOperation<TManaged extends ManagedClientL
   if (!managed) throw new Error("Client not found");
   const result = await withTimeout(
     managed.client.setPermissionMode(
-      options.mode as Parameters<RpcClientAPI["setPermissionMode"]>[0],
+      options.mode as Parameters<RuntimeClientAPI["setPermissionMode"]>[0],
     ),
     15_000,
     "setPermissionMode",

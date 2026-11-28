@@ -1,7 +1,7 @@
 /**
  * 上游事件帧 → app（fork AgentEvent 形状）归一化：数据表 + 纯转换。
  *
- * 与 fork 事件流的实测对照：test/fixtures/pi-contract/
+ * 与 fork 事件流的实测对照：docs/fixtures/pi-contract/
  * diff-fork-bare-vs-upstream-161.md（同一 mock 场景对两个 runtime 回放）。
  *
  * 两边结构差异与处理（逐条）：
@@ -22,7 +22,7 @@
  *    app 不依赖 ready（就绪探测在 client 里用 get_state）。
  */
 
-import type { AgentEvent } from "@dyyz1993/pi-agent-core";
+import type { AppAgentEvent } from "../protocol";
 import type { UpstreamEvent } from "./upstream-types";
 
 interface TextContentLike {
@@ -65,10 +65,10 @@ function cloneContent(content: AssistantContentItem[]): AssistantContentItem[] {
   });
 }
 
-function asAgentEvent(event: unknown): AgentEvent {
-  // AgentEvent 是精确联合类型；映射产物在字段层面对齐（message/content/usage/
-  // stopReason），在 emit 边界统一收窄。
-  return event as AgentEvent;
+function asAgentEvent(event: unknown): AppAgentEvent {
+  // AppAgentEvent 是精确联合类型；映射产物在字段层面对齐（message/content/usage/
+  // stopReason，tool_execution_* 带 timestamp），在 emit 边界统一收窄。
+  return event as AppAgentEvent;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -110,7 +110,7 @@ export interface UpstreamEventMapper {
  * 创建事件映射器。同一实例按时间顺序喂入一个 CLI 子进程的全部事件帧；
  * 内部为"进行中的 assistant 消息"维护累积状态（上游 wire 只给增量）。
  */
-export function createUpstreamEventMapper(emit: (event: AgentEvent) => void): UpstreamEventMapper {
+export function createUpstreamEventMapper(emit: (event: AppAgentEvent) => void): UpstreamEventMapper {
   let current: AssistantMessageLike | null = null;
   // contentIndex → 尚未 parse 成功的 toolcall arguments 增量原文
   const rawArgsByIndex = new Map<number, string>();

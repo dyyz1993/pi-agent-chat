@@ -1,7 +1,7 @@
 /**
  * SandboxRpcClient — 通过 HTTP 转发到沙箱容器的 RpcClient 实现
  *
- * 实现 RpcClientAPI 接口，所有方法调用都通过 HTTP POST 发送到
+ * 实现 RuntimeClientAPI 接口，所有方法调用都通过 HTTP POST 发送到
  * sandbox-agent（运行在沙箱容器内），由后者在隔离环境中执行。
  *
  * 使用方式：
@@ -12,17 +12,23 @@
  */
 
 import type {
-  RpcClientAPI,
-  RpcSessionState,
+  AgentEvent,
+  AgentMessage,
+  Channel,
   CompactionResult,
+  ImageContent,
+  RpcSessionState,
+  SessionStats,
+  ThinkingLevel,
+} from "../shared/agent/protocol";
+import type {
   ModelCycleResult,
-} from "@dyyz1993/pi-coding-agent";
-import type { AgentEvent, AgentMessage, ThinkingLevel } from "@dyyz1993/pi-agent-core";
-import type { Settings, SessionStats, Channel } from "@dyyz1993/pi-coding-agent";
-import type { ImageContent } from "@dyyz1993/pi-ai";
+  RuntimeClientAPI,
+  Settings,
+} from "../shared/agent/runtime-client-api";
 import { createLogger } from "../shared/lib/logger";
 
-type InferReturn<K extends keyof RpcClientAPI> = RpcClientAPI[K] extends (
+type InferReturn<K extends keyof RuntimeClientAPI> = RuntimeClientAPI[K] extends (
   ...args: never[]
 ) => Promise<infer R>
   ? R
@@ -37,8 +43,8 @@ type SessionOperationResult = InferReturn<"newSession">;
 type SystemPromptResult = InferReturn<"getSystemPrompt">;
 type QueueState = InferReturn<"getQueue">;
 type TreeWithLeaf = InferReturn<"getTreeWithLeaf">;
-type RemoteToolCall = Parameters<Parameters<RpcClientAPI["onRemoteToolCall"]>[0]>[0];
-type RemoteToolResult = Parameters<RpcClientAPI["sendRemoteToolResult"]>[1];
+type RemoteToolCall = Parameters<Parameters<RuntimeClientAPI["onRemoteToolCall"]>[0]>[0];
+type RemoteToolResult = Parameters<RuntimeClientAPI["sendRemoteToolResult"]>[1];
 type RpcSlashCommand = InferReturn<"getCommands"> extends Array<infer T> ? T : never;
 type RpcContextUsage = InferReturn<"getContextUsage">;
 type RpcExtensionFlag = InferReturn<"getFlags"> extends Array<infer T> ? T : never;

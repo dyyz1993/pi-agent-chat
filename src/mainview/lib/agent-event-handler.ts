@@ -7,7 +7,7 @@ import type {
 } from "../types";
 import type { SessionMeta } from "../types";
 import type { AgentEvent } from "../../shared/modules/agent";
-import type { AssistantMessage, Message, Usage } from "@dyyz1993/pi-ai";
+import type { AssistantMessage, Message, Usage } from "../../shared/agent/protocol";
 import {
   appendLocalCompactionFailureMessage,
   getMemorySemanticTimestamp,

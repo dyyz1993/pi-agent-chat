@@ -7,8 +7,8 @@ import type {
   ContextUsage,
   TokenUsage,
 } from "../types";
-import type { AgentEvent } from "@dyyz1993/pi-agent-core";
-import type { AssistantMessage, Message, Usage } from "@dyyz1993/pi-ai";
+import type { AgentEvent } from "../../shared/agent/protocol";
+import type { AssistantMessage, Message, Usage } from "../../shared/agent/protocol";
 import { apiClient } from "../lib/api-client";
 import { messageToChatMessage } from "../lib/message-mapper";
 import { batchMessageUpdate, flushNow } from "../lib/message-batcher";
@@ -765,7 +765,9 @@ export function handleSubagentEvent(
             args: argsStr || prev.args,
             status: prev.status === "done" || prev.status === "error" ? prev.status : "running",
             description: description ?? prev.description,
-            startedAt: prev.startedAt ?? event.timestamp ?? Date.now(),
+            // fork 事件带 timestamp；上游 1.6.1 的 tool_execution_start 没有，运行时 ?? 兜底
+            startedAt:
+              prev.startedAt ?? (event as { timestamp?: number }).timestamp ?? Date.now(),
           };
         } else {
           blocks.push({
@@ -775,7 +777,7 @@ export function handleSubagentEvent(
             args: argsStr,
             status: "running",
             description,
-            startedAt: event.timestamp ?? Date.now(),
+            startedAt: (event as { timestamp?: number }).timestamp ?? Date.now(),
           });
         }
       } else if (event.type === "tool_execution_update") {

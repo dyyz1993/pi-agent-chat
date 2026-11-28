@@ -8,8 +8,9 @@ import type {
   ExtensionUIRequestEvent,
   RemoteSshStatus,
 } from "../modules/agent";
-import type { AssistantMessage, AssistantMessageEvent, ImageContent } from "@dyyz1993/pi-ai";
-import type { RpcClientAPI, ChannelTypeRegistry } from "@dyyz1993/pi-coding-agent";
+import type { AssistantMessage, AssistantMessageEvent, ImageContent } from "./protocol";
+import type { ChannelTypeRegistry, RuntimeClientAPI } from "./runtime-client-api";
+import { loadForkRpcClientModule } from "./fork-runtime-loader";
 import type { TreeEntry } from "../modules/agent";
 import { performance } from "perf_hooks";
 import { SessionMessageReader } from "./session-message-reader";
@@ -211,8 +212,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 function getBuiltinExtensionsDir(): string | undefined {
   const cliPath = config.piCliPath;
-  // Resolve symlinks — .bin/pi is a symlink to ../@dyyz1993/pi-coding-agent/dist/cli.js
-  // Without realpathSync, path.resolve would go up from .bin/ instead of dist/
+  // Resolve symlinks — .bin/pi is a symlink to the fork CLI's dist/cli.js
+  // (fork 包名引用见 fork-runtime-loader.ts；STEP-2 一并删除)。Without
+  // realpathSync, path.resolve would go up from .bin/ instead of dist/
   let resolvedCliPath: string;
   try {
     resolvedCliPath = realpathSync(cliPath);
@@ -226,7 +228,7 @@ function getBuiltinExtensionsDir(): string | undefined {
   // cli.js is at <pkg>/dist/cli.js — go up 2 levels to reach package root
   const pkgRoot = path.resolve(resolvedCliPath, "..", "..");
 
-  // Priority 1: yalc / node_modules layout — <root>/node_modules/@dyyz1993/pi-coding-agent/dist/cli.js
+  // Priority 1: yalc / node_modules layout — <pkg scope>/<pkg name>/dist/cli.js (fork)
   const nmPkgDir = path.join(path.resolve(pkgRoot, "..", ".."), "@dyyz1993", "pi-coding-agent");
   if (existsSync(path.join(nmPkgDir, "dist", "extensions"))) {
     return path.join(nmPkgDir, "dist", "extensions");
@@ -358,7 +360,7 @@ type SanitizedMessageUpdate = Extract<AgentEvent, { type: "message_update" }> & 
 
 type SanitizedEvent = SanitizedMessageUpdate | Exclude<AgentEvent, { type: "message_update" }>;
 
-type RpcClientInstance = RpcClientAPI;
+type RpcClientInstance = RuntimeClientAPI;
 type AgentStartResult = { agentId: string; status: "started" | "already_running" };
 type WaitForIdleClient = { waitForIdle?: (timeout?: number) => Promise<void> };
 
@@ -375,8 +377,7 @@ interface ManagedClient {
 
 import type { AgentProcessInfo } from "../modules/agent";
 
-let cachedModule: { RpcClient: new (options?: Record<string, unknown>) => RpcClientAPI } | null =
-  null;
+
 
 // 全局沙箱管理器（在 sandbox 模式下初始化）
 let globalSandboxManager: SandboxManager | null = null;
@@ -519,9 +520,7 @@ async function createRpcClient(
     return { client, timings };
   }
 
-  cachedModule ??= (await import("@dyyz1993/pi-coding-agent")) as unknown as {
-    RpcClient: new (options?: Record<string, unknown>) => RpcClientAPI;
-  };
+  const cachedModule = await loadForkRpcClientModule();
   const t1 = performance.now();
 
   if (shouldCreateLocalRuntimeCwd(runtime) && !existsSync(cwd)) {

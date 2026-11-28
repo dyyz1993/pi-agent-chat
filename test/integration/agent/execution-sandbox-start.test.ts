@@ -8,7 +8,9 @@ import { join } from "node:path";
 
 const rpcClientConstructors = vi.hoisted(() => [] as Array<Record<string, unknown> | undefined>);
 
-vi.mock("@dyyz1993/pi-coding-agent", () => {
+vi.mock("../../../src/shared/agent/fork-runtime-loader", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../src/shared/agent/fork-runtime-loader")>();
   class MockRpcClient {
     options: Record<string, unknown> | undefined;
 
@@ -27,7 +29,10 @@ vi.mock("@dyyz1993/pi-coding-agent", () => {
     }
   }
 
-  return { RpcClient: MockRpcClient };
+  return {
+    ...actual,
+    loadForkRpcClientModule: async () => ({ RpcClient: MockRpcClient }),
+  };
 });
 
 vi.mock("../../../src/server-config", () => ({

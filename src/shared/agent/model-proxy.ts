@@ -3,8 +3,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import { once } from "node:events";
 import { buffer as readStreamBuffer } from "node:stream/consumers";
 
-import { AuthStorage, ModelRegistry } from "@dyyz1993/pi-coding-agent";
-import type { Api, Model } from "@dyyz1993/pi-ai";
+import { ModelRegistry, ModelRuntime } from "./protocol";
+import type { Api, Model } from "./protocol";
 
 import { createLogger } from "../lib/logger";
 
@@ -112,7 +112,8 @@ async function pipeResponseBody(response: Response, res: ServerResponse): Promis
 function injectAuthHeaders(input: {
   headers: Record<string, string>;
   apiKey?: string;
-  authHeaders?: Record<string, string>;
+  /** 上游 ResolvedRequestAuth.headers 的值可为 null（表示移除该头）；代理转发时跳过。 */
+  authHeaders?: Record<string, string | null>;
   api?: string;
 }): Record<string, string> {
   const headers = { ...input.headers };
@@ -145,6 +146,7 @@ function injectAuthHeaders(input: {
 
   if (input.authHeaders) {
     for (const [name, value] of Object.entries(input.authHeaders)) {
+      if (value === null) continue;
       headers[name] = value;
     }
   }
@@ -211,9 +213,9 @@ function buildUpstreamUrl(baseUrl: string, upstreamPath: string, search: string)
 
 export function createModelProxyServer(options: {
   token: string;
-  registry?: LocalModelRegistry;
+  registry: LocalModelRegistry;
 }): Server {
-  const registry = options.registry ?? ModelRegistry.create(AuthStorage.create());
+  const registry = options.registry;
 
   return createServer(async (req, res) => {
     try {
@@ -323,12 +325,18 @@ export function buildRemoteModelProxyEnv(options: {
   };
 }
 
+/** fork 的 ModelRegistry.create(AuthStorage.create()) 在上游 1.6.1 的等价组合。 */
+async function createLocalModelRegistry(): Promise<LocalModelRegistry> {
+  const runtime = await ModelRuntime.create();
+  return new ModelRegistry(runtime);
+}
+
 export async function startModelProxy(options?: {
   registry?: LocalModelRegistry;
   remotePort?: number;
 }): Promise<StartedModelProxy> {
   const token = randomBytes(24).toString("base64url");
-  const registry = options?.registry ?? ModelRegistry.create(AuthStorage.create());
+  const registry = options?.registry ?? (await createLocalModelRegistry());
   const server = createModelProxyServer({ token, registry });
   const localPort = await listen(server);
   const remotePort = options?.remotePort ?? randomInt(39000, 49000);

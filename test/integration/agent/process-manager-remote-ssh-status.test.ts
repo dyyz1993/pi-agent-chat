@@ -22,8 +22,10 @@ vi.mock("../../../src/shared/lib/logger", () => ({
   }),
 }));
 
-vi.mock("@dyyz1993/pi-coding-agent", () => ({
-  AuthStorage: vi.fn(),
+// model-operations/model-proxy 经协议模块引用上游包的 ModelRegistry/ModelRuntime；
+// 这里打桩避免测试加载真实上游包。
+vi.mock("@earendil-works/pi-coding-agent", () => ({
+  ModelRuntime: { create: vi.fn(async () => ({})) },
   ModelRegistry: vi.fn(),
 }));
 

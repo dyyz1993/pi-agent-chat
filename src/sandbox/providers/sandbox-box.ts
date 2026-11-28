@@ -2,6 +2,7 @@ import { execFile } from "child_process";
 import { resolve } from "path";
 import { existsSync } from "fs";
 import { createLogger } from "../../shared/lib/logger";
+import { FORK_PACKAGE_SPECIFIER } from "../../shared/agent/fork-runtime-loader";
 import { getProjectRoot } from "../../shared/lib/paths";
 import type { ISandboxProvider, SandboxInstance } from "../types";
 
@@ -295,7 +296,7 @@ export class SandboxBoxProvider implements ISandboxProvider {
       if (piExists.trim() !== "yes") {
         await this.nsenter(
           newPid,
-          `bash -c 'PATH="/usr/local/bin:/usr/bin:/bin" npm install -g @dyyz1993/pi-coding-agent 2>&1 || true'`,
+          `bash -c 'PATH="/usr/local/bin:/usr/bin:/bin" npm install -g ${FORK_PACKAGE_SPECIFIER} 2>&1 || true'`,
         ).catch(() => log.warn("npm install pi failed (non-fatal)", { name }));
       }
       log.info("pi ready", { name, pid: newPid, existed: piExists.trim() === "yes" });

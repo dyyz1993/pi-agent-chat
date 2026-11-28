@@ -1,4 +1,5 @@
-import { AuthStorage, ModelRegistry, type RpcClientAPI } from "@dyyz1993/pi-coding-agent";
+import { ModelRegistry, ModelRuntime } from "../agent/protocol";
+import type { RuntimeClientAPI } from "./runtime-client-api";
 
 import { createLogger } from "../lib/logger";
 import { parseTierModel, TIER_KEYS, type TierKey } from "./agent-runtime-config";
@@ -7,7 +8,7 @@ const log = createLogger("agent");
 
 interface ManagedClientLike {
   client: Pick<
-    RpcClientAPI,
+    RuntimeClientAPI,
     "getAvailableModels" | "setModel" | "cycleModel" | "setThinkingLevel" | "cycleThinkingLevel"
   >;
 }
@@ -64,8 +65,14 @@ async function resolveManagedClient<TManaged extends ManagedClientLike>(
   return managed;
 }
 
-function getAvailableModelsFromRegistry(): AvailableModelInfo[] {
-  const registry = ModelRegistry.create(AuthStorage.create());
+/**
+ * fork 的 `ModelRegistry.create(AuthStorage.create())` 在上游 1.6.1 的等价组合：
+ * ModelRuntime.create() 负责读 auth.json/models.json 并做可用性刷新，
+ * ModelRegistry 只是同步的兼容门面。
+ */
+async function getAvailableModelsFromRegistry(): Promise<AvailableModelInfo[]> {
+  const runtime = await ModelRuntime.create();
+  const registry = new ModelRegistry(runtime);
   return registry.getAvailable().map(normalizeAvailableModel);
 }
 
@@ -159,7 +166,7 @@ export async function setThinkingLevelOperation<TManaged extends ManagedClientLi
   const managed = options.getActiveManaged(options.sessionId);
   if (!managed) return;
   await managed.client
-    .setThinkingLevel(options.level as Parameters<RpcClientAPI["setThinkingLevel"]>[0])
+    .setThinkingLevel(options.level as Parameters<RuntimeClientAPI["setThinkingLevel"]>[0])
     .catch((err: unknown) => {
       log.warn("setThinkingLevel error", {
         sessionId: options.sessionId,

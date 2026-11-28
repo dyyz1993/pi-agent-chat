@@ -1,5 +1,5 @@
 /**
- * UpstreamRpcClient —— RpcClientAPI 接缝后面的上游原装 pi 后端
+ * UpstreamRpcClient —— RuntimeClientAPI 接缝后面的上游原装 pi 后端
  * （@earendil-works/pi-coding-agent，零产品插件）。与 ion-backend 同构：
  * app 侧只做传输适配 + 声明式映射 + 能力开关，不做业务 shim。
  *
@@ -18,17 +18,17 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import type { AgentEvent, ThinkingLevel } from "@dyyz1993/pi-agent-core";
-import type { ImageContent } from "@dyyz1993/pi-ai";
 import type {
+  AppAgentEvent,
   Channel,
   CompactionResult,
+  ImageContent,
   ModelInfo,
-  RpcClientAPI,
-  RpcResponse,
   RpcSessionState,
   SessionStats,
-} from "@dyyz1993/pi-coding-agent";
+  ThinkingLevel,
+} from "../protocol";
+import type { RpcResponse, RuntimeClientAPI } from "../runtime-client-api";
 import { createLogger } from "../../lib/logger";
 import {
   flattenUpstreamTree,
@@ -53,10 +53,10 @@ const DEFAULT_READY_TIMEOUT_MS = 60_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 /**
- * 接缝上有、但包入口没有单独导出的返回类型，直接从 RpcClientAPI 上取，
+ * 接缝上有、但包入口没有单独导出的返回类型，直接从 RuntimeClientAPI 上取，
  * 这样适配器的返回值和 fork 客户端保持同型，漏字段编译期就会报。
  */
-type ResultOf<K extends keyof RpcClientAPI> = RpcClientAPI[K] extends (...args: never[]) => infer R
+type ResultOf<K extends keyof RuntimeClientAPI> = RuntimeClientAPI[K] extends (...args: never[]) => infer R
   ? R
   : never;
 type BashResult = Awaited<ResultOf<"bash">>;
@@ -64,7 +64,7 @@ type ModelCycleResult = Awaited<ResultOf<"cycleModel">>;
 type FullMessagesResult = Awaited<ResultOf<"getFullMessages">>;
 type AgentMessages = Awaited<ResultOf<"getMessages">>;
 type SlashCommands = Awaited<ResultOf<"getCommands">>;
-type RawCommand = Parameters<RpcClientAPI["rawSend"]>[0];
+type RawCommand = Parameters<RuntimeClientAPI["rawSend"]>[0];
 
 export interface UpstreamRpcClientOptions {
   /** 上游 CLI 入口（dist/cli.js），由 server-config.upstreamPiCliPath 解析 */
@@ -107,10 +107,10 @@ function steerPayload(
     : { message: text };
 }
 
-export class UpstreamRpcClient implements RpcClientAPI {
+export class UpstreamRpcClient implements RuntimeClientAPI {
   private child: ChildProcess | null = null;
   private pending = new Map<string, PendingRequest>();
-  private eventListeners = new Set<(event: AgentEvent) => void>();
+  private eventListeners = new Set<(event: AppAgentEvent) => void>();
   private mapper: UpstreamEventMapper | null = null;
   private buffer = "";
   private stdoutTail = "";
@@ -256,7 +256,7 @@ export class UpstreamRpcClient implements RpcClientAPI {
     return this.stopWaiter;
   }
 
-  onEvent(listener: (event: AgentEvent) => void): () => void {
+  onEvent(listener: (event: AppAgentEvent) => void): () => void {
     this.eventListeners.add(listener);
     return () => this.eventListeners.delete(listener);
   }
@@ -340,7 +340,7 @@ export class UpstreamRpcClient implements RpcClientAPI {
     else entry.reject(new Error(frame.error ?? `${frame.command} failed`));
   }
 
-  private emit(event: AgentEvent): void {
+  private emit(event: AppAgentEvent): void {
     for (const listener of this.eventListeners) {
       try {
         listener(event);
@@ -669,8 +669,8 @@ export class UpstreamRpcClient implements RpcClientAPI {
   }
 
   /** 收集一段时间内的事件（测试辅助）。 */
-  async collectEvents(timeout = 1000): Promise<AgentEvent[]> {
-    const collected: AgentEvent[] = [];
+  async collectEvents(timeout = 1000): Promise<AppAgentEvent[]> {
+    const collected: AppAgentEvent[] = [];
     const off = this.onEvent((event) => collected.push(event));
     await new Promise((resolve) => setTimeout(resolve, timeout));
     off();
@@ -685,8 +685,8 @@ export class UpstreamRpcClient implements RpcClientAPI {
     message: string,
     images?: ImageContent[],
     timeout = 120_000,
-  ): Promise<AgentEvent[]> {
-    const collected: AgentEvent[] = [];
+  ): Promise<AppAgentEvent[]> {
+    const collected: AppAgentEvent[] = [];
     const off = this.onEvent((event) => collected.push(event));
     let settle: { resolve: () => void; reject: (err: Error) => void } | undefined;
     const done = new Promise<void>((resolve, reject) => {
@@ -875,7 +875,7 @@ export class UpstreamRpcClient implements RpcClientAPI {
   }
 }
 
-/** 接缝转换：UpstreamRpcClient 结构上就是 RpcClientAPI，不需要强转。 */
-export function asRpcClientAPI(client: UpstreamRpcClient): RpcClientAPI {
+/** 接缝转换：UpstreamRpcClient 结构上就是 RuntimeClientAPI，不需要强转。 */
+export function asRpcClientAPI(client: UpstreamRpcClient): RuntimeClientAPI {
   return client;
 }
