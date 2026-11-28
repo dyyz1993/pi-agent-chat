@@ -1,9 +1,12 @@
 # SSH Remote Runtime Smoke
 
-> 状态（2026-11-28）：本文描述 fork 时代的 SSH remote runtime（`RemoteSshProvider` + 远端 fork CLI）。
-> 运行时已切换为上游 `@earendil-works/pi-coding-agent`，上游适配器还没有远程传输——SSH 项目当前会显式报错，
-> 远程 runtime 属于后续重建任务（见 `docs/plans/2026-11-28-upstream-pi-rebuild.md`）。本文保留作为重建时的设计参考，
-> 其中的 yalc/fork 路径配置示例均已失效。
+> 状态（2026-11-28，rebuild/sshrt 更新）：remote-agent-child 已在**上游后端**重建：
+> `UpstreamRpcClient` 的 remoteSsh 传输（`ssh <target> <shell> -c <launch>` 启动命令模板 + `-R` 反向转发
+> 的 TCP 桥）+ `src/sandbox/upstream-remote-bootstrap.ts`（上游 CLI 包 + 依赖闭包 + 本仓 `extensions/` 打包上传，
+> 远端 node >= 22.19 校验，内容 sha 版本目录）。ssh-command 走 `extensions/remote-ssh`（同名工具覆盖 + provider 路由）。
+> 模拟链路集成测试见 `test/integration/remote/upstream-remote-child-live.test.ts`（fake `ssh` 夹具，不触真实主机）。
+> 本文以下部分仍是 fork 时代 / `SANDBOX_PROVIDER=ssh`（sandbox-agent 桥）的描述，那部分**尚未**迁移到上游后端，
+> 阅读时注意区分。真实主机验收（网络/认证/远端 node/OS、bootstrap 上传）仍待人工执行。
 
 This workflow runs the agent runtime on a remote machine through SSH, then exposes it to the local app through an SSH tunnel.
 
