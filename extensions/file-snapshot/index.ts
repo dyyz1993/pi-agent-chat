@@ -25,6 +25,7 @@ import { join } from "node:path";
 import {
   createCompatApi,
   createTypedChannel,
+  consumeSkipNextFileRestore,
   installFileSnapshotDrivers,
   type GCResult,
   type ModifiedFileInfo,
@@ -262,7 +263,10 @@ export default function fileSnapshot(pi: ExtensionAPI) {
 
   api.on("session_tree", async (event: unknown, _ctx: ExtensionContext) => {
     const e = event as TreeEventWithForkFlags;
-    if (e.skipFiles) return;
+    // fork 的 skipFiles 语义：事件自带 skipFiles 时跳过；上游 1.6.1 的
+    // SessionTreeEvent 没有该字段，`__host` 扩展在调用 navigateTree(skipFiles)
+    // 前会 arm 全进程标志（_compat/host-navigation），这里追加消费（读后即清）。
+    if (e.skipFiles || consumeSkipNextFileRestore()) return;
     const mgr = api.fileSnapshotManager;
     if (!mgr) return;
 

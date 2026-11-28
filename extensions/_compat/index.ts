@@ -104,6 +104,13 @@ export {
   type ExtensionRuntimeResourcePolicy,
 } from "./runtime-policy";
 export {
+  armSkipNextFileRestore,
+  consumeSkipNextFileRestore,
+  disarmSkipNextFileRestore,
+  peekSkipNextFileRestoreForTests,
+  resetSkipNextFileRestoreForTests,
+} from "./host-navigation";
+export {
   appendEntryReturningId,
   computeProjectHash,
   createLocalFileSystemCapability,

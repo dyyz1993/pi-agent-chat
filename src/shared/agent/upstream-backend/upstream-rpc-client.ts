@@ -37,8 +37,14 @@ import type {
   SessionStats,
   ThinkingLevel,
 } from "../protocol";
-import type { RpcResponse, RuntimeClientAPI } from "../runtime-client-api";
+import type {
+  RpcResponse,
+  RuntimeClientAPI,
+  SystemEventType,
+  RpcExtension,
+} from "../runtime-client-api";
 import { createLogger } from "../../lib/logger";
+import { HOST_CONTROL_CHANNEL } from "./bridge-channels";
 import {
   flattenUpstreamTree,
   mapAroundFromEntries,
@@ -78,6 +84,18 @@ type FullMessagesResult = Awaited<ResultOf<"getFullMessages">>;
 type AgentMessages = Awaited<ResultOf<"getMessages">>;
 type SlashCommands = Awaited<ResultOf<"getCommands">>;
 type RawCommand = Parameters<RuntimeClientAPI["rawSend"]>[0];
+type QueueState = Awaited<ResultOf<"getQueue">>;
+type RollbackPreview = Awaited<ResultOf<"previewRollback">>;
+type ModifiedFiles = Awaited<ResultOf<"getModifiedFiles">>;
+type FileDiff = Awaited<ResultOf<"getFileDiff">>;
+type BatchDiffs = Awaited<ResultOf<"getBatchDiffs">>;
+type FileHistory = Awaited<ResultOf<"getFileHistory">>;
+type SettingsResult = Awaited<ResultOf<"getSettings">>;
+type SystemPromptResult = Awaited<ResultOf<"getSystemPrompt">>;
+type ModifiedFilesOptions = Parameters<RuntimeClientAPI["getModifiedFiles"]>[0];
+type SettingsPatch = Parameters<RuntimeClientAPI["setSettings"]>[0];
+type SettingsScope = Parameters<RuntimeClientAPI["getSettings"]>[0];
+type NavigateOptions = Parameters<RuntimeClientAPI["navigateTree"]>[1];
 
 export interface UpstreamRpcClientOptions {
   /** 上游 CLI 入口（dist/cli.js），由 server-config.resolvePiCliPath 解析 */
@@ -103,6 +121,58 @@ interface PendingRequest {
 
 function notImplemented(method: string): never {
   throw new Error(`upstream backend: ${method} not implemented`);
+}
+
+/** `__host` 通道 reply 的形状（extensions/_host/index.ts 的 onReceive 出站）。 */
+interface HostReply {
+  ok?: unknown;
+  data?: unknown;
+  error?: unknown;
+  ctxMissing?: unknown;
+}
+
+/** 逐字段转换 batch diff 结果（BatchDiffResult 是无索引签名的接口，不放大断言）。 */
+function toFileDiffRecord(value: unknown): FileDiff | null {
+  if (value === null || value === undefined || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  return {
+    path: String(record.path ?? ""),
+    oldContent: typeof record.oldContent === "string" ? record.oldContent : null,
+    newContent: typeof record.newContent === "string" ? record.newContent : null,
+    unifiedDiff: String(record.unifiedDiff ?? ""),
+  };
+}
+
+function toBatchDiffs(value: unknown): BatchDiffs {
+  const record =
+    value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const filesRaw = Array.isArray(record.files) ? record.files : [];
+  const files = filesRaw.map((file) => {
+    const fileRecord =
+      file !== null && typeof file === "object" ? (file as Record<string, unknown>) : {};
+    const status = fileRecord.status;
+    const normalizedStatus: BatchDiffs["files"][number]["status"] =
+      status === "added" || status === "deleted" ? status : "modified";
+    return {
+      path: String(fileRecord.path ?? ""),
+      status: normalizedStatus,
+      diff: toFileDiffRecord(fileRecord.diff),
+    };
+  });
+  const summaryRecord =
+    record.summary !== null && typeof record.summary === "object"
+      ? (record.summary as Record<string, unknown>)
+      : {};
+  const numberOr = (value: unknown): number => (typeof value === "number" ? value : 0);
+  return {
+    files,
+    summary: {
+      totalFiles: numberOr(summaryRecord.totalFiles),
+      added: numberOr(summaryRecord.added),
+      modified: numberOr(summaryRecord.modified),
+      deleted: numberOr(summaryRecord.deleted),
+    },
+  };
 }
 
 function steerPayload(
@@ -150,6 +220,13 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
    * 用返回值刷新缓存。桥关闭时清空（CLI 退出后无真相源）。
    */
   private permissionModeCache: string | null = null;
+  /**
+   * 队列状态缓存（fork get_queue 的替代来源）：上游没有 get_queue 命令，但会随
+   * 队列变化发 `queue_update` 事件（steering/followUp 与 fork 同形）。从进程
+   * 启动开始跟踪；CLI 退出随桥关闭清空。
+   */
+  private queueState: QueueState = { steering: [], followUp: [] };
+  private queueTrackerOff: (() => void) | null = null;
 
   constructor(options: UpstreamRpcClientOptions) {
     this.options = {
@@ -221,6 +298,17 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     this.signalCode = null;
     this.mapper = createUpstreamEventMapper((event) => this.emit(event));
     this.bridge = this.createBridge(child);
+    this.queueState = { steering: [], followUp: [] };
+    // 队列状态跟踪（fork get_queue 的替代来源，见 queueState 注释）
+    this.queueTrackerOff?.();
+    this.queueTrackerOff = this.onEvent((event) => {
+      if (event.type === "queue_update" && Array.isArray(event.steering) && Array.isArray(event.followUp)) {
+        this.queueState = {
+          steering: [...event.steering],
+          followUp: [...event.followUp],
+        };
+      }
+    });
 
     child.stdout?.on("data", (chunk: Buffer) => this.onStdout(chunk));
     child.stderr?.on("data", (chunk: Buffer) => {
@@ -458,6 +546,87 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       });
     }
     return null;
+  }
+
+  // ── `__host` 控制通道（extensions/_host 的 fork-only RPC 面）──
+
+  /** `__host` 扩展已加载且桥可用时调用其控制方法；否则抛显式 not implemented。 */
+  private async tryCallHost(
+    method: string,
+    params: Record<string, unknown>,
+    timeoutMs?: number,
+  ): Promise<HostReply> {
+    const bridge = this.bridge;
+    if (!bridge || !bridge.hasChannel(HOST_CONTROL_CHANNEL)) {
+      notImplemented(`${method} (the _host extension is not loaded)`);
+    }
+    const reply = await bridge.call(HOST_CONTROL_CHANNEL, method, params, timeoutMs);
+    if (typeof reply !== "object" || reply === null) {
+      return { ok: false, error: `unexpected reply shape from __host ${method}` };
+    }
+    return reply as HostReply;
+  }
+
+  /**
+   * 命令上下文引导：`__host` 的 navigate_tree / reload 需要
+   * ExtensionCommandContext（只在 registerCommand 处理器参数上）。上游 prompt
+   * 对命中扩展命令的 "/" 输入立即执行命令并落定 disposition "handled"，不触发
+   * 模型回合。
+   */
+  private async bootstrapHostCommandContext(): Promise<void> {
+    await this.request("prompt", { message: "/__host_bootstrap" }, 60_000);
+  }
+
+  /**
+   * 调用 `__host` 控制方法并解包 reply。失败语义与上游 RPC 一致：
+   * `{ok:false, error}` → throw Error(error)（fork rpc-mode 的
+   * error(id, command, message) 在客户端同样转成 throw）；`ctxMissing` 标记
+   * （扩展还没拿到命令上下文）先引导一次再重试。data 按 fork RPC 的原样返回
+   * （可能为 null，例如 get_file_diff 无 diff 时）。
+   */
+  private async callHostData(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs?: number,
+  ): Promise<unknown> {
+    let reply = await this.tryCallHost(method, params, timeoutMs);
+    if (reply.ctxMissing === true) {
+      await this.bootstrapHostCommandContext();
+      reply = await this.tryCallHost(method, params, timeoutMs);
+    }
+    if (reply.ok !== true) {
+      throw new Error(
+        `upstream backend: __host ${method} failed: ${String(reply.error ?? "unexpected reply shape")}`,
+      );
+    }
+    return reply.data;
+  }
+
+  /** callHostData 的对象形状版（void 成功 / 遗留调用方）。 */
+  private async callHost(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs?: number,
+  ): Promise<Record<string, unknown>> {
+    const data = await this.callHostData(method, params, timeoutMs);
+    return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
+  }
+
+  /**
+   * getExtensions 的 -e 清单（app 实际 spawn 传入的扩展入口）：从 extraArgs
+   * 的 `-e <path>` 对里取。这是合成数据的一部分：扩展名/路径是事实（进程真的
+   * 加载了它们），但 fork 的每扩展注册面（tools/commands/events/channels）
+   * 上游无法按扩展归属。
+   */
+  private spawnExtensionPaths(): string[] {
+    const args = this.clientOptions.extraArgs ?? [];
+    const paths: string[] = [];
+    for (let index = 0; index < args.length; index++) {
+      if (args[index] === "-e" && index + 1 < args.length) {
+        paths.push(args[index + 1] as string);
+      }
+    }
+    return paths;
   }
 
   private nextId(): string {
@@ -842,9 +1011,10 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     const bridge = new UpstreamBridge(transport, {
       onClose: () => {
         // 桥关闭：清掉桥来源的 UI 请求记账（stdout 来源的不受影响）；
-        // 权限档位缓存同时失效（CLI 退出后没有真相源）。
+        // 权限档位缓存与队列缓存同时失效（CLI 退出后没有真相源）。
         this.uiChannel.resetBridge();
         this.permissionModeCache = null;
+        this.queueState = { steering: [], followUp: [] };
       },
     });
     // 桥上的 fork 私有 UI 请求（保留 channel __ui，见 upstream-ui.ts）：
@@ -898,7 +1068,361 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     this.uiChannel.respondUI(requestId, response);
   }
 
-  // ── fork-only：显式未实现（调用即抛，缺口可见） ──
+  // ── fork-only 命令的上游还原（`__host` 控制通道 / 上游命令 / app 侧合成）──
+  //
+  // 明确保持 not implemented（fork 有、上游 1.6.1 做不到，不伪造假成功）：
+  //  - continue：fork agent.continue() 从中断处续跑；上游 AgentSession 没有
+  //    continue 入口（agent 循环只在 prompt/steer 时续）。
+  //  - setCwd：fork runtimeHost.setCwd 重挂 workspace；上游 cwd 来自 spawn 且
+  //    固定（ctx.cwd 是 runner 的只读值，扩展 API 无重挂入口）。
+  //  - deleteEntries / summarizeEntries：fork 写 deletion / segment_summary 会话
+  //    条目（SessionManager.appendDeletion / appendSegmentSummary）并重建上下文；
+  //    上游 SessionManager 没有这两种条目类型，直接补写 JSONL 对运行中的进程
+  //    不可见（get_entries 走内存树），UI reload 会与运行时状态互相矛盾。
+  //  - switchAgent：fork applyAgentConfig 重建系统提示词、写 agent_change 条目、
+  //    施加 tools/thinking/tier；上游没有系统提示词覆盖 API，也没有 agent_change
+  //    条目类型。只读面（getAgents/getAgentDetail/getCurrentAgent/
+  //    getLatestAgentChange/getAgentsFiles）已由 `__host` 提供。
+  //  - promoteQueuedFollowUp / clearQueue(item)：fork 按 index+text 精确操作单个
+  //    队列项；上游队列在 AgentSession 私有字段里，RPC 只有全清（clear_queue），
+  //    扩展 API 看不到队列。
+  //  - toggleMcpServer / restartMcpServer：fork 的 McpManager 在 CLI 内存里重连/
+  //    断开 mcp.json 服务器；上游 mcp.json 连接归内置 MCP 扩展管，扩展 API 没有
+  //    重连入口（registerMcpServer 只覆盖扩展自己注册的服务器）。
+  //  - getTierModels / setTierModels：档位映射已收口为 app 层存储（会话覆盖配置），
+  //    不归运行时。
+  //  - sendRemoteToolResult：远程工具回调协议在本后端没有来源。
+
+  /** fork get_settings（scope 级原始设置文件内容）→ `__host get_settings`。 */
+  async getSettings(scope?: SettingsScope): Promise<SettingsResult> {
+    const data = await this.callHost("get_settings", { scope });
+    return data as SettingsResult;
+  }
+
+  /** fork set_settings（深合并写入对应 scope 的设置文件）→ `__host set_settings`。 */
+  async setSettings(settings: SettingsPatch, scope?: SettingsScope): Promise<void> {
+    await this.callHost("set_settings", { settings, scope });
+  }
+
+  /**
+   * fork reload（重载扩展/技能/prompts）→ `__host reload`（需要命令上下文，
+   * callHost 会按需引导）。reload 后扩展工厂重跑，`__host`/`__app`/`__ui` 通道
+   * 重新 hello（同名替换），fd3 桥不断；命令上下文槽随新模块重置，这里重新
+   * 引导一次，后续 navigateTree 等不用再付一次引导往返。
+   */
+  async reload(): Promise<void> {
+    await this.callHost("reload");
+    this.permissionModeCache = null;
+    if (this.bridge?.hasChannel(HOST_CONTROL_CHANNEL)) {
+      await this.bootstrapHostCommandContext().catch((err: unknown) => {
+        log.debug("[upstream] __host re-bootstrap after reload failed", {
+          err: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }
+  }
+
+  /** fork get_skills → `__host get_skills`（loadSkills：用户 + 项目默认目录）。 */
+  async getSkills(): Promise<Awaited<ResultOf<"getSkills">>> {
+    const data = await this.callHost("get_skills");
+    return (Array.isArray(data.skills) ? data.skills : []) as Awaited<ResultOf<"getSkills">>;
+  }
+
+  /**
+   * fork get_extensions → `__host get_extensions`（按 sourceInfo.path 分组的
+   * tools/commands）∪ spawn `-e` 清单合成条目。合成数据：`-e` 里的路径是进程
+   * 真实加载的扩展，但每扩展的注册面（fork 的 eventNames/channelNames/
+   * permissionProviderNames）上游无法按扩展归属，channelNames 只有 `__host`
+   * 自己的条目如实填写。
+   */
+  async getExtensions(): Promise<Awaited<ResultOf<"getExtensions">>> {
+    const data = await this.callHost("get_extensions");
+    const reported = Array.isArray(data.extensions)
+      ? (data.extensions as Array<Record<string, unknown>>)
+      : [];
+    const knownPaths = new Set(reported.map((entry) => String(entry.path)));
+    const merged = [...reported.map(toRpcExtension)];
+    for (const spawnPath of this.spawnExtensionPaths()) {
+      if (knownPaths.has(spawnPath)) continue;
+      knownPaths.add(spawnPath);
+      merged.push({
+        path: spawnPath,
+        resolvedPath: spawnPath,
+        // 合成 sourceInfo：app spawn 清单里的扩展没有上游 sourceInfo 事实
+        sourceInfo: { path: spawnPath, source: "app", scope: "user", origin: "file" },
+        toolNames: [],
+        commandNames: [],
+        channelNames: [],
+        eventNames: [],
+        permissionProviderNames: [],
+      });
+    }
+    return merged;
+  }
+
+  /** fork get_tools（扩展注册的工具）→ `__host get_tools`。 */
+  async getTools(): Promise<Awaited<ResultOf<"getTools">>> {
+    const data = await this.callHost("get_tools");
+    return (Array.isArray(data.tools) ? data.tools : []) as Awaited<ResultOf<"getTools">>;
+  }
+
+  /** fork get_all_tools（全部工具含 builtin）→ `__host get_all_tools`。 */
+  async getAllTools(): Promise<Awaited<ResultOf<"getAllTools">>> {
+    const data = await this.callHost("get_all_tools");
+    return (Array.isArray(data.tools) ? data.tools : []) as Awaited<ResultOf<"getAllTools">>;
+  }
+
+  /** fork get_active_tools → `__host get_active_tools`。 */
+  async getActiveTools(): Promise<Awaited<ResultOf<"getActiveTools">>> {
+    const data = await this.callHost("get_active_tools");
+    return (Array.isArray(data.toolNames) ? data.toolNames : []) as Awaited<ResultOf<"getActiveTools">>;
+  }
+
+  /** fork set_active_tools → `__host set_active_tools`。 */
+  async setActiveTools(toolNames: string[]): Promise<void> {
+    await this.callHost("set_active_tools", { toolNames });
+  }
+
+  /** fork get_flags → `__host get_flags`（本扩展没有注册 flag，恒为空表）。 */
+  async getFlags(): Promise<Awaited<ResultOf<"getFlags">>> {
+    const data = await this.callHost("get_flags");
+    return (Array.isArray(data.flags) ? data.flags : []) as Awaited<ResultOf<"getFlags">>;
+  }
+
+  /** fork get_flag_values → `__host get_flag_values`（setFlag 写过的运行时值）。 */
+  async getFlagValues(): Promise<Awaited<ResultOf<"getFlagValues">>> {
+    const data = await this.callHost("get_flag_values");
+    return (typeof data.values === "object" && data.values !== null
+      ? data.values
+      : {}) as Awaited<ResultOf<"getFlagValues">>;
+  }
+
+  /** fork set_flag（运行时值 + extension_toggled 系统事件）→ `__host set_flag`。 */
+  async setFlag(name: string, value: boolean | string): Promise<void> {
+    await this.callHost("set_flag", { name, value });
+  }
+
+  /** fork get_mcp_servers → `__host get_mcp_servers`（工具 + 配置合成，见扩展侧）。 */
+  async getMcpServers(): Promise<Awaited<ResultOf<"getMcpServers">>> {
+    const data = await this.callHost("get_mcp_servers");
+    return (Array.isArray(data.servers) ? data.servers : []) as Awaited<ResultOf<"getMcpServers">>;
+  }
+
+  /**
+   * fork get_queue 的替代来源：上游没有 get_queue 命令，但每次队列变化都发
+   * `queue_update` 事件（steering/followUp 与 fork 同形），适配器从事件维护
+   * 状态（见 start() 的跟踪器）。初始化为空队列——上游进程内队列只可能非空
+   * 在事件之后。
+   */
+  async getQueue(): Promise<QueueState> {
+    return { steering: [...this.queueState.steering], followUp: [...this.queueState.followUp] };
+  }
+
+  /** fork clear_queue（无 item，全清并返回清掉的项）→ 上游 clear_queue 命令。 */
+  async clearQueue(item?: Parameters<RuntimeClientAPI["clearQueue"]>[0]): Promise<QueueState> {
+    if (item) {
+      notImplemented("clearQueue(item) (upstream queue ops are all-or-nothing)");
+    }
+    const data = await this.request<Record<string, unknown>>("clear_queue");
+    const steering = Array.isArray(data?.steering) ? (data.steering as string[]) : [];
+    const followUp = Array.isArray(data?.followUp) ? (data.followUp as string[]) : [];
+    this.queueState = { steering: [], followUp: [] };
+    return { steering, followUp };
+  }
+
+  /** fork abort_retry → 上游 abort_retry 命令（同语义同形状：无数据成功）。 */
+  async abortRetry(): Promise<void> {
+    await this.request("abort_retry");
+  }
+
+  /**
+   * fork navigate_tree（对话回滚 + 文件回滚一个动作，skipFiles 只回滚对话）
+   * → `__host navigate_tree`。扩展侧照搬 fork 的新叶子计算、user-message
+   * 保护和 editorText 提取；上游 ctx.navigateTree 只管树 + 摘要，文件恢复由
+   * file-snapshot 扩展的 session_tree 处理器承担（skipFiles 经
+   * _compat/host-navigation 的全进程标志抑制）。
+   */
+  async navigateTree(
+    targetId: string,
+    options?: NavigateOptions,
+  ): Promise<Awaited<ResultOf<"navigateTree">>> {
+    const data = await this.callHost("navigate_tree", {
+      targetId,
+      ...(options?.summarize !== undefined ? { summarize: options.summarize } : {}),
+      ...(options?.customInstructions !== undefined
+        ? { customInstructions: options.customInstructions }
+        : {}),
+      ...(options?.replaceInstructions !== undefined
+        ? { replaceInstructions: options.replaceInstructions }
+        : {}),
+      ...(options?.label !== undefined ? { label: options.label } : {}),
+      ...(options?.skipFiles !== undefined ? { skipFiles: options.skipFiles } : {}),
+    });
+    return {
+      cancelled: data.cancelled === true,
+      ...(typeof data.editorText === "string" ? { editorText: data.editorText } : {}),
+      newLeafId: typeof data.newLeafId === "string" ? data.newLeafId : null,
+      ...(typeof data.reason === "string" ? { reason: data.reason } : {}),
+    };
+  }
+
+  /** fork rollback_preview（restoreFiles preview:true）→ `__host rollback_preview`。 */
+  async previewRollback(targetId: string): Promise<RollbackPreview> {
+    const data = await this.callHost("rollback_preview", { targetId });
+    return {
+      restored: asStringArray(data.restored),
+      deleted: asStringArray(data.deleted),
+      skipped: asStringArray(data.skipped),
+      dirty: asStringArray(data.dirty),
+      forceRestored: asStringArray(data.forceRestored),
+    };
+  }
+
+  /** fork get_modified_files → `__host get_modified_files`（fork 三分支语义）。 */
+  async getModifiedFiles(options?: ModifiedFilesOptions): Promise<ModifiedFiles> {
+    const data = await this.callHost("get_modified_files", {
+      ...(options?.fromEntryId !== undefined ? { fromEntryId: options.fromEntryId } : {}),
+      ...(options?.toEntryId !== undefined ? { toEntryId: options.toEntryId } : {}),
+      ...(options?.toTurnIndex !== undefined ? { toTurnIndex: options.toTurnIndex } : {}),
+      ...(options?.fromTurnIndex !== undefined ? { fromTurnIndex: options.fromTurnIndex } : {}),
+      ...(options?.toUserMsgEntryId !== undefined
+        ? { toUserMsgEntryId: options.toUserMsgEntryId }
+        : {}),
+    });
+    return {
+      files: (Array.isArray(data.files) ? data.files : []) as ModifiedFiles["files"],
+      resolvedFromEntryId: typeof data.resolvedFromEntryId === "string" ? data.resolvedFromEntryId : null,
+      ...(data.targetTreeHash !== undefined
+        ? { targetTreeHash: typeof data.targetTreeHash === "string" ? data.targetTreeHash : null }
+        : {}),
+    };
+  }
+
+  /** fork get_file_diff → `__host get_file_diff`（diff 或 null，fork 同形）。 */
+  getFileDiff = async (options: {
+    filePath: string;
+    fromHash?: string;
+    toHash?: string;
+  }): Promise<FileDiff> => {
+    const data = await this.callHostData("get_file_diff", {
+      filePath: options.filePath,
+      ...(options.fromHash !== undefined ? { fromHash: options.fromHash } : {}),
+      ...(options.toHash !== undefined ? { toHash: options.toHash } : {}),
+    });
+    if (data === null || data === undefined || typeof data !== "object") return null;
+    const record = data as Record<string, unknown>;
+    return {
+      path: String(record.path ?? ""),
+      oldContent: typeof record.oldContent === "string" ? record.oldContent : null,
+      newContent: typeof record.newContent === "string" ? record.newContent : null,
+      unifiedDiff: String(record.unifiedDiff ?? ""),
+    };
+  };
+
+  /** fork get_batch_diffs → `__host get_batch_diffs`（batch 结果本体，fork 同形）。 */
+  async getBatchDiffs(options?: { fromEntryId?: string; toEntryId?: string }): Promise<BatchDiffs> {
+    const data = await this.callHostData("get_batch_diffs", {
+      ...(options?.fromEntryId !== undefined ? { fromEntryId: options.fromEntryId } : {}),
+      ...(options?.toEntryId !== undefined ? { toEntryId: options.toEntryId } : {}),
+    });
+    return toBatchDiffs(data);
+  }
+
+  /** fork get_file_history → `__host get_file_history`。 */
+  async getFileHistory(options: { filePath: string }): Promise<FileHistory> {
+    const data = await this.callHost("get_file_history", { filePath: options.filePath });
+    return {
+      history: (Array.isArray(data.history) ? data.history : []) as FileHistory["history"],
+    };
+  }
+
+  /**
+   * fork append_system_event → `__host append_system_event`。落盘形态差异见
+   * extensions/_host/index.ts 的 appendSystemEventEntry 注释（上游没有
+   * system_event 条目类型，落 custom 条目；customType "system_event" 的投影
+   * 形状与 fork 一致）。
+   */
+  async appendSystemEvent(options: {
+    eventType: SystemEventType;
+    eventLabel: string;
+    data?: Record<string, unknown>;
+    display?: boolean;
+  }): Promise<Awaited<ResultOf<"appendSystemEvent">>> {
+    const data = await this.callHost("append_system_event", {
+      eventType: options.eventType,
+      eventLabel: options.eventLabel,
+      ...(options.data !== undefined ? { data: options.data } : {}),
+      ...(options.display !== undefined ? { display: options.display } : {}),
+    });
+    return { entryId: typeof data.entryId === "string" ? data.entryId : "" };
+  }
+
+  /** fork get_system_prompt → `__host get_system_prompt`（appendSystemPrompt 恒 []）。 */
+  async getSystemPrompt(): Promise<SystemPromptResult> {
+    const data = await this.callHost("get_system_prompt");
+    return {
+      systemPrompt: typeof data.systemPrompt === "string" ? data.systemPrompt : "",
+      appendSystemPrompt: Array.isArray(data.appendSystemPrompt)
+        ? (data.appendSystemPrompt as string[])
+        : [],
+    };
+  }
+
+  /** fork get_agents → `__host get_agents`（builtins + 用户/项目 .md 发现）。 */
+  async getAgents(): Promise<Awaited<ResultOf<"getAgents">>> {
+    const data = await this.callHost("get_agents");
+    return (Array.isArray(data.agents) ? data.agents : []) as Awaited<ResultOf<"getAgents">>;
+  }
+
+  /** fork get_agent_detail → `__host get_agent_detail`（找不到按 fork 抛错）。 */
+  async getAgentDetail(agentName: string): Promise<Awaited<ResultOf<"getAgentDetail">>> {
+    const data = await this.callHost("get_agent_detail", { agentName });
+    return data.agent as Awaited<ResultOf<"getAgentDetail">>;
+  }
+
+  /**
+   * fork get_current_agent → `__host get_current_agent`（进程内存态，默认
+   * "build"；switch_agent 未在上游提供，fork 同场景（不切换）同值）。
+   */
+  async getCurrentAgent(): Promise<Awaited<ResultOf<"getCurrentAgent">>> {
+    const data = await this.callHost("get_current_agent");
+    return { agentName: typeof data.agentName === "string" ? data.agentName : "build" };
+  }
+
+  /** fork get_latest_agent_change → `__host get_latest_agent_change`（无则 null）。 */
+  async getLatestAgentChange(): Promise<Awaited<ResultOf<"getLatestAgentChange">>> {
+    const data = await this.callHostData("get_latest_agent_change");
+    if (data === null || data === undefined || typeof data !== "object") return null;
+    const record = data as Record<string, unknown>;
+    return {
+      agentName: String(record.agentName ?? ""),
+      ...(record.agentConfig !== undefined ? { agentConfig: record.agentConfig } : {}),
+      timestamp: String(record.timestamp ?? ""),
+    };
+  }
+
+  /** fork get_agents_files（AGENTS.md/CLAUDE.md 上下文文件）→ `__host get_agents_files`。 */
+  async getAgentsFiles(): Promise<Awaited<ResultOf<"getAgentsFiles">>> {
+    const data = await this.callHost("get_agents_files");
+    return (Array.isArray(data.agentsFiles) ? data.agentsFiles : []) as Awaited<ResultOf<"getAgentsFiles">>;
+  }
+
+  /** fork copy_fork（分支复制到新会话文件，不切换）→ `__host copy_fork`。 */
+  async copyFork(
+    entryId: string,
+    options?: {
+      compact?: boolean;
+    },
+  ): Promise<Awaited<ResultOf<"copyFork">>> {
+    const data = await this.callHost("copy_fork", {
+      entryId,
+      ...(options?.compact !== undefined ? { compact: options.compact } : {}),
+    });
+    return {
+      ...(typeof data.newSessionFile === "string" ? { newSessionFile: data.newSessionFile } : {}),
+      ...(typeof data.newSessionId === "string" ? { newSessionId: data.newSessionId } : {}),
+    };
+  }
 
   /**
    * fork RPC `set_permission_mode` 的替代通道：权限扩展的 `__app` 控制方法
@@ -916,127 +1440,54 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     return { mode: reply.mode };
   }
 
+  // ── 明确保持 not implemented 的 fork-only 命令（原因见本节顶部注释）──
+
   async continue(): Promise<never> {
-    notImplemented("continue");
+    notImplemented("continue (fork resumes from the interrupted run; upstream has no continue entry)");
   }
   async getTierModels(): Promise<never> {
-    notImplemented("getTierModels");
+    notImplemented("getTierModels (tier mapping is app-layer state; not a runtime concern)");
   }
   async setTierModels(): Promise<never> {
-    notImplemented("setTierModels");
-  }
-  async abortRetry(): Promise<never> {
-    notImplemented("abortRetry");
-  }
-  async copyFork(): Promise<never> {
-    notImplemented("copyFork");
-  }
-  async navigateTree(): Promise<never> {
-    notImplemented("navigateTree");
-  }
-  async previewRollback(): Promise<never> {
-    notImplemented("previewRollback");
+    notImplemented("setTierModels (tier mapping is app-layer state; not a runtime concern)");
   }
   async deleteEntries(): Promise<never> {
-    notImplemented("deleteEntries");
+    notImplemented(
+      "deleteEntries (upstream SessionManager has no deletion entry type; a raw JSONL write is invisible to the running process)",
+    );
   }
   async summarizeEntries(): Promise<never> {
-    notImplemented("summarizeEntries");
-  }
-  async appendSystemEvent(): Promise<never> {
-    notImplemented("appendSystemEvent");
-  }
-  async getModifiedFiles(): Promise<never> {
-    notImplemented("getModifiedFiles");
-  }
-  getFileDiff = async (): Promise<never> => {
-    notImplemented("getFileDiff");
-  };
-  async getBatchDiffs(): Promise<never> {
-    notImplemented("getBatchDiffs");
-  }
-  async getFileHistory(): Promise<never> {
-    notImplemented("getFileHistory");
-  }
-  async getSkills(): Promise<never> {
-    notImplemented("getSkills");
-  }
-  async getExtensions(): Promise<never> {
-    notImplemented("getExtensions");
-  }
-  async getTools(): Promise<never> {
-    notImplemented("getTools");
-  }
-  async getAllTools(): Promise<never> {
-    notImplemented("getAllTools");
-  }
-  async getSettings(): Promise<never> {
-    notImplemented("getSettings");
-  }
-  async setSettings(): Promise<never> {
-    notImplemented("setSettings");
-  }
-  async getSystemPrompt(): Promise<never> {
-    notImplemented("getSystemPrompt");
-  }
-  async getActiveTools(): Promise<never> {
-    notImplemented("getActiveTools");
-  }
-  async setActiveTools(): Promise<never> {
-    notImplemented("setActiveTools");
-  }
-  async getQueue(): Promise<never> {
-    notImplemented("getQueue");
-  }
-  async clearQueue(): Promise<never> {
-    notImplemented("clearQueue");
+    notImplemented(
+      "summarizeEntries (upstream SessionManager has no segment_summary entry type; a raw JSONL write is invisible to the running process)",
+    );
   }
   async promoteQueuedFollowUp(): Promise<never> {
-    notImplemented("promoteQueuedFollowUp");
-  }
-  async getFlags(): Promise<never> {
-    notImplemented("getFlags");
-  }
-  async getFlagValues(): Promise<never> {
-    notImplemented("getFlagValues");
-  }
-  async setFlag(): Promise<never> {
-    notImplemented("setFlag");
-  }
-  async reload(): Promise<never> {
-    notImplemented("reload");
+    notImplemented(
+      "promoteQueuedFollowUp (upstream queues are AgentSession-private; RPC only clears all)",
+    );
   }
   async setCwd(): Promise<never> {
-    notImplemented("setCwd");
-  }
-  async getAgentsFiles(): Promise<never> {
-    notImplemented("getAgentsFiles");
-  }
-  async getAgents(): Promise<never> {
-    notImplemented("getAgents");
+    notImplemented("setCwd (upstream cwd is fixed at spawn; no workspace re-mount API)");
   }
   async switchAgent(): Promise<never> {
-    notImplemented("switchAgent");
-  }
-  async getCurrentAgent(): Promise<never> {
-    notImplemented("getCurrentAgent");
-  }
-  async getLatestAgentChange(): Promise<never> {
-    notImplemented("getLatestAgentChange");
-  }
-  async getAgentDetail(): Promise<never> {
-    notImplemented("getAgentDetail");
-  }
-  async getMcpServers(): Promise<never> {
-    notImplemented("getMcpServers");
+    notImplemented(
+      "switchAgent (fork rebuilds the system prompt and writes agent_change entries; upstream exposes neither)",
+    );
   }
   async toggleMcpServer(): Promise<never> {
-    notImplemented("toggleMcpServer");
+    notImplemented(
+      "toggleMcpServer (upstream mcp.json connections belong to the built-in MCP extension; no reconnect API)",
+    );
   }
   async restartMcpServer(): Promise<never> {
-    notImplemented("restartMcpServer");
+    notImplemented(
+      "restartMcpServer (upstream mcp.json connections belong to the built-in MCP extension; no reconnect API)",
+    );
   }
-  /** 远程工具回调在本后端没有来源：登记即丢弃，返回空退订函数。 */
+
+  /**
+   * 远程工具回调在本后端没有来源：登记即丢弃，返回空退订函数。
+   */
   onRemoteToolCall(): () => void {
     log.warn("[upstream] remote tool calls are not available on this backend");
     return () => {};
@@ -1044,6 +1495,27 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   sendRemoteToolResult(): void {
     notImplemented("sendRemoteToolResult");
   }
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+/** `__host get_extensions` 条目 → fork 形状的 RpcExtension（逐字段，不放大断言）。 */
+function toRpcExtension(record: Record<string, unknown>): RpcExtension {
+  return {
+    path: String(record.path ?? ""),
+    resolvedPath: String(record.resolvedPath ?? record.path ?? ""),
+    sourceInfo:
+      typeof record.sourceInfo === "object" && record.sourceInfo !== null
+        ? (record.sourceInfo as RpcExtension["sourceInfo"])
+        : {},
+    toolNames: asStringArray(record.toolNames),
+    commandNames: asStringArray(record.commandNames),
+    channelNames: asStringArray(record.channelNames),
+    eventNames: asStringArray(record.eventNames),
+    permissionProviderNames: asStringArray(record.permissionProviderNames),
+  };
 }
 
 /** 接缝转换：UpstreamRpcClient 结构上就是 RuntimeClientAPI，不需要强转。 */
