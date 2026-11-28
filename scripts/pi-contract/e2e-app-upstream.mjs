@@ -166,7 +166,10 @@ async function main() {
   const appConfigDir = path.join(testDir, "appconfig");
   const projectPath = path.join(testDir, "project");
   const logDir = path.join(testDir, "logs");
-  for (const dir of [agentDir, appConfigDir, projectPath, logDir]) {
+  // 隔离 HOME：pi-hooks（ext-b4）读 ~/.claude、~/.pi/agent 下的 hooks 配置并在
+  // 事件触发时执行命令；lsp 读 ~/.pi/lsp.json。空 HOME 保证两者都不可达。
+  const isolatedHome = path.join(testDir, "home");
+  for (const dir of [agentDir, appConfigDir, projectPath, logDir, isolatedHome]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
   writeFileSync(path.join(projectPath, "README.md"), "# upstream e2e\n");
@@ -210,6 +213,10 @@ async function main() {
         const { PI_BACKEND: _stripped, ...rest } = process.env;
         return rest;
       })(),
+      // ext-b4 起 pi-hooks 会读 ~/.claude/settings.json 等 hooks 配置来源并在
+      // 对应事件时执行 hook 命令：e2e 必须把 HOME 指到空临时目录，
+      // 绝不读取/执行用户真实的 hooks / Claude / LSP 配置。
+      HOME: isolatedHome,
       PORT: String(port),
       AUTH_TOKEN: token,
       PI_WARM_POOL: "off",
@@ -241,7 +248,9 @@ async function main() {
 
   try {
     await waitTcpReady(`http://127.0.0.1:${port}/`, READY_TIMEOUT_MS, "app server");
-    console.log(`=== app server ready (port ${port}, backend=default(upstream), pid ${server.pid}) ===`);
+    console.log(
+      `=== app server ready (port ${port}, backend=default(upstream), pid ${server.pid}) ===`,
+    );
 
     ws = await wsConnect(`ws://127.0.0.1:${port}/ws?token=${token}`);
     ok("ws connect", true);
@@ -280,7 +289,8 @@ async function main() {
       caps?.backend === "upstream",
       JSON.stringify(caps?.backend),
     );
-    // ext-b2 起 app 自带 file-review / file-snapshot 两个扩展（fd3 桥），
+    // ext-b2 起 app 自带 file-review / file-snapshot 两个扩展（fd3 桥）；
+    // ext-b4 再加 rules-engine / pi-hooks（channel 名 hooks）/ lsp 三个。
     // 其余 channel 仍应不可用（面板按能力显隐）。
     const capsValues = Object.values(caps?.channels ?? {});
     const availableChannels = Object.entries(caps?.channels ?? {})
@@ -288,9 +298,10 @@ async function main() {
       .map(([name]) => name)
       .sort();
     ok(
-      "channels: file-review/file-snapshot available，其余不可用",
+      "channels: file-review/file-snapshot/rules-engine/hooks/lsp available，其余不可用",
       capsValues.length > 0 &&
-        JSON.stringify(availableChannels) === JSON.stringify(["file-review", "file-snapshot"]) &&
+        JSON.stringify(availableChannels) ===
+          JSON.stringify(["file-review", "file-snapshot", "hooks", "lsp", "rules-engine"]) &&
         capsValues.every((c) => typeof c.available === "boolean"),
     );
 
