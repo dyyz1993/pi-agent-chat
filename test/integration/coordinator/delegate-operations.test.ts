@@ -2,9 +2,11 @@
  * @vitest-environment node
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { join } from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { getProjectSessionDir } from "../../../src/shared/lib/pi-agent-paths";
 
 const mocks = vi.hoisted(() => ({
   getRemoteProjectByPath: vi.fn(),
@@ -364,8 +366,11 @@ describe("coordinator delegate operations", () => {
     const targetProjectPath = mkdtempSync(join(tmpdir(), "pi-delegate-cross-target-"));
     const parentSessionPath = join(parentDir, "parent.jsonl");
     writeFileSync(parentSessionPath, '{"type":"session"}\n', "utf-8");
-    const encodedTarget = "--" + targetProjectPath.replace(/^\//, "").replace(/\//g, "-") + "--";
-    const targetSessionDir = join(homedir(), ".pi", "agent", "sessions", encodedTarget);
+    // 子会话目录跟着 PI_CODING_AGENT_DIR（目标项目的会话桶）。以前这里拼的是
+    // join(homedir(), ".pi", "agent", "sessions", …)，子会话写进的是用户真实的会话目录。
+    const agentDir = mkdtempSync(join(tmpdir(), "pi-delegate-cross-agent-"));
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+    const targetSessionDir = getProjectSessionDir(targetProjectPath);
     const childSessionPath = join(targetSessionDir, "child-cross.jsonl");
 
     const parentChildMap = new Map<string, Set<string>>();
@@ -447,7 +452,8 @@ describe("coordinator delegate operations", () => {
         delegateType: "coordinator",
       });
     } finally {
-      rmSync(targetSessionDir, { recursive: true, force: true });
+      vi.unstubAllEnvs();
+      rmSync(agentDir, { recursive: true, force: true });
     }
   });
 

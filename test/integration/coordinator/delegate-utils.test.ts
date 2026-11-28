@@ -4,7 +4,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import * as os from "os";
 import * as path from "path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { getProjectSessionDir } from "../../../src/shared/lib/pi-agent-paths";
 
 import {
   buildDelegateReplyParams,
@@ -54,23 +56,32 @@ describe("coordinator delegate utils", () => {
     });
   });
 
-  it("places cross-project delegate sessions in the global encoded sessions directory", () => {
-    const homeDir = makeTempDir();
+  it("places cross-project delegate sessions in the target project's bucket under the configured agent dir", () => {
+    // 跨项目子会话的目录必须跟着 PI_CODING_AGENT_DIR（getProjectSessionDir），否则在
+    // worktree / 自定义 agent 目录的部署里，子会话写进了用户真实的 ~/.pi/agent/sessions，
+    // 而 session.create 的扫描（按配置的 agent 目录找）根本看不到它。
+    const agentDir = path.join(makeTempDir(), ".pi", "agent");
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+    try {
+      const result = resolveDelegateSessionPaths({
+        parentProjectPath: "/repo/app",
+        parentSessionPath: "/repo/app/.pi/parent.jsonl",
+        rawProjectPath: "/other/project",
+        newSessionId: "sess_cross",
+      });
 
-    const result = resolveDelegateSessionPaths({
-      parentProjectPath: "/repo/app",
-      parentSessionPath: "/repo/app/.pi/parent.jsonl",
-      rawProjectPath: "/other/project",
-      newSessionId: "sess_cross",
-      homeDir,
-    });
-
-    expect(result.projectPath).toBe("/other/project");
-    expect(result.isCrossProject).toBe(true);
-    expect(result.sessionPath).toBe(
-      path.join(homeDir, ".pi", "agent", "sessions", "--other-project--", "sess_cross.jsonl"),
-    );
-    expect(existsSync(path.dirname(result.sessionPath))).toBe(true);
+      expect(result.projectPath).toBe("/other/project");
+      expect(result.isCrossProject).toBe(true);
+      expect(result.sessionPath).toBe(
+        path.join(agentDir, "sessions", "--other-project--", "sess_cross.jsonl"),
+      );
+      expect(result.sessionPath).toBe(
+        path.join(getProjectSessionDir("/other/project"), "sess_cross.jsonl"),
+      );
+      expect(existsSync(path.dirname(result.sessionPath))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("writes delegate session header and delegate_info entries", async () => {
@@ -168,9 +179,17 @@ describe("coordinator delegate utils", () => {
         forkFilePath,
         [
           JSON.stringify({ type: "session", version: 3, id: "orig-123", cwd: "/repo" }),
-          JSON.stringify({ type: "delegate_info", delegateParentSessionId: "orig-parent", delegateType: "fork" }),
+          JSON.stringify({
+            type: "delegate_info",
+            delegateParentSessionId: "orig-parent",
+            delegateType: "fork",
+          }),
           JSON.stringify({ type: "message", id: "msg1", role: "user", content: "hello" }),
-          JSON.stringify({ type: "delegate_info", delegateParentSessionId: "orig-parent-2", delegateType: "delegate" }),
+          JSON.stringify({
+            type: "delegate_info",
+            delegateParentSessionId: "orig-parent-2",
+            delegateType: "delegate",
+          }),
           JSON.stringify({ type: "message", id: "msg2", role: "assistant", content: "world" }),
         ].join("\n") + "\n",
         "utf-8",
@@ -199,9 +218,7 @@ describe("coordinator delegate utils", () => {
       prepareForkedSession(forkFilePath, forkedSessionId);
 
       const lines = readFileSync(forkFilePath, "utf-8").trim().split("\n");
-      const sessionInfo = lines
-        .map((l) => JSON.parse(l))
-        .find((e) => e.type === "session_info");
+      const sessionInfo = lines.map((l) => JSON.parse(l)).find((e) => e.type === "session_info");
       expect(sessionInfo.name).toContain("Fork");
       expect(sessionInfo.name).toContain("GLM 模型配置问题分析");
     });
@@ -294,7 +311,8 @@ describe("coordinator delegate utils", () => {
         agent: "reviewer",
         projectPath: "/repo/pi-agent-chat",
         replyMode: "interrupt",
-        params: '{"title":"子任务 \\"A\\"","agent":"reviewer","projectPath":"/repo/pi-agent-chat","replyMode":"interrupt"}',
+        params:
+          '{"title":"子任务 \\"A\\"","agent":"reviewer","projectPath":"/repo/pi-agent-chat","replyMode":"interrupt"}',
       }),
     ).toContain(
       `task="检查 &quot;hooks&quot;" agent="reviewer" projectPath="/repo/pi-agent-chat" replyMode="interrupt" params="{&quot;title&quot;:&quot;子任务 \\&quot;A\\&quot;&quot;,&quot;agent&quot;:&quot;reviewer&quot;,&quot;projectPath&quot;:&quot;/repo/pi-agent-chat&quot;,&quot;replyMode&quot;:&quot;interrupt&quot;}"`,

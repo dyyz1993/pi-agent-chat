@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { writeFile } from "fs/promises";
-import * as os from "os";
 import * as path from "path";
+
+import { getProjectSessionDir } from "../lib/pi-agent-paths";
 
 export type DelegateSessionType = "coordinator" | "subagent";
 export type CoordinatorSessionCreatedDelegateType = DelegateSessionType | "fork";
@@ -46,22 +47,18 @@ export function resolveDelegateSessionPaths(options: {
   parentSessionPath: string;
   newSessionId: string;
   rawProjectPath?: string;
-  homeDir?: string;
 }): DelegateSessionPaths {
   const projectPath = options.rawProjectPath ?? options.parentProjectPath;
   const isCrossProject =
     Boolean(options.rawProjectPath) && options.rawProjectPath !== options.parentProjectPath;
+  // 跨项目子会话放进目标项目的会话桶，目录跟着 PI_CODING_AGENT_DIR 走——和
+  // session.create / project.scanSessions 用的是同一个 helper，写在哪里就从哪里找得到。
+  // 以前这里手拼 os.homedir()/.pi/agent/sessions：worktree 这类自定义 agent 目录的
+  // 部署里，子会话被写进了用户真实的 ~/.pi/agent/sessions，扫描却找不到它。
   let sessionDir: string;
 
   if (isCrossProject) {
-    const encodedTarget = "--" + projectPath.replace(/^\//, "").replace(/\//g, "-") + "--";
-    sessionDir = path.join(
-      options.homeDir ?? os.homedir(),
-      ".pi",
-      "agent",
-      "sessions",
-      encodedTarget,
-    );
+    sessionDir = getProjectSessionDir(projectPath);
     if (!existsSync(sessionDir)) mkdirSync(sessionDir, { recursive: true });
   } else {
     sessionDir = path.dirname(options.parentSessionPath);
