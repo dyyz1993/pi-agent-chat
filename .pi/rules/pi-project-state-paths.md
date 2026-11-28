@@ -4,7 +4,6 @@ severity: high
 globs:
   - "src/shared/**"
   - "src/mainview/stores/**"
-  - "../pi-momo-fork/packages/coding-agent/src/**"
 ---
 
 # Pi Project State Paths

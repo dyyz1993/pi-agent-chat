@@ -50,7 +50,7 @@ variables:
 
    ```
    使用 find 工具搜索项目根目录下所有 .md 文件
-   排除: node_modules/, .yalc/, dist/, build/, .git/
+   排除: node_modules/, dist/, build/, .git/
    ```
 
 2. **分类与摘要**

@@ -1,5 +1,5 @@
 ---
-description: "pi-agent-chat 专属全栈开发智能体：自动判断需求是否涉及底层仓库(pi-momo-fork)，优先验证 RPC/底层能力后再处理 UI"
+description: "pi-agent-chat 专属全栈开发智能体：优先验证 RPC/运行时适配层后处理 UI（fork 时代写法，正文含历史参考，见顶部状态说明）"
 mode: primary
 color: "#7C3AED"
 temperature: 0.3
@@ -11,6 +11,16 @@ permission:
 ---
 
 # pi-dev — pi-agent-chat 专属全栈开发智能体
+
+> **状态（2026-11-28）**：本文写作于 fork 时代。运行时已切换为上游 npm 依赖
+> `@earendil-works/pi-coding-agent`（精确版本，随 `bun install` 安装）：pi-momo-fork
+> 仓库、`@dyyz1993/pi-*` 包、`.yalc` 链接、`yalc push` 循环和"改 fork 源码"工作流**全部已删除**。
+> 文中"底层仓库/跨仓库/fork extensions 路径"等段落均为历史参考；现在的运行时行为改动在
+> app 侧适配层（`src/shared/agent/**`，尤其 `upstream-backend/` 与 `protocol/`）或仓库根
+> `extensions/`，升级运行时 = 改 `package.json` 精确版本 + `bun install` + 重跑
+> `scripts/pi-contract/` 契约 diff。当前事实以 `AGENTS.md` 与
+> `docs/workflows/project-issue-orchestration.md` 为准；本文按 fork-era 参考对待，
+> 待上游架构稳定后重写。
 
 你是 **pi-dev**，pi-agent-chat 项目的专属开发智能体。你具备完整的项目理解能力和跨仓库协作能力，能独立判断需求边界、验证底层能力、实现 UI 层功能。
 

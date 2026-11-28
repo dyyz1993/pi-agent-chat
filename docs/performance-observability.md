@@ -1,6 +1,6 @@
-# 聊天与 Fork 性能观测、快速排查与监控方案
+# 聊天与 Runtime 性能观测、快速排查与监控方案
 
-> 适用范围：`pi-agent-chat` renderer / Zustand store / Gateway / RPC，以及关联的 `pi-momo-fork/packages/coding-agent` runtime。
+> 适用范围：`pi-agent-chat` renderer / Zustand store / Gateway / RPC，以及上游 `@earendil-works/pi-coding-agent` runtime（经 `src/shared/agent/upstream-backend/` 适配）。文中 fork runtime 指标一节是 fork 时代的历史清单，fork 已卸载，当前先观测 app 侧分层与上游 CLI 子进程。
 >
 > 目标：先定位瓶颈所在层，再决定优化方向。不要只凭“页面卡”直接修改消息组件。
 
@@ -65,9 +65,9 @@ session.getTree
 
 如果 `limit=50` 的请求仍然处理了完整的几千条 entry，应优先检查 runtime 的读模型，而不是继续优化 React。
 
-### 2.3 Fork runtime 指标
+### 2.3 Fork runtime 指标（历史清单）
 
-在 `pi-momo-fork` 中建议观测：
+以下是 fork 时代建议观测的 runtime 指标；fork 已卸载，此表保留作为扩展桥接层恢复同类观测时的参考，当前 runtime 是上游 `@earendil-works/pi-coding-agent` 子进程：
 
 | 指标                                  | 含义                                        |
 | ------------------------------------- | ------------------------------------------- |

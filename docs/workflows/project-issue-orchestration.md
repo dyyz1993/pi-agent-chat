@@ -1,15 +1,14 @@
 # Project Issue Orchestration Workflow
 
-This workflow defines how the `pi-agent-chat` project handles issues through a project-scoped leader agent, isolated worktree stacks, paired fork development, PR-style branches, review, user acceptance, and cleanup.
+This workflow defines how the `pi-agent-chat` project handles issues through a project-scoped leader agent, isolated worktree stacks, PR-style branches, review, user acceptance, and cleanup.
 
-It is intentionally project-specific. It encodes the current app repository, paired coding-agent fork, yalc/build loop, port registry, and local runtime stack rules.
+It is intentionally project-specific. It encodes the current app repository, its worktree/port registry, and local runtime stack rules. The agent runtime is the upstream npm dependency `@earendil-works/pi-coding-agent` (exact pin, installed with `bun install`) — there is no paired fork repository and no yalc loop anymore.
 
 ## Goals
 
 - Solve project issues without disturbing the user's active app session.
 - Let one leader session coordinate many issue-solving workers.
 - Run independent issues in parallel when their code paths do not conflict.
-- Keep app and fork changes paired when an issue crosses repository boundaries.
 - Produce one reviewable branch/PR-style deliverable per issue or coherent issue slice.
 - Require explicit user acceptance before merge/cleanup decisions that could hide problems.
 - Require every issue/PR-style deliverable to carry validation cases: automated tests when possible, manual acceptance cases always when user-visible behavior is affected, and evidence for what passed or remains unverified.
@@ -26,7 +25,7 @@ request through the following artifacts:
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Leader role for issue intake, splitting, dispatch, review, and cleanup | `.pi/agents/pi-issue-leader.md`                                                                                                    | Agent prompt lists intake, decompose, dispatch, track, review, user acceptance, land, and cleanup responsibilities     |
 | Worker role for one issue/slice in an isolated worktree                | `.pi/agents/pi-worktree-dev.md`                                                                                                    | Agent prompt requires worktree isolation, branch/PR-style output, validation packet, and report-back format            |
-| Worktree-isolated execution for app/fork changes                       | `docs/workflows/local-paired-worktree-stack.md`, `scripts/worktree-create.sh`, `scripts/worktree-dev.sh`                           | `./scripts/worktree-dev.sh list` plus registry/manifest files show app/fork paths, ports, config dirs, and CLI paths   |
+| Worktree-isolated execution for app changes                            | `docs/workflows/local-paired-worktree-stack.md`, `scripts/worktree-create.sh`, `scripts/worktree-dev.sh`                           | `./scripts/worktree-dev.sh list` plus registry/manifest files show app paths, ports, and config dirs                   |
 | Structured batch/worker state instead of chat-only planning            | `~/.pi/chat/worktrees/<worktree-id>/manifest.json`, `project.getWorktreeStackManifest`, `project.updateWorktreeStackOrchestration` | `bun run verify:worktree-stack` exercises manifest generation, orchestration updates, and execution context resolution |
 | PR-style deliverable per issue or coherent slice                       | This workflow plus both project agents                                                                                             | Delegate template requires branch suggestion, PR target, validation packet, and merge gate                             |
 | Merge and cleanup after accepted work                                  | This workflow section "Merge And Cleanup" plus both agent closeout rules                                                           | Cleanup targets must be listed before deletion; only owned stacks/worktrees/registry entries are removed               |
@@ -44,17 +43,14 @@ and the verification command together.
 
 ## Project Topology
 
-| Role            | Repository / worktree                               | Notes                                             |
-| --------------- | --------------------------------------------------- | ------------------------------------------------- |
-| App             | `/Users/xuyingzhou/Project/temporary/pi-agent-chat` | UI, gateway, app server, scripts, docs            |
-| Associated fork | `/Users/xuyingzhou/Project/temporary/pi-momo-fork`  | Local fork that provides `packages/coding-agent`  |
-| Fork package    | `packages/coding-agent`                             | Runtime, extensions, CLI, Agent definition parser |
-| Stack registry  | `~/.pi/chat/worktrees/registry/`                    | Port and pairing records                          |
-| Current stack   | API `3102`, Vite `5175`                             | Current interactive stack, not a global default   |
+| Role           | Repository / worktree                                | Notes                                           |
+| -------------- | ---------------------------------------------------- | ----------------------------------------------- |
+| App            | `/Users/xuyingzhou/Project/temporary/pi-agent-chat`  | UI, gateway, app server, scripts, docs          |
+| Runtime        | `@earendil-works/pi-coding-agent` (npm, exact 1.6.1) | Upstream CLI spawned by the app; no local fork  |
+| Stack registry | `~/.pi/chat/worktrees/registry/`                     | Port and stack records                          |
+| Current stack  | API `3102`, Vite `5175`                              | Current interactive stack, not a global default |
 
-The associated fork is treated as the active development target for fork-side changes. Do not describe fork changes as PRs to an upstream project unless the user explicitly asks for that. The normal local outcome is a branch/PR-style change set against the associated fork repository.
-
-The associated fork itself must also use worktree isolation for parallel issue work. Do not let multiple issue workers write the same shared fork checkout unless the leader explicitly assigns them to collaborate on the same branch.
+Runtime behavior changes are made in the app-side adapter (`src/shared/agent/**`) or in repo-root `extensions/`; there is no fork source to edit. Parallel issue work only needs app worktree isolation.
 
 ## Issue And PR Lifecycle
 
@@ -70,8 +66,8 @@ Default order:
 Do not create a new issue after every merge by default. Create a follow-up issue only when acceptance finds a gap, the PR intentionally leaves known follow-up work, a regression is discovered, or the user wants a separate tracking item. If using GitHub, prefer PR text such as `Closes #123` only after the acceptance cases are complete enough for merge.
 
 After merge, the leader must also finish the owned local cleanup for that
-issue/slice: stop only its recorded stack processes, remove only its app/fork
-worktrees, prune only its registry/manifest/log/pid entries, and delete only its
+issue/slice: stop only its recorded stack processes, remove only its app
+worktree, prune only its registry/manifest/log/pid entries, and delete only its
 local branch when the remote branch has already been merged or deleted. Do not
 leave a solved issue's worktree behind unless the user explicitly asks to keep
 it for further debugging.
@@ -82,7 +78,7 @@ it for further debugging.
 | ----------------- | -------- | --------------------------------------------------------------------------------------------------- |
 | `issue-manager`   | Project  | Intake user feedback, delegate validation, file GitHub issues, and maintain an issue tracking table |
 | `pi-issue-leader` | Project  | Intake issues, split work, allocate stacks/ports, delegate, track, review, plan merge and cleanup   |
-| `pi-worktree-dev` | Project  | Implement one issue/slice in an isolated app/fork worktree stack and report back                    |
+| `pi-worktree-dev` | Project  | Implement one issue/slice in an isolated app worktree stack and report back                         |
 | `pi-expert`       | Global   | Framework/config/runtime expert; consulted for Pi internals and cross-repo architecture             |
 | `explore`         | Built-in | Read-only investigation                                                                             |
 | `plan`            | Built-in | Planning-only analysis                                                                              |
@@ -92,20 +88,16 @@ it for further debugging.
 ```mermaid
 flowchart TD
   U["User / scheduled issue source"] --> L["pi-issue-leader"]
-  L --> I["Issue ledger\nscope, repo, risk, acceptance"]
+  L --> I["Issue ledger\nscope, risk, acceptance"]
   I --> P["Plan batches\nparallel vs sequential"]
   P --> R["Reserve runtime resources\nworktree names, ports, config dirs"]
   R --> A["Delegate app task\nagent: pi-worktree-dev"]
-  R --> F["Delegate fork task\nagent: pi-worktree-dev"]
   A --> AW["App worktree branch\none issue/slice"]
-  F --> FW["Associated fork worktree branch\none issue/slice"]
-  FW --> B["Build fork package\nnpm run build / yalc when needed"]
-  AW --> V["Validate paired stack\nhealth, tests, UI smoke"]
-  B --> V
+  AW --> V["Validate stack\nhealth, tests, UI smoke"]
   V --> D["Worker report\nbranch, tests, risks"]
   D --> RV["Independent review"]
   RV --> UA["User acceptance\nmanual check or guided validation"]
-  UA --> M["Merge plan\napp branch + fork branch"]
+  UA --> M["Merge plan\napp branch"]
   M --> C["Cleanup plan\nstop stack, remove worktree, registry hygiene"]
 ```
 
@@ -151,7 +143,6 @@ The leader creates an issue ledger with:
 
 - issue id/title,
 - priority and urgency,
-- affected repository: app, associated fork, or both,
 - likely conflict area,
 - acceptance requirements,
 - validation cases: automated, manual, visual/screenshot-assisted, and negative cases where relevant,
@@ -167,8 +158,7 @@ If issue source/polling is not configured, the leader must say so and work from 
 The leader groups issues into batches:
 
 - Parallel: unrelated UI panels, docs-only changes, independent tests, isolated backend modules.
-- Sequential: shared stores, shared runtime contracts, file format migrations, app/fork protocol changes.
-- Paired: any issue requiring both `pi-agent-chat` and `pi-momo-fork`.
+- Sequential: shared stores, shared runtime contracts, file format migrations, RPC protocol changes.
 
 Parallelism is allowed only after the leader checks likely overlap. If two workers will edit the same module family, the leader serializes them or makes one worker own the shared abstraction.
 
@@ -177,12 +167,12 @@ Parallelism is allowed only after the leader checks likely overlap. If two worke
 Before dispatch, the leader should define resource intent:
 
 - app worktree path or branch suggestion,
-- associated fork worktree path or branch suggestion,
 - API and Vite port strategy,
 - `PI_APP_CONFIG_DIR`,
-- `PI_CLI_PATH`,
 - logs/pid ownership,
 - whether dependencies are linked or installed.
+
+`PI_CLI_PATH` is an optional override (the app resolves the bundled upstream CLI by default); only set it when the issue explicitly needs a different CLI binary.
 
 Port and stack information must be read from the real sources:
 
@@ -213,10 +203,10 @@ Current orchestration MVP fields:
 - `issues[*].dependsOnIssueIds`: issue dependencies inside the same stack board.
 - `issues[*].priority`: `low | medium | high`.
 - `issues[*].assigneeWorkerId`: current worker owner when assigned.
-- `workers[*].issueId / sessionId / repo / worktreePath`: current execution binding.
+- `workers[*].issueId / sessionId / worktreePath`: current execution binding.
 - `project.getWorktreeStackExecutionContext`: app-side derived view that resolves
-  the selected issue/worker plus app repo, paired fork repo, and api/web
-  service context into one payload for execution handoff or debugging.
+  the selected issue/worker plus app repo and api/web service context into one
+  payload for execution handoff or debugging.
 
 The manifest update path also enforces basic state flow:
 
@@ -243,8 +233,7 @@ stack manifest:
 5. a third update moves the worker to `done`, which drives the issue and batch
    to `done`
 6. `project.getWorktreeStackExecutionContext` resolves the final batch, issue,
-   worker, app worktree, paired fork worktree, and api/web service ports in one
-   payload
+   worker, app worktree, and api/web service ports in one payload
 
 The current automated proof for that flow lives in:
 
@@ -273,10 +262,6 @@ APP_BRANCH
 API_PORT
 VITE_PORT
 CONFIG_DIR
-AGENT_SOURCE_ROOT
-AGENT_WORKTREE_PATH
-AGENT_BRANCH
-AGENT_CLI_PATH
 AGENT_DIR
 ```
 
@@ -290,7 +275,7 @@ Default policy:
 Leader allocation model:
 
 - For small one-off tasks, the worker can allocate through scripts and report back.
-- For a batch of parallel issues, the leader should first inspect the registry and assign non-overlapping app/fork worktree names, branches, and port expectations in each delegate prompt.
+- For a batch of parallel issues, the leader should first inspect the registry and assign non-overlapping app worktree names, branches, and port expectations in each delegate prompt.
 - The worker remains responsible for verifying the allocation against the registry and actual listeners.
 
 ### 3.1 Start A Project Stack
@@ -300,18 +285,14 @@ Workers must be able to start a project stack from the issue prompt without gues
 Use these entry points:
 
 ```bash
-# Inspect existing app/fork worktree stacks and assigned ports.
+# Inspect existing app worktree stacks and assigned ports.
 ./scripts/worktree-dev.sh list
 
-# Create a new app worktree and paired fork worktree, prepare env/registry, and start it.
-./scripts/worktree-create.sh <branch-or-slug> --dev --start --with-agent-fork
+# Create a new app worktree, prepare env/registry, and start it.
+./scripts/worktree-create.sh <branch-or-slug> --dev --start
 
-# Start or repair an existing app worktree with a specific paired fork worktree.
-./scripts/worktree-dev.sh <app-worktree> \
-  --with-agent-fork \
-  --agent-path <paired-fork-worktree> \
-  --agent-branch <branch-or-slug> \
-  --agent-build
+# Start or repair an existing app worktree.
+./scripts/worktree-dev.sh <app-worktree>
 
 # Prepare env/registry only, without starting servers.
 ./scripts/worktree-dev.sh <app-worktree> --no-start
@@ -319,19 +300,17 @@ Use these entry points:
 
 Environment handling:
 
-- Do not hand-copy secrets or invent a new `.env` by memory. The scripts derive the worktree `.env` from the main repo `.env`, remove stack-specific values, and rewrite `PORT`, `PI_CLI_PATH`, `PI_CODING_AGENT_DIR`, and app config paths.
+- Do not hand-copy secrets or invent a new `.env` by memory. The scripts derive the worktree `.env` from the main repo `.env`, remove stack-specific values, and rewrite `PORT`, `PI_CODING_AGENT_DIR`, and app config paths. Legacy `PI_BACKEND=pi` and stale `PI_CLI_PATH` values are dropped with a comment.
 - The app backend uses `PORT=<api-port>`.
 - The frontend start path exports `VITE_API_TARGET=http://localhost:<api-port>`, `VITE_PORT=<vite-port>`, `VITE_AUTH_TOKEN`, and `VITE_STRICT_PORT=false`.
 - `PI_APP_CONFIG_DIR` must point at the per-stack config directory under `~/.pi/chat/worktrees/...`, not the main `~/.pi/chat` app config.
-- `PI_CLI_PATH` must point at the paired fork's `packages/coding-agent/dist/cli.js` when the issue needs fork isolation.
+- `PI_CLI_PATH` is optional; leave it unset unless the issue explicitly needs a non-default CLI binary.
 - `PI_CODING_AGENT_DIR` / `AGENT_DIR` should point inside the per-stack config dir so runtime-owned agent state is isolated from the user's active app session.
 
 Dependency strategy:
 
-- Default `--link` / `--agent-link` is acceptable for normal worktree iteration because it links existing `.yalc` and `node_modules`.
+- Default `--link` is acceptable for normal worktree iteration because it links the main repo's `node_modules`.
 - Use `--install` when the app worktree changes package dependencies, lockfiles, postinstall output, or native dependencies.
-- Use `--agent-install` when the paired fork changes its package dependencies or lockfile.
-- Use `--agent-build` when fork `dist/` or extension copies must be refreshed before spawning the CLI.
 - Shared dependencies are acceptable only if Vite cache isolation remains in place; if React hook errors or duplicate React symptoms appear, verify `vite.config.ts` cache and `resolve.dedupe` first.
 
 Start verification:
@@ -345,35 +324,17 @@ rg "PORT=|PI_CLI_PATH|PI_APP_CONFIG_DIR|VITE_API_TARGET" <app-worktree>/logs/dev
 Every worker report must include:
 
 - app worktree path and branch,
-- paired fork worktree path and branch, if any,
-- API port, Vite port, `PI_APP_CONFIG_DIR`, `AGENT_DIR`, and `PI_CLI_PATH`,
-- app dependency strategy and fork dependency strategy,
-- whether yalc was needed,
+- API port, Vite port, `PI_APP_CONFIG_DIR`, `AGENT_DIR` (and `PI_CLI_PATH` if explicitly overridden),
+- app dependency strategy,
 - whether existing app/Agent sessions need reload or restart.
 
-### 3.2 Paired Fork Worktree And yalc
+### 3.2 Runtime Changes Without A Fork
 
-When an issue touches the associated fork:
+There is no associated fork anymore: the runtime is the upstream npm dependency `@earendil-works/pi-coding-agent` (exact pin in `package.json`, installed with `bun install`). When an issue needs runtime behavior changes:
 
-1. Create or reuse a paired fork worktree for that issue.
-2. Point the app stack at that fork worktree with `PI_CLI_PATH=<paired-fork>/packages/coding-agent/dist/cli.js`.
-3. Edit fork source in the paired fork worktree, not in app `node_modules`, app `.yalc`, or a shared fork checkout.
-4. Build fork output:
-
-```bash
-npm --prefix <paired-fork>/packages/coding-agent run build
-```
-
-5. If app code imports changed package APIs/types, update the app consumer package path. For the current yalc workflow, the common command is:
-
-```bash
-cd <paired-fork>/packages/coding-agent
-yalc push
-```
-
-6. Restart/reload affected app/Agent sessions so existing processes load new `dist` and extension copies.
-
-Important nuance: `PI_CLI_PATH` covers spawned CLI runtime. yalc covers app-side package imports/types. Some fork changes need only `PI_CLI_PATH + build`; shared API/type changes may also need yalc/app reinstall handling.
+1. Prefer fixing it in the app-side adapter (`src/shared/agent/**`, especially `upstream-backend/` and `protocol/`) or in repo-root `extensions/`.
+2. Upgrading the runtime itself means bumping the exact `@earendil-works/pi-*` versions in `package.json`, running `bun install --registry https://registry.npmjs.org`, and re-running the `scripts/pi-contract/` contract capture to diff RPC shapes.
+3. Never edit `node_modules/@earendil-works/pi-coding-agent/` in place; guards in ESLint and `test/unit/utils/no-fork-dependency.test.ts` fail the build if fork packages or dist deep imports come back.
 
 ### 4. Validation Case Contract
 
@@ -391,7 +352,7 @@ Minimum validation packet:
 Manual acceptance cases are required when the change affects:
 
 - visible UI, interaction, layout, responsive behavior, accessibility, copy, or loading/error/empty states,
-- runtime startup, worktree stack, env, yalc/fork behavior, ports, or config isolation,
+- runtime startup, worktree stack, env, backend/runtime behavior, ports, or config isolation,
 - file input, preview, image/OCR/video/PDF/binary handling,
 - model/provider/proxy/auth/Bridge behavior,
 - session, delegate, review, approval, notification, or reconnect behavior.
@@ -428,11 +389,8 @@ The leader delegates implementation to `pi-worktree-dev`.
 Every delegate prompt must include:
 
 - issue id/title,
-- target repository or repositories,
 - branch suggestion,
 - worktree/port/config expectations,
-- paired fork worktree expectation when fork work is possible,
-- yalc/build expectation when fork output or package API changes,
 - required docs to read,
 - acceptance checklist,
 - validation cases expected from the worker,
@@ -441,28 +399,20 @@ Every delegate prompt must include:
 - PR target wording,
 - report-back format.
 
-For fork-side work, say "associated fork branch/PR-style change set", not "upstream PR", unless explicitly requested.
-
 ### 6. Worker Execution
 
 `pi-worktree-dev` handles implementation:
 
-1. Check `git status --short` in every target repository.
+1. Check `git status --short` in the app worktree.
 2. Read `AGENTS.md` and this workflow.
-3. Prepare or verify isolated app + paired fork stack.
+3. Prepare or verify the isolated app stack.
 4. Implement narrowly.
-5. For fork changes:
-   - edit fork source, not app `node_modules` or generated `.yalc` directly,
-   - run `npm run build` in `packages/coding-agent`,
-   - run `yalc push` only when the app consumer must use updated fork output,
-   - report whether existing sessions need reload/restart.
-6. Validate from runtime outward:
-   - core/RPC or package tests,
+5. Validate from runtime outward:
    - app build or targeted tests,
    - stack health,
    - browser/UI smoke if relevant.
-7. Produce or update the validation packet with automated tests, manual acceptance cases, evidence, and residual risk.
-8. Report to the leader with branch, changes, tests, validation cases, evidence, and risks.
+6. Produce or update the validation packet with automated tests, manual acceptance cases, evidence, and residual risk.
+7. Report to the leader with branch, changes, tests, validation cases, evidence, and risks.
 
 ### 7. Review
 
@@ -471,14 +421,14 @@ Review is a separate task, not the same worker casually approving itself.
 Review checks:
 
 - issue requirements,
-- affected repo boundary,
+- change boundary,
 - branch/worktree hygiene,
 - tests and evidence,
 - validation packet completeness,
 - manual acceptance case quality,
 - user-visible behavior,
 - docs/AGENTS updates,
-- app/fork protocol compatibility,
+- RPC/protocol compatibility,
 - whether PR target is correct.
 
 Review outcome is one of:
@@ -497,7 +447,7 @@ Default policy:
 
 - After Review, the leader asks the user to validate meaningful product behavior.
 - For UI changes, provide the exact Vite URL and detailed manual acceptance cases.
-- For runtime/fork changes, provide exact commands, expected behavior, and recovery/fallback cases.
+- For runtime/backend changes, provide exact commands, expected behavior, and recovery/fallback cases.
 - For screenshot-assisted checks, include the screenshot or browser evidence and still mark the user-facing acceptance decision as `pending` until the user accepts or explicitly waives it.
 - User acceptance status is one of `accepted`, `rejected`, `accepted-with-follow-up`, or `waived-by-user`.
 - If the user wants an acceptance Agent later, create a separate project Agent that collaborates with the user and records acceptance evidence.
@@ -516,7 +466,7 @@ Before merge/cleanup:
 - required automated tests passed or were explicitly waived with reason,
 - required manual acceptance cases passed or were explicitly waived by the user,
 - user acceptance decision is recorded,
-- app/fork branch pairing is clear,
+- branch state is clear,
 - dirty worktrees are listed,
 - cleanup target registry entries are listed.
 
@@ -533,15 +483,13 @@ Cleanup may include:
 ```text
 【Issue】<id/title>
 【Goal】<concrete result>
-【Target repos】app | associated-fork | both
 【Branch suggestion】codex/<issue-slug>
-【PR target】current associated project/fork branch, not upstream unless explicitly requested
+【PR target】current project branch, not upstream unless explicitly requested
 【Workflow】Read docs/workflows/project-issue-orchestration.md and docs/workflows/local-paired-worktree-stack.md
 【Resource plan】
 - app worktree: <path or let scripts allocate>
-- associated fork worktree: <path or not needed>
 - ports/config: use ./scripts/worktree-dev.sh list + registry; do not guess
-- yalc/build: specify whether PI_CLI_PATH build is enough or yalc push is required
+- deps: --link by default; --install when package deps or lockfiles change
 【Acceptance】
 - Problem: <user-visible problem or regression>
 - Automated cases:
@@ -571,6 +519,6 @@ These are intentionally unresolved until the user chooses a policy:
 - Issue source: GitHub issue polling, local markdown ledger, app UI queue, or manual user input.
 - Polling cadence: manual, scheduled, or leader-initiated only.
 - Port allocation owner: leader pre-allocates all ports, or worker allocates through scripts and reports back.
-- PR target: local branch only, GitHub PR in associated fork, or GitHub PR to upstream.
+- PR target: local branch only, or GitHub PR to the project remote.
 - Acceptance owner: user only, leader-guided user acceptance, or a dedicated acceptance Agent.
 - Auto-merge: never by default; can be enabled later with explicit policy and safeguards.

@@ -18,13 +18,13 @@ maxTurns: 50
 ## 项目边界
 
 - App repo: `/Users/xuyingzhou/Project/temporary/pi-agent-chat`
-- Paired fork: `/Users/xuyingzhou/Project/temporary/pi-momo-fork`
+- Runtime: 上游 npm 依赖 `@earendil-works/pi-coding-agent`（无 fork 仓库）
 - Issue workflow: `docs/workflows/project-issue-orchestration.md`
 - 开发协调 Agent: `pi-issue-leader`
 - 开发执行 Agent: `pi-worktree-dev`
 - Pi 框架专家: `pi-expert`
 
-这个 Agent 是项目级 Agent，放在 `.pi/agents/`。它引用当前仓库的 issue、worktree、PR 和 paired fork 规则；除非这些项目特定假设被抽象掉，否则不要移动到全局 `~/.pi/agent/agents/`。
+这个 Agent 是项目级 Agent，放在 `.pi/agents/`。它引用当前仓库的 issue、worktree 和 PR 规则；除非这些项目特定假设被抽象掉，否则不要移动到全局 `~/.pi/agent/agents/`。
 
 ## 强约束
 

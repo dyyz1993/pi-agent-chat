@@ -21,7 +21,7 @@
 | 项目根文档          | 5    |
 | 待校验              | 117  |
 
-> 注：已排除 `node_modules/`、`.yalc/`、`dist/`、`build/`、`.git/`、`.codenomad/`、`.design/`、`.design_library/`、`test-results/`、`test-screenshots/`、`.ui-debugger/`、`.ui-tester/` 等临时/产物目录。
+> 注：已排除 `node_modules/`、`dist/`、`build/`、`.git/`、`.codenomad/`、`.design/`、`.design_library/`、`test-results/`、`test-screenshots/`、`.ui-debugger/`、`.ui-tester/` 等临时/产物目录。
 
 ---
 
@@ -132,12 +132,12 @@
 
 #### Pi Agent 定义 (`.pi/agents/`)
 
-| 文件                            | 摘要                                                                      | 类型  | 状态 | 最后修改   |
-| ------------------------------- | ------------------------------------------------------------------------- | ----- | ---- | ---------- |
-| `.pi/agents/doc-curator.md`     | 项目文档大纲管理员：扫描 .md、维护结构化大纲、校验需求准确性              | agent | ✅   | 2026-07-12 |
-| `.pi/agents/issue-manager.md`   | 项目级 Issue 管理者：派发验证、记录会话、创建 GitHub Issue                | agent | ✅   | 2026-06-30 |
-| `.pi/agents/pi-issue-leader.md` | 项目级 Issue 协调者：拉取 issue、拆任务、委派开发、组织 Review            | agent | ✅   | 2026-07-02 |
-| `.pi/agents/pi-worktree-dev.md` | 项目级开发执行者：隔离 worktree/paired fork 开发、端口/yalc 协调、PR 收口 | agent | ✅   | 2026-07-02 |
+| 文件                            | 摘要                                                           | 类型  | 状态 | 最后修改   |
+| ------------------------------- | -------------------------------------------------------------- | ----- | ---- | ---------- |
+| `.pi/agents/doc-curator.md`     | 项目文档大纲管理员：扫描 .md、维护结构化大纲、校验需求准确性   | agent | ✅   | 2026-07-12 |
+| `.pi/agents/issue-manager.md`   | 项目级 Issue 管理者：派发验证、记录会话、创建 GitHub Issue     | agent | ✅   | 2026-06-30 |
+| `.pi/agents/pi-issue-leader.md` | 项目级 Issue 协调者：拉取 issue、拆任务、委派开发、组织 Review | agent | ✅   | 2026-07-02 |
+| `.pi/agents/pi-worktree-dev.md` | 项目级开发执行者：隔离 worktree 开发、端口协调、PR 收口        | agent | ✅   | 2026-07-02 |
 
 #### OpenCode Agent 定义 (`.opencode/agent/`)
 
@@ -276,7 +276,6 @@
 | 目录                                        | 原因                          |
 | ------------------------------------------- | ----------------------------- |
 | `node_modules/`                             | 第三方依赖                    |
-| `.yalc/`                                    | yalc 链接包                   |
 | `dist/` `build/`                            | 构建产物                      |
 | `.git/`                                     | Git 内部                      |
 | `.codenomad/` `.design/` `.design_library/` | 设计资产/临时                 |

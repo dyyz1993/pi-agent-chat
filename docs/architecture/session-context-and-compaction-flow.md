@@ -1,5 +1,9 @@
 # Session Context And Compaction Flow
 
+> 状态（2026-11-28）：本文描述的 materialization/compaction 语义实现在已卸载的 fork runtime
+> （`@dyyz1993/pi-coding-agent`）里。上游后端当前没有这套 hooks，压缩/树导航/回滚待扩展桥接层迁移
+> （见 `docs/plans/2026-11-28-upstream-pi-rebuild.md`）。本文保留为迁移时的语义契约参考。
+
 This document is the contract for how Pi turns a persisted session into model input, and how manual or automatic compaction must reuse the same effective-history semantics.
 
 The short rule:

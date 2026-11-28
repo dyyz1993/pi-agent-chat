@@ -1,5 +1,10 @@
 # SSH Remote Runtime Smoke
 
+> 状态（2026-11-28）：本文描述 fork 时代的 SSH remote runtime（`RemoteSshProvider` + 远端 fork CLI）。
+> 运行时已切换为上游 `@earendil-works/pi-coding-agent`，上游适配器还没有远程传输——SSH 项目当前会显式报错，
+> 远程 runtime 属于后续重建任务（见 `docs/plans/2026-11-28-upstream-pi-rebuild.md`）。本文保留作为重建时的设计参考，
+> 其中的 yalc/fork 路径配置示例均已失效。
+
 This workflow runs the agent runtime on a remote machine through SSH, then exposes it to the local app through an SSH tunnel.
 
 ## Runtime Shape

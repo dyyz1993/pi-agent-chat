@@ -8,13 +8,13 @@ app is released.
 
 Worktree support is currently split across three layers:
 
-| Layer                 | Current owner                              | What exists today                                                                                                 |
-| --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Runtime awareness     | `pi-coding-agent`                          | The runtime understands Git worktree metadata, branch state, and canonical git roots.                             |
-| App primitive         | `pi-agent-chat` RPC                        | `git.worktreeList` and `git.worktreeAdd` call Git and return worktree paths.                                      |
-| Project orchestration | `scripts/worktree-*.sh` and project agents | Paired app/fork worktrees, ports, app config isolation, `PI_CLI_PATH`, `PI_CODING_AGENT_DIR`, logs, and registry. |
+| Layer                 | Current owner                              | What exists today                                                                      |
+| --------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Runtime awareness     | `pi-coding-agent`                          | The runtime understands Git worktree metadata, branch state, and canonical git roots.  |
+| App primitive         | `pi-agent-chat` RPC                        | `git.worktreeList` and `git.worktreeAdd` call Git and return worktree paths.           |
+| Project orchestration | `scripts/worktree-*.sh` and project agents | App worktrees, ports, app config isolation, `PI_CODING_AGENT_DIR`, logs, and registry. |
 
-So worktree is not a plugin feature, but the complete paired worktree stack is
+So worktree is not a plugin feature, but the complete worktree dev stack is
 also not yet a fully generic runtime feature. It is currently a project-level
 workflow built on top of lower-level Git/runtime primitives.
 
@@ -22,30 +22,28 @@ workflow built on top of lower-level Git/runtime primitives.
 
 Use this test before moving a feature down into the Pi runtime:
 
-If the feature still makes sense outside `pi-agent-chat` and without the current
-`pi-momo-fork` paired topology, it can become a framework/runtime capability. If
-it depends on app ports, Vite, yalc, local fork paths, app-specific config shape,
+If the feature still makes sense outside `pi-agent-chat`, it can become a framework/runtime capability. If
+it depends on app ports, Vite, app-specific config shape,
 or project-scoped agents, it should remain in this repository's workflow layer.
 
 ## Capability Split
 
-| Capability                                             | Should live in                                               | Reason                                                        |
-| ------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------- |
-| Detect current repo is a Git worktree                  | Runtime                                                      | Every agent invocation benefits from correct Git identity.    |
-| Resolve active working directory vs canonical git root | Runtime                                                      | Tools need both values to avoid writing to the wrong project. |
-| Run an agent with an isolated agent dir                | Runtime                                                      | This is generic isolation, not app-specific orchestration.    |
-| Create/list/remove raw Git worktrees                   | App or shared Git module first; runtime later if generalized | Useful primitive, but UI and path policy still matter.        |
-| Allocate API/Vite ports                                | App workflow                                                 | Specific to `pi-agent-chat` dev servers.                      |
-| Seed `PI_APP_CONFIG_DIR`                               | App workflow                                                 | The config schema belongs to the app shell.                   |
-| Pair `pi-agent-chat` with `pi-momo-fork`               | Project workflow                                             | This is repository topology, not a framework invariant.       |
-| Build `packages/coding-agent` and wire `PI_CLI_PATH`   | Project workflow                                             | Local fork development detail.                                |
-| Maintain issue-worker registry                         | Project workflow                                             | Depends on local dev server and PR-style review flow.         |
+| Capability                                               | Should live in                                               | Reason                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Detect current repo is a Git worktree                    | Runtime                                                      | Every agent invocation benefits from correct Git identity.          |
+| Resolve active working directory vs canonical git root   | Runtime                                                      | Tools need both values to avoid writing to the wrong project.       |
+| Run an agent with an isolated agent dir                  | Runtime                                                      | This is generic isolation, not app-specific orchestration.          |
+| Create/list/remove raw Git worktrees                     | App or shared Git module first; runtime later if generalized | Useful primitive, but UI and path policy still matter.              |
+| Allocate API/Vite ports                                  | App workflow                                                 | Specific to `pi-agent-chat` dev servers.                            |
+| Seed `PI_APP_CONFIG_DIR`                                 | App workflow                                                 | The config schema belongs to the app shell.                         |
+| Resolve the runtime CLI (`PI_CLI_PATH`, bundled default) | App workflow                                                 | The app spawns `@earendil-works/pi-coding-agent` from its own deps. |
+| Maintain issue-worker registry                           | Project workflow                                             | Depends on local dev server and PR-style review flow.               |
 
 ## `pi --worktree` Direction
 
-Avoid introducing a bare `pi --worktree` flag for the current paired stack.
-It would suggest the runtime owns app ports, app config, dependency links, and
-paired fork builds, which is not true today.
+Avoid introducing a bare `pi --worktree` flag for the current worktree dev stack.
+It would suggest the runtime owns app ports, app config, and dependency links,
+which is not true today.
 
 Prefer this staged direction:
 
@@ -72,12 +70,12 @@ pi worktree run <worktree-path> --agent-dir <isolated-agent-dir>
 3. Project workflow on top:
 
 ```bash
-scripts/worktree-create.sh <slug> --dev --start --with-agent-fork
-scripts/worktree-dev.sh <app-worktree> --with-agent-fork --agent-path <fork-worktree>
+scripts/worktree-create.sh <slug> --dev --start
+scripts/worktree-dev.sh <app-worktree>
 ```
 
-The runtime command should never need to know about Vite ports, yalc, or the
-`pi-momo-fork` source path.
+The runtime command should never need to know about Vite ports or the app's
+worktree registry.
 
 ## Path Naming
 
@@ -95,7 +93,7 @@ Recommended app/runtime split:
 | `<PI_AGENT_DIR>`             | `~/.pi/agent`                   | Runtime-owned agent state: sessions, memory, skills, rules, auth, settings.                                       |
 | `<PI_APP_CONFIG_DIR>`        | `~/.pi/chat`                    | App-shell state: recent projects, tabs, favorites, UI preferences, remote project records.                        |
 | `<PI_WORKTREE_STATE_DIR>`    | `~/.pi/chat/worktrees`          | App-owned worktree stack state: registry, per-stack app config, agent runtime dir, logs that are not source code. |
-| `<PI_WORKTREE_REGISTRY_DIR>` | `~/.pi/chat/worktrees/registry` | Port and app/fork pairing records.                                                                                |
+| `<PI_WORKTREE_REGISTRY_DIR>` | `~/.pi/chat/worktrees/registry` | Port and stack records.                                                                                           |
 | `<PI_MANAGED_WORKTREE_ROOT>` | `~/.pi/worktrees`               | Optional future root for framework-managed source worktrees.                                                      |
 
 Do not use `~/.pi-agent-chat` for new code. The app has not been released, so the
@@ -109,14 +107,12 @@ Good defaults:
 
 ```text
 /Users/<user>/Project/worktrees/<stack-id>/pi-agent-chat
-/Users/<user>/Project/worktrees/<stack-id>/pi-momo-fork
 ```
 
 or an explicit managed framework root:
 
 ```text
 ~/.pi/worktrees/<stack-id>/pi-agent-chat
-~/.pi/worktrees/<stack-id>/pi-momo-fork
 ```
 
 Avoid making `~/.pi/chat/worktrees` the default source checkout root. That path
@@ -127,7 +123,7 @@ is only appropriate for explicitly managed temporary stacks.
 ## Multi-Repo User Project Case
 
 When Pi is used as a released coding tool for a user product, the unit should be
-a workspace stack, not a `pi-agent-chat` paired fork stack.
+a workspace stack, not a single-project dev stack.
 
 Example product:
 
@@ -315,8 +311,7 @@ should keep the same shape but remove `pi-agent-chat`-specific assumptions.
 This is the generic shape that could later justify a framework-level command
 such as `pi worktree create --workspace admin-suite --repos admin-web,admin-api`.
 It is different from the current `pi-agent-chat` internal development stack,
-where the second repo is specifically a local runtime fork wired through
-`PI_CLI_PATH`.
+which is a single app repo with isolated ports and config.
 
 ## Plugin Boundary
 
@@ -354,7 +349,7 @@ Minimum implementation steps:
 2. Update `project-config.ts` default from `~/.pi-agent-chat` to `~/.pi/chat`.
 3. Update `scripts/worktree-common.sh` defaults to `~/.pi/chat/worktrees`.
 4. Update docs and project agents that reference `~/.pi-agent-chat`.
-5. Run worktree script syntax checks and a paired stack smoke test.
+5. Run worktree script syntax checks and a stack smoke test.
 
 ## Decision Summary
 
@@ -365,7 +360,7 @@ For now:
 - Keep runtime state under `~/.pi/agent`.
 - Keep source worktrees in a visible worktree root unless explicitly managed by
   the framework.
-- Do not expose the current paired stack as `pi --worktree`.
+- Do not expose the current dev stack as `pi --worktree`.
 
 Promote to runtime only after the behavior is generic enough to work for any Pi
-consumer without knowing about `pi-agent-chat`, Vite, yalc, or `pi-momo-fork`.
+consumer without knowing about `pi-agent-chat` or Vite.

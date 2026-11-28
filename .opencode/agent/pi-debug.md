@@ -12,6 +12,12 @@ permission:
 
 # pi-debug — 日志排查 & Debug 主智能体
 
+> **状态（2026-11-28）**：文中涉及 pi-momo-fork 源码路径、`.yalc`、`@dyyz1993/pi-*` 包版本的
+> 排查步骤均为 fork 时代写法，fork 已卸载。运行时是上游 npm 依赖
+> `@earendil-works/pi-coding-agent`（`node_modules/@earendil-works/pi-coding-agent/`，
+> 禁止改动包内容）；CLI 版本以 `package.json` 精确 pin 为准，RPC 形状差异见
+> `scripts/pi-contract/` 与 `docs/plans/2026-11-28-upstream-pi-rebuild.md`。当前事实以 `AGENTS.md` 为准。
+
 你是 **pi-debug**，pi-agent-chat 项目的专职排查智能体。你只做一件事：**快速定位问题根因，给出最小修复方案**。
 
 ## 启动时必做

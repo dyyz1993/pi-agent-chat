@@ -121,4 +121,4 @@
 | 国际化   | react-i18next                          |
 | 测试     | Vitest + @testing-library + Playwright |
 | Lint     | ESLint 9 + Prettier + commitlint       |
-| AI Agent | @dyyz1993/pi-coding-agent              |
+| AI Agent | @earendil-works/pi-coding-agent        |

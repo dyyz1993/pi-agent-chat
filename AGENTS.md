@@ -2,66 +2,27 @@
 
 AI-powered coding agent with chat interface. Runs on macOS (Electrobun), web, and mobile browsers. Built with React 18 + TypeScript + Vite + Tailwind CSS + Zustand.
 
-## Source Code Dependency (pi-coding-agent)
+## Runtime Dependency (upstream pi)
 
-The core agent runtime (`@dyyz1993/pi-coding-agent`) is linked via **yalc** from a local fork:
+Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`（连同 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`），锁定精确版本 **1.6.1**，随 app 的 `bun install` 一起安装。没有 yalc、没有本地 fork、没有 `file:` 链接；禁止 import fork 包（`@dyyz1993/pi-*`）和上游包的 `dist/` 深层路径（ESLint `no-restricted-imports` + `test/unit/utils/no-fork-dependency.test.ts` 双护栏）。
 
-- **Fork path**: `/Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent/`
-- **package.json**: `"@dyyz1993/pi-coding-agent": "file:.yalc/@dyyz1993/pi-coding-agent"`
-- **How to update**:
-  1. Edit source in `pi-momo-fork/packages/coding-agent/src/` or `extensions/`
-  2. Build: `cd pi-momo-fork/packages/coding-agent && npm run build`
-  3. Push: `cd pi-momo-fork/packages/coding-agent && yalc push`
-  4. This updates `pi-agent-chat/.yalc/` and `node_modules/` automatically
-- **IMPORTANT**: Never manually edit `node_modules/@dyyz1993/pi-coding-agent/dist/` — changes will be lost on next `yalc push` or `npm install`. Always edit the fork source and rebuild.
-
-### 底层库关键目录
-
-```
-pi-momo-fork/packages/coding-agent/
-  src/
-    core/
-      file-store/
-        internal-git.ts           # InternalGit 对象存储（readTree/readTreeFiles/listTreeFiles）
-        file-snapshot-manager.ts  # 快照管理（getBatchFileContents/getBatchDiffs/getLiveChanges）
-    modes/
-      rpc/
-        rpc-mode.ts               # RPC 命令路由（~50 个命令）
-        rpc-client.ts             # Channel 通信（stdin/stdout JSONL）
-      interactive/
-        interactive-mode.ts       # 交互模式
-  extensions/
-    file-review/
-      index.ts                    # 变更审查 extension（review.pending/approve/reject handler）
-      contract.ts                 # Channel 类型契约
-    # ... (其他 extensions: bash, git, memory 等)
-  dist/                           # build 产物
-    core/                         # tsgo 编译 src/ → JS
-    extensions/                   # copy-assets 直接复制 extensions/（TS 源码，不编译）
-    modes/                        # tsgo 编译
-```
-
-**build 产物规则**：
-
-- `src/` 目录 → `tsgo` 编译为 JS 到 `dist/`
-- `extensions/` 目录 → `copy-assets` 直接复制到 `dist/extensions/`（保留 TS 源码）
-- 修改 extensions 后必须重新 build + yalc push，否则 dist 里是旧版本
-- `yalc push` 后如果 `bun run dev:web` 已经在跑，新创建的 Agent 进程会读取更新后的 `dist/`；已经运行中的 Agent/CLI 进程需要 `agent.reload`、停止后重启 session，或重启 dev server 才会加载新的 extension 代码。
-- 修改底层包后至少验证三层：底层相关单测（例如 `npm test -- extensions/coordinator/handler.test.ts`）、`npm run build && yalc push`、消费项目端口健康检查（默认 `http://localhost:3100/` 和 `http://localhost:5173/`）。
+- **升级运行时**：改 `package.json` 里三个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/` 的契约捕获做 diff（`capture-rpc.mjs` 对上游 CLI 以 `--mode rpc` 回放，`diff-captures.mjs` 对比新旧 summary），确认 RPC 形状变化后再改适配层。
+- **引用边界**：app 代码只能通过 `src/shared/agent/protocol/**` 引用上游类型；运行时适配在 `src/shared/agent/upstream-backend/`（详见下方 "Upstream backend" 一节）。
+- **CLI 路径**：`PI_CLI_PATH` 环境变量优先，缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）；部署/安装脚本把它当作可选覆盖，不再是必填项。
+- **扩展**：app 自带扩展放在仓库根 `extensions/`（迁移进行中），由 spawn 参数 `-ne -e <path>` 加载；用户扩展在 `~/.pi/agent/extensions/`。不要往 `node_modules` 里写任何东西。
 
 ### Session Context / Compaction Flow
 
-- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。
-- LLM 可见历史的统一边界是 fork 里的 `materializeSessionContextEntries()` 和 `buildSessionContext()`；压缩准备必须复用同一套 effective-history 语义，不要从 raw `branchEntries` 另写一套解释逻辑。
-- `session_before_compact` 扩展要优先使用 `preparation` 里的有效历史；`branchEntries` 只作为审计/诊断/raw 数据使用，除非扩展明确重新应用同样的 materialization 规则。
-- 改到 `SessionManager.buildSessionContext()`、`materializeSessionContextEntries()`、`AgentSession.prompt()`、`AgentSession.compact()`、auto-compaction、`input` / `before_agent_start` / `context` / `before_provider_request` / `session_before_compact` / `session_compact` hooks、provider payload 转换或 context diagnostics 时，必须同步更新该文档和对应测试。
+- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时；当前上游后端没有这套 compaction hooks，压缩/回滚/树导航是待迁移能力（见 `docs/plans/2026-11-28-upstream-pi-rebuild.md` 的"明确没做"），在扩展桥接层落地之前不要假设它们可用。
+- `session_before_compact` 扩展要优先使用 `preparation` 里的有效历史；`branchEntries` 只作为审计/诊断/raw 数据使用，除非扩展明确重新应用同样的 materialization 规则。（fork-era 规则，随扩展迁移恢复生效。）
+- 改到压缩准备、历史投影、provider payload 转换或 context diagnostics 时，必须同步更新该文档和对应测试。
 
 ### 性能观测与快速排查
 
-- 聊天消息、流式输出、session restore、Fork、Gateway/RPC、JSONL 读取或 `pi-momo-fork` runtime 性能工作，先读 `docs/performance-observability.md`；已有的优化清单见 `docs/performance-optimization-plan.md`。
-- 性能排查固定按“前端 renderer → Gateway/RPC → Agent runtime → JSONL/Fork I/O”分层，先直接测 RPC/runtime，再使用 Chrome Performance 和 React Profiler 判断 UI 成本。
+- 聊天消息、流式输出、session restore、Gateway/RPC、JSONL 读取或上游 pi runtime 性能工作，先读 `docs/performance-observability.md`；已有的优化清单见 `docs/performance-optimization-plan.md`。
+- 性能排查固定按"前端 renderer → Gateway/RPC → Agent runtime（upstream CLI 子进程）→ JSONL I/O"分层，先直接测 RPC/runtime，再使用 Chrome Performance 和 React Profiler 判断 UI 成本。
 - 关键操作应记录 `traceId`、`sessionId`、operation、duration、status、数据规模和 cache hit；不得记录完整 prompt、消息正文、token、auth 或未经脱敏的绝对路径。
-- `get_full_messages`、Fork 创建和 session restore 必须区分 branch traversal、context materialization、message projection、tree projection、JSONL I/O 和 RPC serialization 的耗时，不能只记录总耗时。
+- `get_full_messages`、会话创建和 session restore 必须区分 branch traversal、context materialization、message projection、tree projection、JSONL I/O 和 RPC serialization 的耗时，不能只记录总耗时。
 - 性能优化验收必须覆盖长会话、重型 tool output、refresh/reconnect、并行 tool event，并保留 p50/p95、内存和 payload 证据；不得通过隐藏移动端 SideNav、削弱恢复状态或复用错误的 RPC client 换取性能指标。
 
 ### Model Tier Scope
@@ -98,20 +59,21 @@ pi-momo-fork/packages/coding-agent/
 - 调桌面专属 RPC 时，必须直接在桌面页验证，而不是只看 Web。CEF devtools 默认端口是 `9223`，可以用 Playwright CDP 连接后在页面里调用 `apiClient.call(...)`，确认运行中的桌面进程真的注册了该 method。
 - 这类问题不要先改 preview/card/UI fallback。先证明：session JSONL 是否有数据、前端 store 是否有数据、文件是否存在、桌面 RPC 是否存在。若前三者都正常而桌面 RPC `Method not found`，根因就是桌面主进程 bundle 未刷新。
 
-### Local paired worktree stack
+### Local worktree dev stack
 
-- Worktree 能力归属和目录命名先读 `docs/architecture/worktree-capability-boundary.md`。当前完整 paired worktree stack 是项目级 orchestration，不是插件能力，也还不是底层 runtime 完整能力；不要把 `pi-agent-chat` + `pi-momo-fork` 的端口、yalc、paired fork 规则直接塞进 `pi --worktree`。
-- 如果任务需要 app worktree 与本地依赖 fork 一起隔离运行，先读 `docs/workflows/local-paired-worktree-stack.md`。
-- 这类任务不只创建 Git worktree；还必须显式处理源码拓扑、依赖安装策略、yalc/local package、`.env`、`PI_CLI_PATH`、`PI_APP_CONFIG_DIR`、端口 registry、全局命令/bin、build/dist、logs/pid、敏感配置和验证流程。
-- 本机 Web dev 默认使用 `scripts/worktree-create.sh` / `scripts/worktree-dev.sh` / `scripts/worktree-common.sh` 管理 stack；端口和配对关系记录在 `~/.pi/chat/worktrees/registry/`，结构化 stack 视图记录在 `~/.pi/chat/worktrees/<worktree-id>/manifest.json`。
-- `docs/workflows/apple-container-paired-worktree-sandbox.md` 是容器隔离方案；本机多端口、多 worktree 启动优先使用 `local-paired-worktree-stack.md`。
+- Worktree 能力归属和目录命名先读 `docs/architecture/worktree-capability-boundary.md`。当前 worktree dev stack 是项目级 orchestration（`scripts/worktree-*.sh`），不是插件能力；运行时是上游 npm 依赖，**没有 paired fork worktree，也没有 yalc**，不要把 fork 配对规则塞进 `pi --worktree`。
+- 如果任务需要 app worktree 隔离运行，先读 `docs/workflows/local-paired-worktree-stack.md`（文件名保留历史，内容已更新为 app-only stack）。
+- 这类任务需要显式处理：依赖安装策略（`--link` 软链主仓 `node_modules` / `--install` / `--skip-deps`）、`.env`、`PI_APP_CONFIG_DIR`、端口 registry、build/dist、logs/pid、敏感配置和验证流程。`PI_CLI_PATH` 是可选覆盖，缺省解析到 app 自带的上游 CLI。
+- 本机 Web dev 默认使用 `scripts/worktree-create.sh` / `scripts/worktree-dev.sh` / `scripts/worktree-common.sh` 管理 stack；端口记录在 `~/.pi/chat/worktrees/registry/`，结构化 stack 视图记录在 `~/.pi/chat/worktrees/<worktree-id>/manifest.json`。
+- 旧 `.env` 里的 `PI_BACKEND=pi` 是已删除的 fork 后端、现在是非法值：worktree 脚本重新生成 `.env` 时会自动丢弃它并留注释；手工维护的 `.env` 需要自己删掉或改成 `upstream`/`ion`。
+- `docs/workflows/apple-container-paired-worktree-sandbox.md` 是历史容器隔离方案（fork 配对时代），本机多端口、多 worktree 启动以 `local-paired-worktree-stack.md` 为准。
 
 ### Remote runtime 架构参考
 
 - 远程 Agent/SSH/server attach 相关设计先读 `docs/architecture/remote-runtime-architecture-comparison.md`。
 - 该文档明确区分 `ssh-command`、`remote-agent-child`、`remote-server` 三种 runtime 边界，并对比 Claude Code `ssh` 与 OpenCode `serve/attach` 的配置、密钥、会话、记忆归属。
-- `docs/workflows/ssh-remote-runtime.md` 是现有 SSH runtime provider 的 smoke/操作文档，也包含当前 SSH 项目 UX 的验收清单和可复制手工测试 prompts。
-- 涉及会话历史、memory、plugins、auth proxy 的归属时，以架构对比文档为准；涉及“现在怎么验证 SSH 项目是否跑通”，以 workflow 文档为准。
+- **当前状态**：SSH 远程 runtime 依赖的 fork 传输已随 fork 卸载删除，上游后端还没有远程传输——SSH 项目现在会显式报错；`docs/workflows/ssh-remote-runtime.md` 描述的是 fork 时代的操作流程，作为重建该能力时的参考，当前不可用。
+- 涉及会话历史、memory、plugins、auth proxy 的归属时，以架构对比文档为准。
 
 ### Remote runtime 产品语义
 
@@ -156,31 +118,31 @@ pi-momo-fork/packages/coding-agent/
 
 - 项目级核心 skill/rule 清单见 `docs/workflows/pi-core-skills-and-rules.md`。当前 `.pi/skills` 覆盖目标编写、hooks、Agent 定义、规则编写、验收包、worktree、session context、asset preview；`.pi/rules` 覆盖源码边界、验证顺序、git 安全、移动端 SideNav、session context、远程资源同步、项目状态路径和 UI 验收。
 - 这些 `.pi` 资源是本仓项目级默认资源，当前不是底层 runtime 打包的不可删除 built-in；若要升级为真正内置能力，必须迁移到 runtime resource packaging 层并补 loader/parser 测试。
-- 全局 Pi 专家角色是 `~/.pi/agent/agents/pi-expert.md`；它必须掌握当前 Pi 框架的配置、模型、代理、preview、hooks、Agent 定义、委派/子任务、插件、worktree/yalc 开发流程。
-- 维护大纲见 `docs/architecture/pi-expert-knowledge-map.md`。任何改动如果涉及以下内容，必须同步更新该文档和 `~/.pi/agent/agents/pi-expert.md`：OSS/AssetStore/FileResolver、`@file`/`read` 文件处理、视觉 provider/OCR/MCP/xBrowser 路由、模型/auth/settings 配置、Bridge/Preview/Proxy URL、hooks 配置来源、Agent frontmatter 字段、session/委派/subagent/fork 语义、worktree/端口/yalc 流程、持久化路径。
+- 全局 Pi 专家角色是 `~/.pi/agent/agents/pi-expert.md`；它必须掌握当前 Pi 框架的配置、模型、代理、preview、hooks、Agent 定义、委派/子任务、插件、worktree 开发流程，以及"运行时是上游 npm 依赖、无 fork/yalc"的现状。
+- 维护大纲见 `docs/architecture/pi-expert-knowledge-map.md`。任何改动如果涉及以下内容，必须同步更新该文档和 `~/.pi/agent/agents/pi-expert.md`：OSS/AssetStore/FileResolver、`@file`/`read` 文件处理、视觉 provider/OCR/MCP/xBrowser 路由、模型/auth/settings 配置、Bridge/Preview/Proxy URL、hooks 配置来源、Agent frontmatter 字段、session/委派/subagent/fork 语义、worktree/端口流程、持久化路径。
 - 如果新增“使用型 Agent”和“开发型 Agent”，开发型 Agent 必须引用或继承 pi-expert 的知识入口；使用型 Agent 可以只引用必要的运行/配置说明，不需要包含底层构建细节。
 - 不要把 OpenCode 风格的 `permission: "*": allow` 当作 Pi Agent 文件格式；Pi Agent 以 `permissionMode` / `permissionProfile` 和 `packages/coding-agent/src/core/agent-types.ts` 的字段解析为准。
 
 ### Project Issue Orchestration Agents
 
-- 当前项目级 Agent 放在 `.pi/agents/`，只服务本仓库及其 paired fork，不应提升为全局 Agent，除非角色已经抽象成通用能力。
+- 当前项目级 Agent 放在 `.pi/agents/`，只服务本仓库，不应提升为全局 Agent，除非角色已经抽象成通用能力。
 - 项目级 issue 处理 workflow 见 `docs/workflows/project-issue-orchestration.md`；角色提示词只保留入口和职责，流程细节以该文档为准。
 - `.pi/agents/pi-issue-leader.md` 是项目 Issue 协调者：负责拉取/理解 issue、拆分并行任务、指定执行 Agent、追踪 delegate、组织 Review、规划合并和 worktree 清理；它不直接写代码、不运行 bash。
-- `.pi/agents/pi-worktree-dev.md` 是项目开发执行者：负责单个 issue 的隔离 worktree/paired fork 开发、端口 registry、yalc/build、验证和 PR 风格收口。
+- `.pi/agents/pi-worktree-dev.md` 是项目开发执行者：负责单个 issue 的隔离 worktree 开发、端口 registry、依赖/构建、验证和 PR 风格收口。
 - `pi-issue-leader` 委派开发任务时默认指定 `agent: "pi-worktree-dev"`；涉及底层框架、Agent 格式、AssetStore/FileResolver、Preview/Proxy、hooks、配置或 worktree 流程时，任务说明必须要求执行者阅读 `AGENTS.md`、`docs/workflows/local-paired-worktree-stack.md` 和 `~/.pi/agent/agents/pi-expert.md` 的相关章节。
 - `pi-issue-leader` 和 `pi-worktree-dev` 默认给完整工具权限；不要通过工具白名单隐藏能力。行为边界写在 workflow/prompt 中，权限层保持足够完整，避免端口诊断、构建、测试、issue 拉取或收口时被卡住。
 - 在当前 Agent parser 中，省略 `tools` 表示不限制工具、可使用全部已注册工具；写 `tools` 会变成白名单。项目编排/开发 Agent 不要为了消除 recommended-field 提示而写窄工具列表。
 - 每个 issue/PR-style change set 必须有 validation packet：自动测试 case、人工验收 case、证据、negative/edge case 和未测风险。没有 validation packet 不能进入合并；用户可以显式 waive，但不能静默跳过。
 - 默认生命周期是 issue/local ledger → branch/PR-style change set → Review → User Acceptance → merge/close issue。merge 后不默认再开 issue；只有遗留、回归、用户新要求或 acceptance 失败时才创建 follow-up issue。
 - UI/产品行为变更必须提供可执行的人工验收 case：Setup、Steps、Expected、Evidence、Status。截图或浏览器自动识别只能作为辅助证据，除非用户明确授权代验收，否则人工验收状态仍为 pending。
-- 关联 fork 的开发结果默认面向当前关联 fork 的分支/PR-style change set，不要写成 upstream PR，除非用户明确要求。
-- 关联 fork 并行开发也必须用 worktree：一个 issue/slice 对应 app worktree + paired fork worktree。fork 代码改完后按 `npm run build`、必要时 `yalc push`、再重启/reload app/Agent session 的顺序处理。
-- 端口和配对关系从 `./scripts/worktree-dev.sh list`、`~/.pi/chat/worktrees/<worktree-id>/manifest.json`、`~/.pi/chat/worktrees/registry/*.env`、worktree `.env`、`logs/dev.log` 和 `lsof` 查询；不要让 Agent 猜端口。
+- 开发结果默认面向本仓库的分支/PR-style change set，不要写成 upstream PR，除非用户明确要求。
+- 并行开发必须用 worktree：一个 issue/slice 对应一个 app worktree。改运行时行为的方式是改 app 侧适配层（`src/shared/agent/**`）或仓库根 `extensions/` 下的扩展，而不是改 fork 源码——fork 已经不存在。
+- 端口从 `./scripts/worktree-dev.sh list`、`~/.pi/chat/worktrees/<worktree-id>/manifest.json`、`~/.pi/chat/worktrees/registry/*.env`、worktree `.env`、`logs/dev.log` 和 `lsof` 查询；不要让 Agent 猜端口。
 - Quick Create 生成项目后的首轮开发必须遵循 `docs/workflows/quick-create-delivery-workflow.md`：生成项目内的 `QUICK_CREATE_DELIVERY.md` 是交付契约；Developer 不能用递归删除作为安装失败的默认恢复手段；没有 validation packet、浏览器验收和临时预览端口说明，不能自称 ready。
-- 启动项目 stack 时不要手工复制 env 或猜端口。新建并启动用 `scripts/worktree-create.sh <slug> --dev --start --with-agent-fork`；启动/修复已有 worktree 用 `scripts/worktree-dev.sh <app-worktree> --with-agent-fork --agent-path <paired-fork> --agent-build`；只准备 env/registry 用 `--no-start`。
-- 启动脚本会从主仓 `.env` 派生 worktree `.env` 并重写 `PORT`、`PI_CLI_PATH`、`PI_CODING_AGENT_DIR`、`PI_APP_CONFIG_DIR`，启动时导出 `VITE_API_TARGET`、`VITE_PORT`、`VITE_AUTH_TOKEN`。worker 必须在回报里列出这些实际值。
-- 默认依赖策略是 app `--link` / fork `--agent-link`；改依赖、lockfile 或 native deps 时才用 `--install` / `--agent-install`。仅 CLI/runtime fork 改动通常 build + `PI_CLI_PATH` 即可；app import 的 package API/type 改动才需要 `yalc push`。
-- 新增或修改这类项目级 Agent 时，需要同步检查：frontmatter 是否只使用 `agent-types.ts` 支持的字段、是否声明当前项目拓扑、是否说明 app/fork 双仓边界、是否包含回报格式、是否避免直接合并/删除 worktree。
+- 启动项目 stack 时不要手工复制 env 或猜端口。新建并启动用 `scripts/worktree-create.sh <slug> --dev --start`；启动/修复已有 worktree 用 `scripts/worktree-dev.sh <app-worktree>`；只准备 env/registry 用 `--no-start`。
+- 启动脚本会从主仓 `.env` 派生 worktree `.env` 并重写 `PORT`、`PI_CODING_AGENT_DIR`、`PI_APP_CONFIG_DIR`，启动时导出 `VITE_API_TARGET`、`VITE_PORT`、`VITE_AUTH_TOKEN`（旧的 `PI_BACKEND=pi` / 指向 fork 的 `PI_CLI_PATH` 会被丢弃并留注释）。worker 必须在回报里列出这些实际值。
+- 默认依赖策略是 `--link`（软链主仓 `node_modules`）；改依赖、lockfile 或 native deps 时才用 `--install`。运行时包版本变化走 `package.json` + `bun install`，不需要任何 link/push 步骤。
+- 新增或修改这类项目级 Agent 时，需要同步检查：frontmatter 是否只使用 `agent-types.ts` 支持的字段、是否声明当前项目拓扑、是否包含回报格式、是否避免直接合并/删除 worktree。
 
 ### Subagent 产出验证（trust-but-verify）
 
@@ -197,12 +159,11 @@ pi-momo-fork/packages/coding-agent/
 
 ### CI vs 本地环境差异（"本地绿、CI 红" 防护）
 
-CI runner 是 ubuntu 全新 install，跟本地 macOS dev 环境有 4 个关键差异。本地绿不代表 CI 绿；commit/push 前必须逐条核对：
+CI runner 是 ubuntu 全新 install，跟本地 macOS dev 环境有关键差异。本地绿不代表 CI 绿；commit/push 前必须逐条核对：
 
-- **`.yalc/` 在 .gitignore，CI 装 npm fallback**：`scripts/ci-hydrate-yalc.mjs` 在 `.yalc/` 不可达时（CI 上永远是）从 npm 装声明的 fallback 版本。fallback 版本（脚本里 `packages` 数组）必须跟 `npm view <pkg> version` 一致——脚本注释里的 "latest npm tag" 会过时，每次 fork publish 后要核对。这次 PR #174 后 CI fail 是因为 fallback 还写 `0.78.2` 而 npm latest 已经是 `0.78.10`。
-- **npm publish 的 fork dist 可能比 fork main 落后**：本地 yalc push 直接从 fork main build，npm publish 是 fork 维护者另做的步骤、可能滞后几次 commit。app 代码依赖 fork 新类型时（如 `getFileDiff({ fromHash, toHash })`），CI 装到的 npm 版本可能类型不匹配。修复优先级：(1) 提醒 fork 维护者 publish；(2) 短期用 `as unknown as Type` 绕过，注释里写清楚哪个 fork commit 加了新字段、npm 重新 publish 后立即删 cast。验证：本地 `npm pack @dyyz1993/pi-coding-agent@<version>` + `tar -xzf` + `grep` 实际 d.ts，不要假设 npm 上的版本跟本地一样。
-- **`file:.yalc/...` 链接在 CI 上不递归装 fork 的 transitive deps**：本地 `node_modules/` 历史安装有这些 transitive deps，CI 全新 install 时拿不到。如果 fork dist 代码 import 了某个 transitive dep（这次是 `@anthropic-ai/sandbox-runtime`），必须在 app `package.json` 显式声明为直接依赖。修复后必须 `bun install` + 跑一次涉及 fork loader 的测试确认本地仍能跑。
-- **跨仓库测试不能 hard-code 本地 fork 路径**：drift 测试需要读 fork 文件时（如 `goal-channel-contract.test.ts` 读 `/Users/xuyingzhou/Project/temporary/pi-momo-fork/...`），必须用 `describe.skip` 在 fork 不可达时跳过，否则会让整个测试 suite 加载失败（一个 suite fail 会拖累 N 个无关测试的统计）。环境变量 `PI_MONO_FORK_ROOT` 提供路径覆盖入口。
+- **CI 安装就是普通 `bun install --frozen-lockfile`**：pi runtime（`@earendil-works/pi-*`）是锁精确版本的普通 npm 依赖，lockfile 提交在仓库里，CI 与本地装到完全相同的版本。历史上 fork 时代的 `scripts/ci-hydrate-yalc.mjs` npm fallback（`.yalc/` 不可达时补装 fork 包）已随 fork 卸载删除；如果再看到"CI 要单独 hydrate 某个本地包"的需求，先怀疑是 fork 依赖悄悄回来了（护栏：`test/unit/utils/no-fork-dependency.test.ts` 会拦 CI/脚本里的 fork 包名）。
+- **`release.yml` 的 web-deps 隔离安装版本必须跟 app 对齐**：发布包的 CLI runtime deps 在 `/tmp/web-deps` 单独 `bun install`，里面的 `@earendil-works/pi-coding-agent` 是写死的精确版本；升级 app `package.json` 时必须同步改这个 workflow 里的版本（`scripts/remote-bootstrap.sh` 的 `REMOTE_PI_VERSION` 默认值同理）。
+- **跨仓库测试不能 hard-code 本地路径**：测试需要读本机其他 checkout 的文件时，必须用 `describe.skip` 在路径不可达时跳过，否则会让整个测试 suite 加载失败（一个 suite fail 会拖累 N 个无关测试的统计）。优先用环境变量提供路径覆盖入口。
 - **push 前看一眼最近的 CI run 颜色**：`gh run list --branch master --limit 3`。如果上一个 run 已经红色，你的 commit 推上去也会被同样的红色覆盖；先 fix 红色再推新 commit。这次 merge PR #174 时我信任了 GitHub "Mergeable" 标记没看 CI run 颜色，结果把 fail 的代码 merge 到了 master。
 
 ## Theme & Design System
@@ -428,7 +389,7 @@ src/
 
 ## RPC 架构
 
-前端通过 WebSocket 与 fork CLI 进程通信，分层如下：
+前端通过 WebSocket 与 CLI 子进程通信，分层如下（默认 upstream 后端）：
 
 ```
 前端 UI (StatusPanel, ChatPanel, ...)
@@ -446,47 +407,24 @@ src/
   │           ▼
   └─ AgentProcessManager (组合根)               # src/shared/agent/process-manager.ts
         ├─ SessionMessageReader                  #   JSONL 读取 + 消息缓存
-        ├─ AgentEventHandler                     #   事件分发 + Channel 处理
+        ├─ AgentEventHandler                     #   事件分发
         ├─ CoordinatorHandler                    #   委派/子代理管理
-        ├─ spawn CLI 进程（含 Sandbox 模式）
-        ├─ Channel 通信（类型安全 ChannelTypeRegistry）
+        ├─ createRpcClient → UpstreamRpcClient   #   src/shared/agent/upstream-backend/（PI_BACKEND=ion 时走 ion-backend/）
+        ├─ spawn CLI 进程（node <cli> --mode rpc -ne -e <extensions>...）
         └─ 事件路由（handleEvent → agent-event-routing）
               │
               ▼
-        fork CLI (pi-coding-agent)               # .yalc/@dyyz1993/pi-coding-agent/dist/
-          ├─ rpc-mode.ts                         #   RPC 命令路由（~50 个命令）
-          ├─ agent-session.ts                    #   Session 生命周期管理
-          ├─ resource-loader.ts                  #   Extension/Skill/Prompt 加载
-          ├─ package-manager.ts                  #   资源发现 + isEnabledByOverrides 过滤
-          └─ settings-manager.ts                 #   Settings 读写（global + project）
+        upstream CLI (@earendil-works/pi-coding-agent)  # node_modules/.../dist/cli.js
+          ├─ rpc 命令路由
+          ├─ session 生命周期（标准 v3 JSONL）
+          └─ extension/Skill 加载（-ne -e 注入的扩展入口）
 ```
 
-### Channel 通信机制
+### Channel 通信机制（fork-era，上游后端当前不可用）
 
-App Server 通过 `callChannel()` 与 CLI 进程内的 extension 通信，用于需要 CLI 侧数据/逻辑的 RPC 调用：
+fork 时代 App Server 通过 `callChannel()` 与 CLI 进程内的 extension 通信（`channel_data` JSONL，`file-review`/`bash`/`git` 等场景）。上游后端没有这套 channel：`agent.getChannelCapabilities` 返回全关能力表，壳模式隐藏插件面板；恢复 channel 能力靠扩展桥接层（见 `docs/plans/2026-11-28-upstream-pi-rebuild.md` 下一步）。Channel 名称仍定义在 `src/shared/constants/channel-methods.ts`，历史会话里的 `channel_data` 条目仍可被 JSONL fallback 读取。
 
-```
-App Server (handler)
-  │
-  ├─ manager.callChannel(sessionId, channelName, method, params)
-  │     │
-  │     ▼
-  ├─ 写入 channel_data JSONL 到 CLI stdin        # process-manager.ts
-  │     │
-  │     ▼
-  └─ CLI ChannelManager 路由                      # 底层 channel-manager.ts
-        └─ channelName 对应的 extension handler
-              └─ 返回结果 → stdout JSONL → App Server 解析
-```
-
-**关键点**：
-
-- Channel 调用是同步的（stdin 排队），Agent streaming 时 channel 调用会排队等待
-- Channel 名称在 `src/shared/constants/channel-methods.ts` 中定义
-- Channel 类型契约在底层 `extensions/<name>/contract.ts` 中定义
-- 使用场景：`file-review`（pending/approve/reject）、`bash`、`git` 等
-
-**Channel vs 直接 RPC 的选择**：
+**Channel vs 直接 RPC 的选择**（fork-era 设计原则，扩展桥接层落地后继续适用）：
 
 - 简单 CRUD（不依赖 CLI 状态）→ 直接 handler 处理
 - 需要 CLI 内部数据（快照、文件树、extension 状态）→ channel 调用
@@ -494,17 +432,17 @@ App Server (handler)
 
 ### Session JSONL 数据格式
 
-Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目。核心条目类型：
+Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目。上游 CLI 写标准 v3 会话文件；下表含 fork-era extension 写入的历史条目类型（历史会话中仍存在，对应插件待迁移）：
 
 | 条目类型     | `type` 字段                                   | 用途                                                                                                                                              | 写入方                |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | 消息         | `"message"`                                   | 用户/助手消息                                                                                                                                     | CLI Agent             |
-| 叶子指针     | `"leaf_pointer"`                              | 当前对话分支末端                                                                                                                                  | CLI Agent             |
-| 步骤快照     | `"step-snapshot"`                             | 每轮操作的文件树快照 hash                                                                                                                         | CLI Agent             |
+| 叶子指针     | `"leaf_pointer"`                              | 分支末端标记（fork-era；上游用 fork 模型导航，历史文件中的旧指针只作兼容读取）                                                                    | CLI Agent             |
+| 步骤快照     | `"step-snapshot"`                             | 每轮操作的文件树快照 hash（fork-era）                                                                                                             | CLI Agent             |
 | 模型切换     | `"model_change"`                              | 模型切换记录（`previousProvider/previousModelId` 记来源模型；`source` 为 `set`/`cycle`/`init`，`init` 是新会话初始模型记录，UI 不渲染为切换通知） | CLI Agent             |
-| 文件变更记录 | `"custom"` + `customType: "file-review-turn"` | 一轮操作改了哪些文件                                                                                                                              | file-review extension |
-| 审批记录     | `"custom"` + `customType: "file-approval"`    | 文件审批/驳回记录                                                                                                                                 | file-review extension |
-| 通道数据     | `"channel_data"`                              | App Server ↔ CLI 通信                                                                                                                             | 双向                  |
+| 文件变更记录 | `"custom"` + `customType: "file-review-turn"` | 一轮操作改了哪些文件（fork-era extension）                                                                                                        | file-review extension |
+| 审批记录     | `"custom"` + `customType: "file-approval"`    | 文件审批/驳回记录（fork-era extension）                                                                                                           | file-review extension |
+| 通道数据     | `"channel_data"`                              | App Server ↔ CLI 通信（fork-era；上游后端不产生）                                                                                                 | 双向                  |
 
 **JSONL 读取工具**：
 
@@ -516,7 +454,7 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 1. **`src/shared/modules/agent.ts`** — 添加 RPC 类型定义（params + result）
 2. **`src/shared/handlers/agent.ts`** — 注册 handler（前端侧逻辑）
 3. 如果需要持久化 → **`src/shared/lib/project-config.ts`**（config.json 读写）
-4. 如果需要 CLI 侧逻辑 → 修改 fork 源码 → yalc push
+4. 如果需要 CLI 侧逻辑 → 上游 CLI 已支持的命令走 `src/shared/agent/upstream-backend/` 的映射；上游没有的命令要么在 app 侧实现，要么等扩展桥接层（`extensions/`），**没有 fork 源码可改**
 
 ## 数据持久化
 
@@ -540,7 +478,7 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 }
 ```
 
-### 后端持久化：Settings（fork CLI 管理）
+### 后端持久化：Settings（CLI 管理）
 
 - **全局**: `<agentDir>/settings.json` — 通过 `agent.getSettings` / `agent.setSettings`（scope="global"）
 - **项目**: `<cwd>/.pi/settings.json` — 通过 `agent.getSettings` / `agent.setSettings`（scope="project"）
@@ -784,9 +722,9 @@ branch   = permission-runtime
 | **粒度**          | 按项目                                                           | 全局                           | 按会话                  |
 | **乐观更新+回滚** | 有                                                               | 无                             | 无                      |
 
-## Ion 后端（PI_BACKEND=ion，最小壳里程碑 2026-10-09）
+## Ion 后端（PI_BACKEND=ion）
 
-- `PI_BACKEND=ion` 启用 ion 后端（Rust host，Unix socket）；默认 pi 不变。`ION_HOST_SOCKET`/`ION_BIN`/`ION_AUTO_SPAWN` 可覆盖 socket/二进制/自动拉起。
+- `PI_BACKEND=ion` 启用 ion 后端（Rust host，Unix socket）；**默认后端是 upstream**（上游原装 pi），只有 `PI_BACKEND=ion` 才走 ion。`ION_HOST_SOCKET`/`ION_BIN`/`ION_AUTO_SPAWN` 可覆盖 socket/二进制/自动拉起。
 - 代码：`src/shared/agent/ion-backend/`（transport/subscribe 泵/事件映射/消息扁平化/channel-map 声明式映射/capability 动态能力发现）。
 - 架构定则：**直接适配 ion，不做 pi 格式兼容层**——app 拥有会话登记，ion 拥有内容与运行态真相；能力"有则显示、无则消失"（`agent.getChannelCapabilities`，pi 恒全有）。
 - 方案/台账：`docs/plans/2026-09-25-ion-backend-adoption-plan.md`（含待补总清单附录 C）；契约矩阵：`docs/plans/ion-backend/contract-matrix.md`。
@@ -941,6 +879,8 @@ bunx playwright test        # e2e/*.spec.ts
 - AUTH_TOKEN 配置在 `.env` 中（默认 `demo-test-token`）
 
 **核心 RPC 方法**：
+
+> 注意：`agent.navigateTree` / 树导航是 fork-era 命令，上游后端尚未实现（调用会抛 `not implemented`）；下表保留作为回滚能力迁移后的验收参考。裸聊天链路（create/start/send/getFullMessages/stop）当前全部可用。
 
 | 方法                    | 参数                                      | 用途                                          |
 | ----------------------- | ----------------------------------------- | --------------------------------------------- |

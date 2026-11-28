@@ -9,7 +9,7 @@ This project keeps Pi-specific operational knowledge in `.pi/skills` and `.pi/ru
 - `pi-agent-authoring`: create and review Pi agent definitions without unsupported frontmatter or accidental tool restrictions.
 - `pi-rule-authoring`: write concise project guardrails with correct severity and matching scope.
 - `pi-validation-packet`: produce merge-ready evidence for automated tests, manual acceptance, edge cases, and residual risk.
-- `pi-worktree-dev`: operate paired app/fork worktrees, ports, yalc, and validation without guessing state.
+- `pi-worktree-dev`: operate isolated app worktrees, ports, and validation without guessing state.
 - `pi-session-context`: protect unified history and compaction semantics.
 - `pi-asset-preview`: keep file preview and visual input work behind AssetStore/FileResolver boundaries.
 

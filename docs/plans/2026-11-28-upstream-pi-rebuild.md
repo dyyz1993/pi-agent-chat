@@ -83,6 +83,27 @@ fork 独有的 9 条命令里，Step 1 只映射了有上游等价物的：`get_
 
 子任务自报通过的结果，主会话都整文件重跑过；审查中发现并修正的问题见提交 `ddbc9d17` 的说明（强转藏住的 9 个漏实现方法、10 处类型不匹配、解释器选错、lockfile 镜像污染）。
 
+## Step 2 进展（2026-11-28）
+
+在 Step 1 的 `PI_BACKEND=upstream` 可选后端之上，把**默认后端切到上游并彻底移除 fork 依赖**：
+
+| 提交       | 内容                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `03a840ff` | 协议模块与运行时接口：app 只经 `src/shared/agent/protocol/**` 引用上游类型，`RpcClientAPI` 成为编译器把关的接缝               |
+| `cfcef364` | 默认后端切上游，删除 fork 启动/spawn 路径；`PI_BACKEND` 联合收敛为 `"upstream" \| "ion"`，非法值（含历史值 `"pi"`）启动即抛错 |
+| `2e70cdc4` | 从 `package.json` 卸载 fork 三个包（`@dyyz1993/pi-*`），`.yalc` 删除，上游 `@earendil-works/pi-*` 锁精确版本 1.6.1            |
+| `cd3fd7d3` | 护栏：ESLint `no-restricted-imports`（禁 fork 包 + 上游 `dist/` 深层路径）+ `test/unit/utils/no-fork-dependency.test.ts`      |
+
+全量测试（unit + integration + regression + smoke）：**412 文件 / 3818 用例，3815 通过 + 3 跳过，0 失败**。
+
+CI / 脚本 / 文档面同步收敛（本次 change set）：删除 `scripts/ci-hydrate-yalc.mjs` 及全部调用，CI 回归 `bun install --frozen-lockfile`；`release.yml` 的 web-deps 与远程 child 二进制改用上游包；`install-web.sh` / `install.sh` / `start.sh` / `remote-bootstrap.sh` / `worktree-*.sh` 的 fork 假设清理（`PI_CLI_PATH` 变为可选覆盖，worktree 脚本删除 paired fork 选项并把旧 `.env` 里的 `PI_BACKEND=pi`、指向 fork 的 `PI_CLI_PATH` 丢弃留痕）；AGENTS.md 与 workflow/agent/rules 文档改为当前事实。
+
+### 明确没做（当前事实）
+
+- **远程 SSH runtime**：fork 传输已随 fork 卸载删除，上游后端没有远程传输——SSH 项目现在**显式报错**；`scripts/remote-bootstrap.sh` 已改成装上游包但整条链路未验证。
+- **档位模型 / 权限模式 / 全部插件**：fork 独有的 tier、`set_permission_mode`、树导航/回滚、快照 diff、extension/skill/Agent 面板、queue、MCP、全部 channel 仍未迁移，调用即抛 `upstream backend: <method> not implemented`；插件面板由壳模式自动隐藏。
+- **扩展包**：仓库根 `extensions/` 目录尚未建立（下一步迁移）；上游 `extension_ui_request` 子协议未映射。
+
 ## 人工验收用例
 
 状态全部为 **pending**，需要你本人执行。

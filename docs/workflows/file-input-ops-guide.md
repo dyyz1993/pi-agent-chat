@@ -59,19 +59,15 @@ App worktree:
 /Users/xuyingzhou/Project/temporary/pi-agent-chat
 ```
 
-Paired fork:
+The runtime is the upstream npm dependency `@earendil-works/pi-coding-agent` (exact pin, installed with `bun install`); there is no fork checkout.
+
+Important implementation layers:
 
 ```text
-/Users/xuyingzhou/Project/temporary/pi-momo-fork
-```
-
-Important implementation files:
-
-```text
-packages/coding-agent/src/core/file-resolvers.ts
-packages/coding-agent/src/core/assets.ts
-packages/coding-agent/src/core/tools/read.ts
-packages/coding-agent/src/cli/file-processor.ts
+src/shared/agent/protocol/            # upstream type seam
+src/shared/agent/upstream-backend/    # runtime adapter
+src/mainview/components/chat/         # @file / preview entry UI
+extensions/                           # app-bundled extensions (migration in progress)
 ```
 
 ## How To Start The Stack
@@ -79,9 +75,7 @@ packages/coding-agent/src/cli/file-processor.ts
 From the app worktree:
 
 ```bash
-./scripts/worktree-dev.sh /Users/xuyingzhou/Project/temporary/pi-agent-chat \
-  --with-agent-fork \
-  --agent-path /Users/xuyingzhou/Project/temporary/pi-momo-fork
+./scripts/worktree-dev.sh /Users/xuyingzhou/Project/temporary/pi-agent-chat
 ```
 
 Then verify:
@@ -97,7 +91,6 @@ Expected pairing:
 ```text
 API_PORT=3102
 VITE_PORT=5175
-PI_CLI_PATH=/Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent/dist/cli.js
 ```
 
 ## Where Runtime State Lives
@@ -144,26 +137,17 @@ It should not become a place where every file type grows its own custom branch.
 
 ## How To Change The Bottom Behavior
 
-If you edit the paired fork:
-
-```bash
-cd /Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent
-npm run build
-```
-
-Then restart the app stack:
+Change the app-side adapter or extension code, then restart the app stack:
 
 ```bash
 cd /Users/xuyingzhou/Project/temporary/pi-agent-chat
-./scripts/worktree-dev.sh /Users/xuyingzhou/Project/temporary/pi-agent-chat \
-  --with-agent-fork \
-  --agent-path /Users/xuyingzhou/Project/temporary/pi-momo-fork
+./scripts/worktree-dev.sh /Users/xuyingzhou/Project/temporary/pi-agent-chat
 ```
 
 Do not edit:
 
 ```text
-node_modules/@dyyz1993/pi-coding-agent/dist
+node_modules/@earendil-works/pi-coding-agent/
 ```
 
 ## Where Future Config Should Go

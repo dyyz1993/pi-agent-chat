@@ -1,36 +1,35 @@
 ---
 name: pi-worktree-dev
-description: Run pi-agent-chat paired worktree development with its local pi-coding-agent fork. Use when creating, starting, diagnosing, validating, or reporting app/fork worktrees, yalc updates, ports, env, or isolated issue development.
+description: Run pi-agent-chat isolated worktree development. Use when creating, starting, diagnosing, validating, or reporting app worktrees, ports, env, or isolated issue development.
 ---
 
 # Pi Worktree Development
 
-Use the project scripts for paired app and fork worktrees. Do not guess ports or pairings.
+Use the project scripts for isolated app worktrees. Do not guess ports.
 
 ## Startup And Discovery
 
 - List stacks with `scripts/worktree-dev.sh list`.
 - Read the stack manifest under `~/.pi/chat/worktrees/<worktree-id>/manifest.json`.
 - Read registry env files under `~/.pi/chat/worktrees/registry/`.
-- Start or repair existing stacks with `scripts/worktree-dev.sh <app-worktree> --with-agent-fork --agent-path <paired-fork> --agent-build`.
-- Create new paired stacks with `scripts/worktree-create.sh <slug> --dev --start --with-agent-fork`.
+- Start or repair existing stacks with `scripts/worktree-dev.sh <app-worktree>`.
+- Create new stacks with `scripts/worktree-create.sh <slug> --dev --start`.
 
-## Fork Boundary
+## Runtime Boundary
 
-- Edit runtime source in the paired fork, not `node_modules` or generated `dist`.
-- Build the fork before using it.
-- Use `yalc push` only when the app imports package API/type changes or the linked package needs to update the consumer.
-- Restart or reload already-running Agent sessions when fork runtime code changes.
+- The runtime is the upstream npm dependency `@earendil-works/pi-coding-agent` (exact pin in `package.json`, installed with `bun install`); there is no fork repo, no yalc, and no paired fork worktree.
+- Change runtime behavior in the app-side adapter (`src/shared/agent/**`) or repo-root `extensions/`; never edit `node_modules/` in place.
+- Upgrading the runtime means bumping the exact `@earendil-works/pi-*` versions, `bun install --registry https://registry.npmjs.org`, then re-running `scripts/pi-contract/` capture + diff.
+- Restart or reload already-running Agent sessions when runtime adapter code changes.
 
 ## Reporting
 
 Always report:
 
 - app worktree path
-- paired fork path
 - API port
 - Vite port
-- `PI_CLI_PATH`
+- `PI_APP_CONFIG_DIR`
 - `PI_CODING_AGENT_DIR`
 - validation commands and results
 

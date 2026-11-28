@@ -6,8 +6,6 @@ globs:
   - "docs/workflows/ssh-remote-runtime.md"
   - "src/**/remote**"
   - "src/**/ssh**"
-  - "../pi-momo-fork/packages/coding-agent/src/**/remote**"
-  - "../pi-momo-fork/packages/coding-agent/src/**/ssh**"
 ---
 
 # Pi Remote Resource Sync

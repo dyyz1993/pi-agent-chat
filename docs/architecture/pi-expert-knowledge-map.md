@@ -8,16 +8,12 @@ Global Pi agent file:
 ~/.pi/agent/agents/pi-expert.md
 ```
 
-Current fork source for implementation details:
-
-```text
-/Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent/
-```
+Runtime source of truth: the upstream npm dependency `@earendil-works/pi-coding-agent` (exact pin in the app's `package.json`, installed with `bun install`). There is no local fork; app-side type access goes through `src/shared/agent/protocol/` and runtime adaptation lives in `src/shared/agent/upstream-backend/`.
 
 Current app source:
 
 ```text
-/Users/xuyingzhou/.codex/worktrees/5466/pi-agent-chat/
+/Users/xuyingzhou/Project/temporary/pi-agent-chat/
 ```
 
 ## Required Coverage
@@ -40,15 +36,15 @@ Current app source:
 | Bridge / remote runtime      | `docs/architecture/remote-runtime-architecture-comparison.md`, `src/sandbox/providers/ssh.ts`, `src/shared/agent/runtime-resource-env.ts`       | Distinguish SSH temporary child/bridge from remote server/attach semantics.                                                                                     |
 | Delegate / fork / subagent   | `extensions/coordinator/`, `src/core/subtask.ts`, `src/mainview/components/chat/tool-renderers/CoordinatorRenderer.tsx`, `SubagentRenderer.tsx` | `session_delegate*` is persistent coordinator delegation; `subagent` is child task execution.                                                                   |
 | UI preview surfaces          | `AGENTS.md`, `docs/ui/button-density.md`, `src/mainview/components/file-preview/`, `src/mainview/components/chat/preview/`                      | Chat-scoped previews stay in content surface; review/editing/full workspace flows use fullscreen workspace surfaces.                                            |
-| Worktree stack workflow      | `docs/workflows/local-paired-worktree-stack.md`                                                                                                 | Distinguish current consuming app worktree and bottom fork source worktree; use `build + yalc push`.                                                            |
+| Worktree stack workflow      | `docs/workflows/local-paired-worktree-stack.md`                                                                                                 | App-only isolated worktree stack (ports/env/registry); the runtime is an npm dependency, no fork pairing.                                                       |
 | Worktree capability boundary | `docs/architecture/worktree-capability-boundary.md`                                                                                             | Separates runtime primitives, app state, project orchestration, plugin boundaries, and future `pi worktree` command scope.                                      |
 
 ## Role Split Recommendation
 
 Two Pi roles are useful:
 
-- **Use/operation role**: knows how to configure and operate Pi projects, models, proxy, preview, agents, hooks, sessions, and common troubleshooting. It should not need deep build or fork development details.
-- **Development role**: knows the bottom fork, app consumer, yalc, worktree stacks, tests, build outputs, protocol contracts, and source ownership. It must reference or inherit `pi-expert`'s knowledge map.
+- **Use/operation role**: knows how to configure and operate Pi projects, models, proxy, preview, agents, hooks, sessions, and common troubleshooting. It should not need deep adapter or packaging details.
+- **Development role**: knows the upstream runtime seam (protocol/upstream-backend), app consumer, worktree stacks, tests, build outputs, protocol contracts, and source ownership. It must reference or inherit `pi-expert`'s knowledge map.
 
 If these are split into separate Agent `.md` files later, the development role should depend on the use/operation knowledge, but the use/operation role does not need to include every implementation detail.
 
@@ -122,7 +118,7 @@ Current state:
 - Native model vision works only when the active model and provider adapter support image input.
 - There is not yet one authoritative `vision.mode` setting in the implementation.
 - xBrowser/Doubao, MCP vision, OCR, and bash-based media inspection should be modeled as providers or skills, not branches inside `read` or CLI `@file`.
-- **callLLM image blocks (fork 0.78.11+)**: extension `pi.callLLM`/`pi.callLLMSafe` messages now accept content blocks (`{type:"image",data,mimeType}`); the provider layer forwards them as native image input. First consumer: goal-vendor `browser_check.expectVisual` — after the mechanical text/console probe, the captured screenshot is judged by the session's current model against the expectation (strict JSON verdict). This is a temporary native-vision path; when the unified router lands it should route through it (no separate config yet).
+- **callLLM image blocks (fork-era, 0.78.11+; needs re-landing via the extension bridge)**: extension `pi.callLLM`/`pi.callLLMSafe` messages accepted content blocks (`{type:"image",data,mimeType}`); the provider layer forwarded them as native image input. First consumer: goal-vendor `browser_check.expectVisual`. This was a temporary native-vision path; when the unified router lands it should route through it (no separate config yet).
 
 Target routing order:
 
@@ -227,39 +223,32 @@ Do not use the deprecated OpenCode-style `permission: "*": allow` map for Pi age
 | ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `issue-manager`   | Issue intake manager          | Delegates validation, records validation session ids, files GitHub issues after evidence; no direct code/log investigation or fixes. |
 | `pi-issue-leader` | Issue orchestration lead      | Splits issues, delegates to project agents, tracks Review/merge/cleanup; no direct edit/write/bash.                                  |
-| `pi-worktree-dev` | Worktree development executor | Handles one issue in an isolated worktree/paired fork stack and reports branch/tests/risks back to the leader.                       |
+| `pi-worktree-dev` | Worktree development executor | Handles one issue in an isolated app worktree stack and reports branch/tests/risks back to the leader.                               |
 
 Workflow details live in `docs/workflows/project-issue-orchestration.md`.
 
-These agents are intentionally project-scoped because they encode this repository's paired app/fork topology, port registry, yalc/build loop, and PR-style cleanup workflow. Do not move them to `~/.pi/agent/agents/` unless the project-specific paths and assumptions are extracted into variables or docs that another project can safely override. Associated fork changes target the current associated fork branch/PR-style change set by default, not upstream PRs unless explicitly requested.
+These agents are intentionally project-scoped because they encode this repository's worktree/port registry and PR-style cleanup workflow. Do not move them to `~/.pi/agent/agents/` unless the project-specific paths and assumptions are extracted into variables or docs that another project can safely override. Changes target the current project branch/PR-style change set by default, not upstream PRs unless explicitly requested.
 
-Worktree capability ownership is documented in `docs/architecture/worktree-capability-boundary.md`: the current paired stack is project orchestration, not a plugin feature and not a generic `pi --worktree` runtime contract. Runtime-level worktree support should stay limited to generic primitives such as worktree-aware git identity, explicit `cwd`, and isolated `agentDir` until app ports, yalc, and paired fork assumptions are extracted.
+Worktree capability ownership is documented in `docs/architecture/worktree-capability-boundary.md`: the current worktree dev stack is project orchestration, not a plugin feature and not a generic `pi --worktree` runtime contract. Runtime-level worktree support should stay limited to generic primitives such as worktree-aware git identity, explicit `cwd`, and isolated `agentDir` until app port and registry assumptions are extracted.
 
-Current policy: project orchestration agents should have complete tool permission (`permissionMode: always-allow`) and rely on workflow instructions for behavior boundaries. Do not hide capabilities via narrow tool lists when the role may need issue fetching, port diagnostics, worktree setup, build/test, yalc, or cleanup coordination. In the current Agent parser, omitting `tools` means no tool restriction and therefore all registered tools; setting `tools` creates a whitelist.
+Current policy: project orchestration agents should have complete tool permission (`permissionMode: always-allow`) and rely on workflow instructions for behavior boundaries. Do not hide capabilities via narrow tool lists when the role may need issue fetching, port diagnostics, worktree setup, build/test, or cleanup coordination. In the current Agent parser, omitting `tools` means no tool restriction and therefore all registered tools; setting `tools` creates a whitelist.
 
-Project startup policy: new stacks use `scripts/worktree-create.sh <slug> --dev --start --with-agent-fork`; existing stacks use `scripts/worktree-dev.sh <app-worktree> --with-agent-fork --agent-path <paired-fork> --agent-build`; `--no-start` prepares env/registry only. The scripts derive worktree `.env` from the main repo `.env`, rewrite `PORT`, `PI_CLI_PATH`, `PI_CODING_AGENT_DIR`, and `PI_APP_CONFIG_DIR`, and export Vite runtime env. Default dependencies are linked; use install modes only when dependency metadata changes. yalc is required for app-imported package API/type changes, not for every CLI-only fork runtime change.
+Project startup policy: new stacks use `scripts/worktree-create.sh <slug> --dev --start`; existing stacks use `scripts/worktree-dev.sh <app-worktree>`; `--no-start` prepares env/registry only. The scripts derive worktree `.env` from the main repo `.env`, rewrite `PORT`, `PI_CODING_AGENT_DIR`, and `PI_APP_CONFIG_DIR`, and export Vite runtime env (legacy `PI_BACKEND=pi` and stale `PI_CLI_PATH` values are dropped with a comment). Default dependencies are linked; use install modes only when dependency metadata changes. There is no yalc step: runtime version changes go through `package.json` + `bun install` + the `scripts/pi-contract/` contract diff.
 
 Validation policy: every issue/PR-style change set needs a validation packet before merge: automated test cases, manual acceptance cases, evidence, negative/edge cases, and residual risk. The default lifecycle is issue/local ledger -> branch/PR-style change set -> Review -> User Acceptance -> merge/close issue. Do not create a new issue after every merge by default; create follow-up issues only for known gaps, regressions, new user requests, or failed acceptance. Screenshot/browser automation may provide evidence, but user-facing acceptance remains pending unless the user accepts or explicitly waives it.
 
 ## Development Workflow
 
-For bottom fork changes consumed by `pi-agent-chat`:
+Runtime behavior changes are made in the app, not in a fork:
 
 ```bash
-cd /Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent
-npm test -- <relevant test files>
-npm run build
-yalc push
-```
-
-Never edit `node_modules/@dyyz1993/pi-coding-agent/dist` or app `.yalc` output by hand. Edit fork source, build, then push with yalc.
-
-For current app worktree:
-
-```bash
-cd /Users/xuyingzhou/.codex/worktrees/5466/pi-agent-chat
+cd /Users/xuyingzhou/Project/temporary/pi-agent-chat
+# adapter/protocol changes: src/shared/agent/**
+bunx vitest run test/unit/utils/upstream-backend.test.ts --maxWorkers=2
 bun run dev:web
 ```
+
+Never edit `node_modules/@earendil-works/pi-coding-agent/` by hand. To upgrade the runtime: bump the exact `@earendil-works/pi-*` versions in `package.json`, run `bun install --registry https://registry.npmjs.org`, then re-run `scripts/pi-contract/capture-rpc.mjs` + `diff-captures.mjs` to review RPC shape changes before adapting.
 
 Check whether ports are already in use before starting another server.
 
