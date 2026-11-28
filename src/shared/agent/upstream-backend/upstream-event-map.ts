@@ -1,7 +1,7 @@
 /**
  * 上游事件帧 → app（fork AgentEvent 形状）归一化：数据表 + 纯转换。
  *
- * 与 fork 事件流的实测对照：docs/fixtures/pi-contract/
+ * 与 fork 事件流的实测对照：test/fixtures/pi-contract/
  * diff-fork-bare-vs-upstream-161.md（同一 mock 场景对两个 runtime 回放）。
  *
  * 两边结构差异与处理（逐条）：

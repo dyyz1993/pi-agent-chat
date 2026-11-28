@@ -3,7 +3,7 @@
  *
  * Baseline guard for the "upstream pi + extensions package" rebuild.
  *
- * The fixtures under docs/fixtures/pi-contract were recorded by
+ * The fixtures under test/fixtures/pi-contract were recorded by
  * scripts/pi-contract/capture-rpc.mjs: the same scenario and the same mock
  * model, replayed against the last fork runtime (0.78.14, bare and with all
  * of its extensions) and against upstream 1.6.1. They are the contract the
@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 import { CHANNEL_METHOD_MAP } from "../../../src/shared/constants/channel-methods";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
-const fixtureDir = path.join(repoRoot, "docs/fixtures/pi-contract");
+const fixtureDir = path.join(repoRoot, "test/fixtures/pi-contract");
 const probesPath = path.join(repoRoot, "scripts/pi-contract/read-only-channel-probes.json");
 
 interface Probe {

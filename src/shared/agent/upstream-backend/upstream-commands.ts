@@ -1,7 +1,7 @@
 /**
  * 上游命令响应 → app（fork RpcClientAPI）响应形状的纯函数适配。
  *
- * 契约依据：docs/fixtures/pi-contract/diff-fork-bare-vs-upstream-161.md
+ * 契约依据：test/fixtures/pi-contract/diff-fork-bare-vs-upstream-161.md
  * （对同一场景实测 fork 0.78.14 vs 上游 1.6.1 的响应差异）。这里只做
  * 声明式映射：缺什么字段就缺什么，不编造数据；结构性差异逐条注明。
  */

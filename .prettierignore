@@ -8,4 +8,4 @@ package-lock.json
 .yalc/
 .design/*.design
 # Recorded by scripts/pi-contract/capture-rpc.mjs; regenerated, never hand-formatted.
-docs/fixtures/pi-contract/
+test/fixtures/pi-contract/
