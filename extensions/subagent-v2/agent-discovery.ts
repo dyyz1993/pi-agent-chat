@@ -6,9 +6,8 @@
  *     findNearestProjectAgentsDir / mergeAgentsByPriority / getBuiltinAgents
  *   - src/config.ts：getAgentDir（经 _compat 的 fork 兼容实现，
  *     PI_CODING_AGENT_DIR ?? ~/.pi/agent，与 fork 逐字节兼容）
- *   - extensions/runtime-policy.ts：getExtensionRuntimeResourcePolicy 的
- *     env fallback（上游没有 getRuntimeResourcePolicy 导出，"exported" 分支
- *     恒缺省，只剩 env fallback）
+ *   - extensions/runtime-policy.ts：共享模块搬在 _compat/runtime-policy.ts
+ *     （上游没有 getRuntimeResourcePolicy 导出，只剩 env fallback）；本文件再导出
  *
  * 与 fork 的裁剪差异（只保留 subagent-v2 消费的字段）：
  *   AgentConfig 精简为 { name, description, source, filePath }（扩展只用
@@ -40,66 +39,17 @@ export interface AgentDiscoveryResult {
   projectAgentsDir: string | null;
 }
 
-// ── runtime policy（fork extensions/runtime-policy.ts 的 env fallback）────
+// ── runtime policy ────────────────────────────────────────────────────────
+// 与 fork 的布局一致：共享模块在 `_compat/runtime-policy.ts`（learning 扩展也用它；
+// 上游没有 getRuntimeResourcePolicy 导出，恒走 env fallback）。这里原样再导出，
+// 本目录的调用方（index.ts）不必关心它住在哪。
 
-export interface ExtensionRuntimeResourcePolicy {
-  canLoadUserSkills: boolean;
-  canLoadProjectSkills: boolean;
-  canLoadUserAgents: boolean;
-  canLoadProjectAgents: boolean;
-  canLoadUserMemory: boolean;
-  canLoadProjectMemory: boolean;
-  canLoadPlugins: boolean;
-  canLoadHooks: boolean;
-  promptMayMentionLocalPaths: boolean;
-}
+import { getExtensionRuntimeResourcePolicy } from "../_compat/runtime-policy.ts";
 
-function isTruthyEnv(value: string | undefined): boolean {
-  if (!value) return false;
-  return value === "1" || value.toLowerCase() === "true" || value.toLowerCase() === "yes";
-}
-
-function getFallbackRuntimeKind(): "local" | "ssh-command" | "remote-agent-child" | "remote-server" {
-  const kind = process.env.PI_RUNTIME_KIND?.trim();
-  if (kind === "ssh-command" || kind === "remote-agent-child" || kind === "remote-server" || kind === "local") {
-    return kind;
-  }
-  return isTruthyEnv(process.env.PI_REMOTE_SSH_TOOL_PROXY) ? "ssh-command" : "local";
-}
-
-function fallbackRuntimeResourcePolicy(): ExtensionRuntimeResourcePolicy {
-  if (getFallbackRuntimeKind() === "ssh-command") {
-    return {
-      canLoadUserSkills: false,
-      canLoadProjectSkills: false,
-      canLoadUserAgents: false,
-      canLoadProjectAgents: false,
-      canLoadUserMemory: false,
-      canLoadProjectMemory: false,
-      canLoadPlugins: false,
-      canLoadHooks: false,
-      promptMayMentionLocalPaths: false,
-    };
-  }
-  const promptMayMentionLocalPaths = getFallbackRuntimeKind() === "local";
-  return {
-    canLoadUserSkills: true,
-    canLoadProjectSkills: true,
-    canLoadUserAgents: true,
-    canLoadProjectAgents: true,
-    canLoadUserMemory: true,
-    canLoadProjectMemory: true,
-    canLoadPlugins: true,
-    canLoadHooks: true,
-    promptMayMentionLocalPaths,
-  };
-}
-
-export function getExtensionRuntimeResourcePolicy(): ExtensionRuntimeResourcePolicy {
-  // fork 会先探测核心包的 getRuntimeResourcePolicy 导出；上游 1.6.1 没有，
-  // 恒走 env fallback（与 fork 在无导出环境下的行为一致）。
-  return fallbackRuntimeResourcePolicy();
-}
+export {
+  getExtensionRuntimeResourcePolicy,
+  type ExtensionRuntimeResourcePolicy,
+} from "../_compat/runtime-policy.ts";
 
 // ── frontmatter（fork src/utils/frontmatter.ts 的最小版本）────────────────
 

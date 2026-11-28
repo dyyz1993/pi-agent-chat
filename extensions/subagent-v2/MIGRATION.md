@@ -40,13 +40,14 @@
    字段的 coercion 与 console.warn 提示不搬运。fork 的 `parseFrontmatter` YAML
    解析失败会向上抛错（tool execute 报错）；移植版 catch 后按"无 frontmatter"
    处理（跳过该 agent）——畸形 frontmatter 的 agent 文件从"扩展崩溃"变为"该
-   agent 不可见"，是唯一解析语义差异。YAML 解析用 `yaml`（上游
-   `@earendil-works/pi-coding-agent` 自身 pinned 依赖 2.9.0，随 bun 安装提升到
-   仓库 node_modules 根，未新增 package.json 条目）。
-2. **runtime-policy 随迁**：fork `extensions/runtime-policy.ts` 探测核心包
+   agent 不可见"，是唯一解析语义差异。YAML 解析用 `yaml`（与上游
+   `@earendil-works/pi-coding-agent` 同版本 2.9.0；已作为本仓直接依赖声明在
+   package.json 里——lsp 扩展也直接 import 它，不能只靠传递依赖被提升）。
+2. **runtime-policy**：fork `extensions/runtime-policy.ts` 探测核心包
    `getRuntimeResourcePolicy` 导出；上游没有该导出，恒走 env fallback
    （`PI_RUNTIME_KIND` / `PI_REMOTE_SSH_TOOL_PROXY`），与 fork 在无导出环境下
-   的行为一致。只搬 fallback 分支（`ssh-command` 全关 / 其余全开），逻辑逐行一致。
+   的行为一致。共享模块住在 `_compat/runtime-policy.ts`（learning 扩展也用它，
+   和 fork 的目录布局一样只有一份），本目录的 `agent-discovery.ts` 原样再导出。
 3. **subagent channel 的类型化 server 包装**：fork 里
    `const channel = createTypedChannel<SubagentChannelContract>(rawChannel).server`
    注册后从未使用（fork 无 tsc 检查所以没报）；`tsconfig.extensions.json` 的
