@@ -1,43 +1,54 @@
 # Pi Expert Knowledge Map
 
-`pi-expert` is the owner role for Pi framework internals. Keep this document and the global agent file in sync whenever the framework's configuration, runtime boundaries, file/asset pipeline, preview/proxy behavior, hooks, agent definition format, or worktree development workflow changes.
+`pi-expert` is the owner role for Pi framework internals. Keep this document and the Pi expert role file in sync whenever the framework's configuration, runtime boundaries, extension bridge protocol, file/asset pipeline targets, preview/proxy behavior, hooks, agent definition format, or worktree development workflow changes.
 
-Global Pi agent file:
+Role files:
 
 ```text
-~/.pi/agent/agents/pi-expert.md
+docs/architecture/pi-expert.md       # role definition maintained in this repo (source of truth for the role text)
+~/.pi/agent/agents/pi-expert.md      # installed global role file (updated from the repo copy, never edited ad hoc)
 ```
 
-Runtime source of truth: the upstream npm dependency `@earendil-works/pi-coding-agent` (exact pin in the app's `package.json`, installed with `bun install`). There is no local fork; app-side type access goes through `src/shared/agent/protocol/` and runtime adaptation lives in `src/shared/agent/upstream-backend/`.
+Runtime source of truth: the upstream npm dependencies `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, `@earendil-works/pi-agent-core`, and `@earendil-works/pi-tui`, all pinned to exact version **1.6.1** in the app's `package.json` and installed with `bun install` (plus the retained `@dyyz1993/rpc-core` app dependency, which is not the agent runtime). There is no local fork, no yalc, and no `file:` link. App-side type access goes through `src/shared/agent/protocol/`, runtime adaptation lives in `src/shared/agent/upstream-backend/`, and all product functionality that used to be fork core/extensions now lives in the repo-root `extensions/` package. Guards: ESLint `no-restricted-imports` and `test/unit/utils/no-fork-dependency.test.ts` reject fork packages (`@dyyz1993/pi-*`) and deep imports into the upstream package's `dist/`.
 
 Current app source:
 
 ```text
-/Users/xuyingzhou/Project/temporary/pi-agent-chat/
+/Users/xuyingzhou/Project/temporary/pi-agent-chat/   # main checkout
+~/.pi/worktrees/pi-agent-chat-<slug>/                # isolated dev worktrees (scripts/worktree-*.sh)
 ```
+
+The former fork repository `/Users/xuyingzhou/Project/temporary/pi-momo-fork` (tag `fork-final-0.78.14`) is kept **read-only as the semantic reference** for the migrated extensions and removed core capabilities. Never edit it, never link it back in; when diffing migrated extension code against it, ignore whitespace (this repo follows the app prettier style).
 
 ## Required Coverage
 
 `pi-expert` must know these areas:
 
-| Area                         | Source of truth                                                                                                                                 | Notes                                                                                                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Global Pi config             | `packages/coding-agent/src/config.ts`                                                                                                           | `PI_CODING_AGENT_DIR ?? ~/.pi/agent`; owns `settings.json`, `models.json`, `auth.json`, sessions, extensions, agents, skills.                                   |
-| App config                   | `src/server-config.ts`, `src/shared/lib/project-config.ts`                                                                                      | `.env` drives app server, proxy, sandbox, SSH runtime; `~/.pi/chat/config.json` is app-level UI state only.                                                     |
-| Project shared config        | `<project>/.pi/settings.json`, `<project>/.pi/agents/`, `<project>/.pi/rules/`, `<project>/.pi/skills/`                                         | Repository-state config; write only after project trust.                                                                                                        |
-| Project-private user state   | `<PI_AGENT_DIR>/projects/<PROJECT_KEY>/...`                                                                                                     | Trust, path permissions, asset metadata, learning/memory state, local-only project caches.                                                                      |
-| Agent definitions            | `packages/coding-agent/src/core/agent-types.ts`                                                                                                 | Frontmatter parser, known fields, priority, `formatAgentsForPrompt`.                                                                                            |
-| Hooks                        | `packages/coding-agent/extensions/pi-hooks/`                                                                                                    | Reads Claude and Pi settings: `~/.claude/settings.json`, `<project>/.claude/settings(.local).json`, `~/.pi/agent/settings.json`, `<project>/.pi/settings.json`. |
-| File and asset pipeline      | `packages/coding-agent/src/core/file-resolvers.ts`, `src/core/assets.ts`, `src/core/tools/read.ts`, `src/cli/file-processor.ts`                 | `read` and CLI `@file` must share resolvers and truncation budgets.                                                                                             |
-| OSS / remote assets          | `ImageAssetStore` / `AssetStore` contract                                                                                                       | No real OSS backend exists yet. Add storage backends as plugins/providers, not hardcoded read branches.                                                         |
-| Vision provider routing      | `docs/architecture/asset-store-and-vision-inputs.md`, xBrowser skill, MCP config                                                                | No unified switch exists yet. Target router chooses native vision, OCR, MCP, xBrowser/Doubao, or bash metadata fallback.                                        |
-| Model config                 | `packages/coding-agent/src/core/model-registry.ts`, `packages/ai/src/types.ts`, `models.json`, `auth.json`                                      | Do not hardcode provider/model counts. Use source files and runtime config.                                                                                     |
-| Preview and local proxy      | `src/mainview/lib/proxy.ts`, `src/gateway/proxy-routes.ts`, `src/server-config.ts`                                                              | Preview rewrites local/LAN `http://` URLs through `/__proxy__/...` when proxy is enabled and configured.                                                        |
-| Bridge / remote runtime      | `docs/architecture/remote-runtime-architecture-comparison.md`, `src/sandbox/providers/ssh.ts`, `src/shared/agent/runtime-resource-env.ts`       | Distinguish SSH temporary child/bridge from remote server/attach semantics.                                                                                     |
-| Delegate / fork / subagent   | `extensions/coordinator/`, `src/core/subtask.ts`, `src/mainview/components/chat/tool-renderers/CoordinatorRenderer.tsx`, `SubagentRenderer.tsx` | `session_delegate*` is persistent coordinator delegation; `subagent` is child task execution.                                                                   |
-| UI preview surfaces          | `AGENTS.md`, `docs/ui/button-density.md`, `src/mainview/components/file-preview/`, `src/mainview/components/chat/preview/`                      | Chat-scoped previews stay in content surface; review/editing/full workspace flows use fullscreen workspace surfaces.                                            |
-| Worktree stack workflow      | `docs/workflows/local-paired-worktree-stack.md`                                                                                                 | App-only isolated worktree stack (ports/env/registry); the runtime is an npm dependency, no fork pairing.                                                       |
-| Worktree capability boundary | `docs/architecture/worktree-capability-boundary.md`                                                                                             | Separates runtime primitives, app state, project orchestration, plugin boundaries, and future `pi worktree` command scope.                                      |
+| Area                         | Source of truth                                                                                                                                     | Notes                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime dependency + upgrade | `package.json`, `scripts/pi-contract/`                                                                                                              | Four `@earendil-works/pi-*` packages pinned at 1.6.1. Upgrade = bump exact versions → `bun install --registry https://registry.npmjs.org` → re-run the `scripts/pi-contract/` capture and diff RPC shapes. Keep `release.yml`'s web-deps pinned version and `scripts/remote-bootstrap.sh`'s `REMOTE_PI_VERSION` in sync. |
+| Extension package            | repo-root `extensions/`, `extensions/_compat/README.md`, per-extension `MIGRATION.md`                                                               | Migrated fork product extensions + permission runtime load via `-ne -e extensions/<name>/index.ts`; `_compat` (compat layer), `_host` (fork-only RPC host), `_multi-compaction` are internal `_` modules, not discovered as extensions.                                                                                  |
+| fd 3 bridge / channels       | `extensions/_compat/bridge.ts`, `src/shared/agent/upstream-backend/upstream-bridge.ts`, `src/shared/agent/upstream-backend/bridge-channels.ts`      | App↔extension calls ride a 4th stdio pipe; reserved channels `__ui` / `__app` / `__host` stay out of the capability table. `registerChannel` is replace-by-name; shared channels use `extensions/coordinator/shared-channel.ts`.                                                                                         |
+| Host-only RPC (`__host`)     | `extensions/_host/index.ts` (`KNOWN_HOST_METHODS`, 27 methods), `scripts/pi-contract/probe-host-rpc.mjs`                                            | Re-provides fork-only RPC with fork response shapes. Explicitly not provided (upstream has no equivalent): `continue`, `set_cwd`, `delete_entries`, `summarize_entries`, `switch_agent`, MCP toggle/restart; tier models moved to the app layer.                                                                         |
+| Permission runtime           | `extensions/_compat/permissions/`, `extensions/permissions/`, `extensions/auto-approver/`                                                           | An extension, not core: `tool_call` interception + provider chain + `__app` mode channel. Modes are in-memory, default `normal`; remember-rules go to `<PROJECT_SHARED_DIR>/settings.json` `permissions.rules`.                                                                                                          |
+| Global Pi config             | upstream package config + `extensions/_compat/storage.ts`                                                                                           | `PI_CODING_AGENT_DIR ?? ~/.pi/agent`; owns `settings.json`, `models.json`, `auth.json`, sessions, extensions, agents, skills. `encodeProjectPath` / `get*DataDir` come from the compat layer, byte-compatible with fork.                                                                                                 |
+| App config                   | `src/server-config.ts`, `src/shared/lib/project-config.ts`                                                                                          | `.env` drives app server, proxy, sandbox; `~/.pi/chat/config.json` is app-level UI state only. `PI_CLI_PATH` is an optional override; default resolves to the app's bundled upstream CLI.                                                                                                                                |
+| Project shared config        | `<project>/.pi/settings.json`, `<project>/.pi/agents/`, `<project>/.pi/rules/`, `<project>/.pi/skills/`                                             | Repository-state config; write only after project trust.                                                                                                                                                                                                                                                                 |
+| Project-private user state   | `<PI_AGENT_DIR>/projects/<PROJECT_KEY>/...`                                                                                                         | Trust, path permissions, learning/memory state, local-only project caches.                                                                                                                                                                                                                                               |
+| Agent definitions            | `extensions/_host/agents.ts` (discovery + `KNOWN_FIELDS`), upstream root-entry `parseFrontmatter`                                                   | Fork-shaped agent discovery (builtin build/explore/plan + user/project `.pi/agents/*.md`). Agent **switching** (`switch_agent`) has no upstream equivalent and stays explicitly not implemented.                                                                                                                         |
+| Hooks                        | `extensions/pi-hooks/`                                                                                                                              | Reads Claude and Pi settings: `~/.claude/settings.json`, `<project>/.claude/settings(.local).json`, `~/.pi/agent/settings.json`, `<project>/.pi/settings.json`.                                                                                                                                                          |
+| File and asset pipeline      | `docs/architecture/asset-store-and-vision-inputs.md` (target layering)                                                                              | The fork-era `FileResolver` / `AssetStore` layers are **not** in upstream 1.6.1 and have no implementation in this repo today; upstream `read` / CLI `@file` behavior applies. Keep the layering doc as the target contract for pluginized file handling.                                                                |
+| OSS / remote assets          | `AssetStore` contract (target)                                                                                                                      | No real OSS backend exists (and no in-repo implementation yet). Add storage backends as plugins/providers, not hardcoded read branches.                                                                                                                                                                                  |
+| Vision provider routing      | `docs/architecture/asset-store-and-vision-inputs.md`, xBrowser skill, MCP config                                                                    | No unified switch exists yet. Target router chooses native vision, OCR, MCP, xBrowser/Doubao, or bash metadata fallback. Extension `callLLM`/`callLLMSafe` accepts image content blocks via the compat layer (used by goal-vendor `browser_check.expectVisual`).                                                         |
+| Model config                 | upstream package model registry; `models.json`, `auth.json` under `<PI_AGENT_DIR>`                                                                  | Do not hardcode provider/model counts. Tier (Fast/Pro/Max) storage is app-layer: see `docs/architecture/model-tier-scope-contract.md`.                                                                                                                                                                                   |
+| Preview and local proxy      | `src/mainview/lib/proxy.ts`, `src/gateway/proxy-routes.ts`, `src/server-config.ts`                                                                  | Preview rewrites local/LAN `http://` URLs through `/__proxy__/...` when proxy is enabled and configured.                                                                                                                                                                                                                 |
+| Bridge / remote runtime      | `docs/architecture/remote-runtime-architecture-comparison.md`                                                                                       | Distinguish SSH temporary child/bridge from remote server/attach semantics. The fork SSH transport was removed with the fork; upstream-backend SSH projects currently error explicitly.                                                                                                                                  |
+| Delegate / fork / subagent   | `extensions/coordinator/`, `extensions/subagent-v2/`, `src/mainview/components/chat/tool-renderers/CoordinatorRenderer.tsx`, `SubagentRenderer.tsx` | `session_delegate*` is persistent coordinator delegation; `subagent` is child task execution. The coordinator channel is shared via `shared-channel.ts`.                                                                                                                                                                 |
+| UI preview surfaces          | `AGENTS.md`, `docs/ui/button-density.md`, `src/mainview/components/file-preview/`, `src/mainview/components/chat/preview/`                          | Chat-scoped previews stay in content surface; review/editing/full workspace flows use fullscreen workspace surfaces.                                                                                                                                                                                                     |
+| Contract capture / fixtures  | `scripts/pi-contract/`, `test/fixtures/pi-contract/`, `test/fixtures/extensions/host/fork-shapes.json`                                              | `capture-rpc.mjs` replays scenarios against a CLI in `--mode rpc`; `diff-captures.mjs` diffs summaries; guard test `test/regression/agent/pi-contract-baseline.test.ts`.                                                                                                                                                 |
+| Runtime testing + isolation  | `AGENTS.md` Testing section, `test/helpers/extensions/isolated-runtime-env.ts`, `test/unit/extensions/<name>/`, `test/integration/extensions/`      | Any test/script that starts a real CLI or app server must point `HOME` and `PI_CODING_AGENT_DIR` at throwaway dirs; `test/regression/agent/isolated-runtime-in-tests.test.ts` enforces it.                                                                                                                               |
+| Worktree stack workflow      | `docs/workflows/local-paired-worktree-stack.md`                                                                                                     | App-only isolated worktree stack (ports/env/registry); the runtime is an npm dependency, no fork pairing.                                                                                                                                                                                                                |
+| Worktree capability boundary | `docs/architecture/worktree-capability-boundary.md`                                                                                                 | Separates runtime primitives, app state, project orchestration, plugin boundaries, and future `pi worktree` command scope.                                                                                                                                                                                               |
 
 ## Role Split Recommendation
 
@@ -71,6 +82,8 @@ skills/           # global skills
 projects/<key>/   # project-private user state
 ```
 
+Session files are written by the upstream CLI in the standard v3 format. Fork-era entry types (`leaf_pointer`, `step-snapshot`, `channel_data`) still exist in historical sessions; use `scripts/migrate-sessions.mjs` before mounting a pre-upstream session library on the upstream backend.
+
 ### App Server
 
 `pi-agent-chat` reads `.env` through `src/server-config.ts`.
@@ -90,9 +103,18 @@ REMOTE_* / SANDBOX_* for remote runtimes
 
 ## Asset / OSS Policy
 
+> Status: the `FileResolver` / `AssetStore` layering below was designed against the fork runtime
+> (`@dyyz1993/pi-coding-agent`). Upstream 1.6.1 has neither layer and this repo has no in-repo
+> implementation today, so treat this section as the **target contract** for pluginized file
+> handling, not as current behavior. Upstream `read` / CLI `@file` behavior applies until the
+> layering is re-landed behind the extension bridge.
+
 Current implementation:
 
-- `ImageAssetStore` and `LocalImageAssetStore` exist in `packages/coding-agent/src/core/assets.ts`.
+- The fork-era `ImageAssetStore` / `LocalImageAssetStore` / `FileResolver` files
+  (`packages/coding-agent/src/core/assets.ts`, `file-resolvers.ts`, `tools/read.ts`,
+  `cli/file-processor.ts`) no longer exist in this repository — they lived in the fork and are
+  only reachable as read-only reference under the fork repo tag `fork-final-0.78.14`.
 - Local image assets are stored under project-private state:
 
 ```text
@@ -118,7 +140,7 @@ Current state:
 - Native model vision works only when the active model and provider adapter support image input.
 - There is not yet one authoritative `vision.mode` setting in the implementation.
 - xBrowser/Doubao, MCP vision, OCR, and bash-based media inspection should be modeled as providers or skills, not branches inside `read` or CLI `@file`.
-- **callLLM image blocks (fork-era, 0.78.11+; needs re-landing via the extension bridge)**: extension `pi.callLLM`/`pi.callLLMSafe` messages accepted content blocks (`{type:"image",data,mimeType}`); the provider layer forwarded them as native image input. First consumer: goal-vendor `browser_check.expectVisual`. This was a temporary native-vision path; when the unified router lands it should route through it (no separate config yet).
+- **callLLM image blocks (available again via the compat layer)**: extension `callLLM`/`callLLMSafe` messages accept content blocks (`{type:"image",data,mimeType}`) through `_compat`'s `CallLLMContentBlock`, forwarded as native image input. Current consumer: goal-vendor `browser_check.expectVisual` (see `extensions/goal-vendor/MIGRATION.md`). `callLLM` with tools is still explicitly unsupported (compat layer throws); use subagent process mode or tool-free calls. A unified `vision.mode` router still does not exist.
 
 Target routing order:
 
@@ -176,7 +198,7 @@ Locations:
 <project>/.pi/agents/<name>.md
 ```
 
-Current known frontmatter fields are parsed in `packages/coding-agent/src/core/agent-types.ts`:
+Current known frontmatter fields are the fork `KNOWN_FIELDS` set carried in `extensions/_host/agents.ts`, parsed with the upstream root-entry `parseFrontmatter` (unknown fields log a console.warn, they do not block loading):
 
 ```yaml
 name: pi-expert
@@ -213,7 +235,9 @@ hooks:
       if: "toolName == 'bash'"
 ```
 
-Do not use the deprecated OpenCode-style `permission: "*": allow` map for Pi agent files. Use `permissionMode` or `permissionProfile`.
+Do not use the deprecated OpenCode-style `permission: "*": allow` map for Pi agent files. Use `permissionMode` or `permissionProfile`. The permission runtime extension accepts the profiles `normal` / `autopilot` / `readonly` / `yolo` plus the legacy aliases (`auto`, `acceptEdits`, `dontAsk`, `always-allow`, `always-deny`).
+
+Note: agent discovery (the `get_agents` panel feed) is re-implemented in `extensions/_host/agents.ts`; the fork agent **switching** runtime (system prompt rebuild, `agent_change` entries, maxTurns/skills/hooks enforcement at switch time) has no upstream equivalent, so `switchAgent` remains explicitly not implemented on the upstream backend.
 
 ### Current Project Orchestration Agents
 
@@ -245,23 +269,33 @@ Runtime behavior changes are made in the app, not in a fork:
 cd /Users/xuyingzhou/Project/temporary/pi-agent-chat
 # adapter/protocol changes: src/shared/agent/**
 bunx vitest run test/unit/utils/upstream-backend.test.ts --maxWorkers=2
+# extension changes: extensions/<name>/ (+ per-extension unit tests)
+bunx vitest run test/unit/extensions/<name> --maxWorkers=2
 bun run dev:web
 ```
 
-Never edit `node_modules/@earendil-works/pi-coding-agent/` by hand. To upgrade the runtime: bump the exact `@earendil-works/pi-*` versions in `package.json`, run `bun install --registry https://registry.npmjs.org`, then re-run `scripts/pi-contract/capture-rpc.mjs` + `diff-captures.mjs` to review RPC shape changes before adapting.
+Layer decision order when something must change: app UI/store → RPC handler (`src/shared/handlers/**`) → runtime adapter (`src/shared/agent/upstream-backend/`) → extension (`extensions/<name>/`, via the `_compat` APIs) → upstream package (last resort, see below).
+
+Never edit `node_modules/@earendil-works/pi-coding-agent/` by hand. To upgrade the runtime: bump the exact `@earendil-works/pi-*` versions in `package.json`, run `bun install --registry https://registry.npmjs.org`, then re-run `scripts/pi-contract/capture-rpc.mjs` + `diff-captures.mjs` to review RPC shape changes before adapting. Keep the `release.yml` web-deps pin and `scripts/remote-bootstrap.sh`'s `REMOTE_PI_VERSION` default in sync with the app version.
+
+When a bug traces into upstream package behavior: fix it in the adapter or an extension if possible; if upstream genuinely lacks the capability, record it as an explicit "upstream limitation" (app-side method stays not implemented with the reason in a comment, or the extension degrades visibly) instead of patching the package. The fork repo is a read-only semantic reference — never modify it and never link it back in.
+
+Real-runtime tests must isolate `HOME` and `PI_CODING_AGENT_DIR` (see the Testing section of `AGENTS.md` and `test/regression/agent/isolated-runtime-in-tests.test.ts`). Upstream CLI processes rename themselves to `pi`; clean them up by the PIDs recorded at spawn time (`UpstreamRpcClient.getProcessSnapshot().pid`), not by process name.
 
 Check whether ports are already in use before starting another server.
 
 ## Maintenance Rule
 
-When any of the following change, update both this document and `~/.pi/agent/agents/pi-expert.md`:
+When any of the following change, update this document, `docs/architecture/pi-expert.md`, and the installed `~/.pi/agent/agents/pi-expert.md` (installed from the repo copy):
 
 - new configuration file or environment variable,
-- new asset/OSS provider,
+- new extension, `_compat` capability, reserved channel, or `__host` method,
+- new asset/OSS provider or file-handling layer,
 - new model/auth/proxy setting,
 - new hook event or hook config source,
-- changed agent frontmatter field,
+- changed agent frontmatter field (`extensions/_host/agents.ts` `KNOWN_FIELDS`),
 - changed delegate/subagent/fork semantics,
 - changed preview/proxy route,
-- changed worktree/yac/build workflow,
-- changed persistence path.
+- changed worktree/build/dev-stack workflow,
+- changed persistence path,
+- changed upstream runtime version or contract fixture.
