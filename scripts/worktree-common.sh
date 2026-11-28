@@ -276,7 +276,10 @@ wt_write_app_env() {
   local main_port
   main_port=$(wt_main_port "$main_env")
 
-  grep -v -E '^(#|$|PORT=|PI_CLI_PATH=|PI_CODING_AGENT_DIR=|PI_APP_CONFIG_DIR=|VITE_API_TARGET=|VITE_PORT=|VITE_STRICT_PORT=)' "$main_env" 2>/dev/null > "${target_env}.tmp"
+  # grep 在"没有匹配行"时退出码是 1：脚本开着 errexit，这两个回带步骤必须兜住，
+  # 否则 .env 里没有 PI_WARM_POOL（或主仓 .env 只剩被过滤的键）的 worktree 会在这里
+  # 静默退出、什么都起不来。
+  grep -v -E '^(#|$|PORT=|PI_CLI_PATH=|PI_CODING_AGENT_DIR=|PI_APP_CONFIG_DIR=|VITE_API_TARGET=|VITE_PORT=|VITE_STRICT_PORT=)' "$main_env" 2>/dev/null > "${target_env}.tmp" || true
   echo "" >> "${target_env}.tmp"
   echo "# worktree: generated from $(basename "$(dirname "$main_env")") at $(wt_now)" >> "${target_env}.tmp"
   echo "# worktree: main PORT=${main_port}" >> "${target_env}.tmp"
@@ -289,7 +292,7 @@ wt_write_app_env() {
   # 旧值 PI_BACKEND=pi 现在是非法值，回带时丢弃并留注释；
   # 旧 PI_CLI_PATH 指向已卸载的 fork dist，同样丢弃（缺省解析已内置）。
   if [ -f "$target_env" ]; then
-    grep -E '^PI_WARM_POOL=' "$target_env" 2>/dev/null >> "${target_env}.tmp"
+    grep -E '^PI_WARM_POOL=' "$target_env" 2>/dev/null >> "${target_env}.tmp" || true
     local inherited_backend inherited_cli
     inherited_backend=$(grep -E '^PI_BACKEND=' "$target_env" 2>/dev/null | tail -1 | cut -d= -f2- || true)
     if [ -n "$inherited_backend" ]; then

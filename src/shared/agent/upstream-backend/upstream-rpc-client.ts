@@ -368,7 +368,11 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     // 队列状态跟踪（fork get_queue 的替代来源，见 queueState 注释）
     this.queueTrackerOff?.();
     this.queueTrackerOff = this.onEvent((event) => {
-      if (event.type === "queue_update" && Array.isArray(event.steering) && Array.isArray(event.followUp)) {
+      if (
+        event.type === "queue_update" &&
+        Array.isArray(event.steering) &&
+        Array.isArray(event.followUp)
+      ) {
         this.queueState = {
           steering: [...event.steering],
           followUp: [...event.followUp],
@@ -1243,35 +1247,18 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   }
 
   /**
-   * fork get_extensions → `__host get_extensions`（按 sourceInfo.path 分组的
-   * tools/commands）∪ spawn `-e` 清单合成条目。合成数据：`-e` 里的路径是进程
-   * 真实加载的扩展，但每扩展的注册面（fork 的 eventNames/channelNames/
-   * permissionProviderNames）上游无法按扩展归属，channelNames 只有 `__host`
-   * 自己的条目如实填写。
+   * fork get_extensions → 以 spawn 的 `-e` 清单为准（fork 列的就是加载的扩展入口）。
+   * `__host get_extensions` 按 sourceInfo.path 分组的工具/命令在
+   * mergeExtensionList 里按"同目录归同一扩展"并回去；上游内置扩展的实现文件
+   * （node_modules 下）不列为扩展。每扩展的注册面里只有 toolNames / commandNames
+   * 有事实来源，channelNames 只有 `__host` 自己的条目如实填写。
    */
   async getExtensions(): Promise<Awaited<ResultOf<"getExtensions">>> {
     const data = await this.callHost("get_extensions");
     const reported = Array.isArray(data.extensions)
       ? (data.extensions as Array<Record<string, unknown>>)
       : [];
-    const knownPaths = new Set(reported.map((entry) => String(entry.path)));
-    const merged = [...reported.map(toRpcExtension)];
-    for (const spawnPath of this.spawnExtensionPaths()) {
-      if (knownPaths.has(spawnPath)) continue;
-      knownPaths.add(spawnPath);
-      merged.push({
-        path: spawnPath,
-        resolvedPath: spawnPath,
-        // 合成 sourceInfo：app spawn 清单里的扩展没有上游 sourceInfo 事实
-        sourceInfo: { path: spawnPath, source: "app", scope: "user", origin: "file" },
-        toolNames: [],
-        commandNames: [],
-        channelNames: [],
-        eventNames: [],
-        permissionProviderNames: [],
-      });
-    }
-    return merged;
+    return mergeExtensionList(this.spawnExtensionPaths(), reported);
   }
 
   /** fork get_tools（扩展注册的工具）→ `__host get_tools`。 */
@@ -1289,7 +1276,9 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   /** fork get_active_tools → `__host get_active_tools`。 */
   async getActiveTools(): Promise<Awaited<ResultOf<"getActiveTools">>> {
     const data = await this.callHost("get_active_tools");
-    return (Array.isArray(data.toolNames) ? data.toolNames : []) as Awaited<ResultOf<"getActiveTools">>;
+    return (Array.isArray(data.toolNames) ? data.toolNames : []) as Awaited<
+      ResultOf<"getActiveTools">
+    >;
   }
 
   /** fork set_active_tools → `__host set_active_tools`。 */
@@ -1306,9 +1295,9 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   /** fork get_flag_values → `__host get_flag_values`（setFlag 写过的运行时值）。 */
   async getFlagValues(): Promise<Awaited<ResultOf<"getFlagValues">>> {
     const data = await this.callHost("get_flag_values");
-    return (typeof data.values === "object" && data.values !== null
-      ? data.values
-      : {}) as Awaited<ResultOf<"getFlagValues">>;
+    return (typeof data.values === "object" && data.values !== null ? data.values : {}) as Awaited<
+      ResultOf<"getFlagValues">
+    >;
   }
 
   /** fork set_flag（运行时值 + extension_toggled 系统事件）→ `__host set_flag`。 */
@@ -1405,7 +1394,8 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     });
     return {
       files: (Array.isArray(data.files) ? data.files : []) as ModifiedFiles["files"],
-      resolvedFromEntryId: typeof data.resolvedFromEntryId === "string" ? data.resolvedFromEntryId : null,
+      resolvedFromEntryId:
+        typeof data.resolvedFromEntryId === "string" ? data.resolvedFromEntryId : null,
       ...(data.targetTreeHash !== undefined
         ? { targetTreeHash: typeof data.targetTreeHash === "string" ? data.targetTreeHash : null }
         : {}),
@@ -1518,7 +1508,9 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   /** fork get_agents_files（AGENTS.md/CLAUDE.md 上下文文件）→ `__host get_agents_files`。 */
   async getAgentsFiles(): Promise<Awaited<ResultOf<"getAgentsFiles">>> {
     const data = await this.callHost("get_agents_files");
-    return (Array.isArray(data.agentsFiles) ? data.agentsFiles : []) as Awaited<ResultOf<"getAgentsFiles">>;
+    return (Array.isArray(data.agentsFiles) ? data.agentsFiles : []) as Awaited<
+      ResultOf<"getAgentsFiles">
+    >;
   }
 
   /** fork copy_fork（分支复制到新会话文件，不切换）→ `__host copy_fork`。 */
@@ -1557,7 +1549,9 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   // ── 明确保持 not implemented 的 fork-only 命令（原因见本节顶部注释）──
 
   async continue(): Promise<never> {
-    notImplemented("continue (fork resumes from the interrupted run; upstream has no continue entry)");
+    notImplemented(
+      "continue (fork resumes from the interrupted run; upstream has no continue entry)",
+    );
   }
   async getTierModels(): Promise<never> {
     notImplemented("getTierModels (tier mapping is app-layer state; not a runtime concern)");
@@ -1612,7 +1606,9 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
 }
 
 function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
 }
 
 /** `__host get_extensions` 条目 → fork 形状的 RpcExtension（逐字段，不放大断言）。 */
@@ -1630,6 +1626,76 @@ function toRpcExtension(record: Record<string, unknown>): RpcExtension {
     eventNames: asStringArray(record.eventNames),
     permissionProviderNames: asStringArray(record.permissionProviderNames),
   };
+}
+
+function directoryOf(filePath: string): string {
+  return filePath.slice(0, filePath.lastIndexOf("/") + 1);
+}
+
+/**
+ * 把 `__host get_extensions` 的分组（一个 sourceInfo.path 一组：工具/命令在哪个
+ * 模块里注册）并回"加载了哪些扩展"。fork 的 get_extensions 列的是加载的扩展入口
+ * 本身，所以这里以 spawn 的 `-e` 清单为准、保持 spawn 顺序：
+ *  - 分组路径等于某个入口，或与某个入口同目录 → 并进该扩展；
+ *  - 落在 node_modules 下的是上游内置扩展的实现文件（fork 从不把它们当扩展列出）→ 丢弃；
+ *  - 其余（经 settings 等其它途径加载的扩展）原样跟在后面。
+ * 每扩展只有 toolNames / commandNames 有事实来源；sourceInfo 取分组报上来的那个，
+ * 没有就合成一个 `source: "app"` 的；channelNames 只有 `__host` 自己的条目如实保留。
+ */
+export function mergeExtensionList(
+  spawnPaths: string[],
+  reported: Array<Record<string, unknown>>,
+): RpcExtension[] {
+  const entryByDirectory = new Map(
+    spawnPaths.map((spawnPath) => [directoryOf(spawnPath), spawnPath]),
+  );
+  const tools = new Map<string, string[]>();
+  const commands = new Map<string, string[]>();
+  const sourceInfos = new Map<string, RpcExtension["sourceInfo"]>();
+  const channels = new Map<string, string[]>();
+  const others: RpcExtension[] = [];
+  const append = (map: Map<string, string[]>, key: string, values: string[]) => {
+    if (values.length === 0) return;
+    map.set(key, [...(map.get(key) ?? []), ...values]);
+  };
+  for (const record of reported) {
+    const sourcePath = String(record.path ?? "");
+    if (!sourcePath) continue;
+    const spawnPath = spawnPaths.includes(sourcePath)
+      ? sourcePath
+      : entryByDirectory.get(directoryOf(sourcePath));
+    if (spawnPath === undefined) {
+      if (!sourcePath.includes("/node_modules/")) others.push(toRpcExtension(record));
+      continue;
+    }
+    append(tools, spawnPath, asStringArray(record.toolNames));
+    append(commands, spawnPath, asStringArray(record.commandNames));
+    append(channels, spawnPath, asStringArray(record.channelNames));
+    if (
+      !sourceInfos.has(spawnPath) &&
+      typeof record.sourceInfo === "object" &&
+      record.sourceInfo !== null
+    ) {
+      sourceInfos.set(spawnPath, record.sourceInfo as RpcExtension["sourceInfo"]);
+    }
+  }
+  const loaded = spawnPaths.map((spawnPath) => ({
+    path: spawnPath,
+    resolvedPath: spawnPath,
+    // 合成 sourceInfo：上游没有"这个入口文件被当作扩展加载"的 sourceInfo 事实
+    sourceInfo: sourceInfos.get(spawnPath) ?? {
+      path: spawnPath,
+      source: "app" as const,
+      scope: "user" as const,
+      origin: "file" as const,
+    },
+    toolNames: tools.get(spawnPath) ?? [],
+    commandNames: commands.get(spawnPath) ?? [],
+    channelNames: channels.get(spawnPath) ?? [],
+    eventNames: [],
+    permissionProviderNames: [],
+  }));
+  return [...loaded, ...others];
 }
 
 /** 接缝转换：UpstreamRpcClient 结构上就是 RuntimeClientAPI，不需要强转。 */

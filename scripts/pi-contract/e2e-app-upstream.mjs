@@ -13,7 +13,14 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -468,11 +475,35 @@ async function main() {
         response.error ? JSON.stringify(response.error).slice(0, 300) : detailOf(response.result),
       );
     };
+    // 插件列表 = 实际加载的扩展入口（fork 的 get_extensions 语义）：每个内置扩展目录
+    // 一条、路径都在仓库 extensions/ 下；上游内置扩展的实现文件不算插件
+    // （真实环境里曾把 25 个扩展列成 145 条）。
+    const bundledExtensionDirs = readdirSync(path.join(REPO_ROOT, "extensions"), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory() && entry.name !== "_compat")
+      .map((entry) => entry.name);
     await panelRpc(
       "agent.getExtensions",
       {},
-      (result) => Array.isArray(result?.extensions) && result.extensions.length >= 20,
-      (result) => `${result.extensions.length} extensions`,
+      (result) =>
+        Array.isArray(result?.extensions) &&
+        result.extensions.length === bundledExtensionDirs.length &&
+        result.extensions.every(
+          (extension) =>
+            extension.path.startsWith(path.join(REPO_ROOT, "extensions") + path.sep) &&
+            !extension.path.includes("node_modules"),
+        ) &&
+        result.extensions.some(
+          (extension) =>
+            extension.path.includes(`${path.sep}bash-ext${path.sep}`) &&
+            extension.toolNames.includes("bash"),
+        ),
+      (result) =>
+        `${result.extensions?.length} extensions; with tools: ${(result.extensions ?? [])
+          .filter((extension) => extension.toolNames.length > 0)
+          .map((extension) => path.basename(path.dirname(extension.path)))
+          .join(",")}`,
     );
     await panelRpc(
       "agent.getTools",
