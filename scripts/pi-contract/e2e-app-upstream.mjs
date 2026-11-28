@@ -203,6 +203,44 @@ async function main() {
   }
   writeFileSync(path.join(projectPath, "README.md"), "# upstream e2e\n");
 
+  // 用户态资源：两个技能 + 一个用户扩展。技能各自注册一条斜杠命令（source
+  // "skill"，sourceInfo.path 指向自己的 SKILL.md）；用户扩展带一个工具和一条命令。
+  // 真实环境里 get_extensions 出过两个问题——每个技能被列成一条"扩展"、自带扩展的
+  // 工具被滤空——空 HOME 复现不了前一个，所以这里照样种上。
+  const plantedSkills = ["pdf-tools", "release-notes"];
+  for (const name of plantedSkills) {
+    const skillDir = path.join(agentDir, "skills", name);
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      `---\nname: ${name}\ndescription: planted by the app e2e (${name})\n---\n\n# ${name}\n\nDoes nothing; only here to be discovered.\n`,
+    );
+  }
+  // 用户扩展目录按 HOME 解析（server-config 的 piExtensionsDir）
+  const userExtDir = path.join(isolatedHome, ".pi", "agent", "extensions", "user-ext");
+  mkdirSync(userExtDir, { recursive: true });
+  writeFileSync(
+    path.join(userExtDir, "index.ts"),
+    [
+      "export default function userExt(pi) {",
+      '  pi.registerTool({',
+      '    name: "user_ext_tool",',
+      '    label: "User ext tool",',
+      '    description: "planted by the app e2e",',
+      '    parameters: { type: "object", properties: {} },',
+      "    async execute() {",
+      '      return { content: [{ type: "text", text: "user-ext" }], details: {} };',
+      "    },",
+      "  });",
+      '  pi.registerCommand("user-ext-hello", {',
+      '    description: "planted by the app e2e",',
+      "    async handler() {},",
+      "  });",
+      "}",
+      "",
+    ].join("\n"),
+  );
+
   const mock = await startMockModelServer();
   writeFileSync(path.join(agentDir, "settings.json"), "{}\n");
   writeFileSync(
@@ -477,28 +515,41 @@ async function main() {
     };
     // 插件列表 = 实际加载的扩展入口（fork 的 get_extensions 语义）：每个内置扩展目录
     // 一条、路径都在仓库 extensions/ 下；上游内置扩展的实现文件不算插件
-    // （真实环境里曾把 25 个扩展列成 145 条）。
+    // （真实环境里曾把 25 个扩展列成 145 条）。再加种下去的用户扩展一条；技能不是
+    // 扩展，一条都不能出现。
     const bundledExtensionDirs = readdirSync(path.join(REPO_ROOT, "extensions"), {
       withFileTypes: true,
     })
       .filter((entry) => entry.isDirectory() && entry.name !== "_compat")
       .map((entry) => entry.name);
+    const userExtEntry = (extensions) =>
+      extensions.find((extension) => extension.path.includes(`${path.sep}user-ext${path.sep}`));
     await panelRpc(
       "agent.getExtensions",
       {},
-      (result) =>
-        Array.isArray(result?.extensions) &&
-        result.extensions.length === bundledExtensionDirs.length &&
-        result.extensions.every(
-          (extension) =>
-            extension.path.startsWith(path.join(REPO_ROOT, "extensions") + path.sep) &&
-            !extension.path.includes("node_modules"),
-        ) &&
-        result.extensions.some(
-          (extension) =>
-            extension.path.includes(`${path.sep}bash-ext${path.sep}`) &&
-            extension.toolNames.includes("bash"),
-        ),
+      (result) => {
+        if (!Array.isArray(result?.extensions)) return false;
+        const extensions = result.extensions;
+        const user = userExtEntry(extensions);
+        return (
+          extensions.length === bundledExtensionDirs.length + 1 &&
+          extensions.every(
+            (extension) =>
+              (extension.path.startsWith(path.join(REPO_ROOT, "extensions") + path.sep) &&
+                !extension.path.includes("node_modules")) ||
+              extension === user,
+          ) &&
+          !extensions.some((extension) => extension.path.includes(`${path.sep}skills${path.sep}`)) &&
+          user !== undefined &&
+          user.toolNames.includes("user_ext_tool") &&
+          user.commandNames.includes("user-ext-hello") &&
+          extensions.some(
+            (extension) =>
+              extension.path.includes(`${path.sep}bash-ext${path.sep}`) &&
+              extension.toolNames.includes("bash"),
+          )
+        );
+      },
       (result) =>
         `${result.extensions?.length} extensions; with tools: ${(result.extensions ?? [])
           .filter((extension) => extension.toolNames.length > 0)
@@ -529,8 +580,10 @@ async function main() {
     await panelRpc(
       "agent.getSkills",
       {},
-      (result) => Array.isArray(result?.skills),
-      (result) => `${result.skills.length} skills`,
+      (result) =>
+        Array.isArray(result?.skills) &&
+        plantedSkills.every((name) => result.skills.some((skill) => skill.name === name)),
+      (result) => `${result.skills.length} skills: ${result.skills.map((skill) => skill.name).join(",")}`,
     );
     await panelRpc(
       "agent.getAgents",
@@ -563,7 +616,12 @@ async function main() {
       (result) =>
         Array.isArray(result) &&
         result.length > 0 &&
-        !result.some((command) => command.name === "__host_bootstrap"),
+        !result.some((command) => command.name === "__host_bootstrap") &&
+        // 种下的技能各有斜杠命令、用户扩展的命令也在——它们都真实存在，只是不算扩展
+        result.some((command) => command.name === "user-ext-hello") &&
+        plantedSkills.every((name) =>
+          result.some((command) => command.name === `skill:${name}`),
+        ),
       (result) => result.map((command) => command.name).join(","),
     );
 
