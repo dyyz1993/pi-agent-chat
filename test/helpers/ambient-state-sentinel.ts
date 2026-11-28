@@ -15,14 +15,32 @@
  * 文件，就说明有测试没隔离自己，直接让这一轮失败并列出泄漏的路径。
  *
  * 不动 HOME：哨兵目录放在系统临时目录下（macOS 是 /var/folders/…，不是 /tmp），
- * 因为 /tmp 在网关 path guard 和若干逻辑里是"随便读写"的白名单根。
+ * 因为 /tmp 在网关 path guard 和若干逻辑里是"随便读写"的白名单根——哨兵落在这里，
+ * 两个只看"能不能写 agent 目录"的测试会假红。Linux 的 os.tmpdir() 就是 /tmp（CI 是
+ * ubuntu），所以那里改用 HOME 下的缓存目录。
  */
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { TestProject } from "vitest/node";
 
 const MAX_REPORTED = 50;
+
+/** 哨兵目录的父目录：系统临时目录，除非它就是 /tmp（白名单根） */
+export function sentinelParentDir(): string {
+  let tmp = tmpdir();
+  try {
+    tmp = realpathSync(tmp);
+  } catch {
+    // 用原值
+  }
+  if (tmp === "/tmp" || tmp === "/private/tmp") {
+    const cache = path.join(homedir(), ".cache");
+    mkdirSync(cache, { recursive: true });
+    return cache;
+  }
+  return tmp;
+}
 
 function listFiles(root: string, out: string[] = []): string[] {
   let entries;
@@ -42,7 +60,7 @@ function listFiles(root: string, out: string[] = []): string[] {
 }
 
 export default function setupAmbientStateSentinel(_project: TestProject): () => void {
-  const root = mkdtempSync(path.join(tmpdir(), "pi-test-ambient-"));
+  const root = mkdtempSync(path.join(sentinelParentDir(), "pi-test-ambient-"));
   const agentDir = path.join(root, "agent");
   const appConfigDir = path.join(root, "app-config");
   for (const dir of [agentDir, appConfigDir]) mkdirSync(dir, { mode: 0o700 });

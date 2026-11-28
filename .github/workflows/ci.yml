@@ -43,6 +43,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.11"
+      # Live tests start the upstream CLI with `node` from PATH; pin the same
+      # major as the Docker image (the CLI's undici@8 needs >= 22).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: bun install --frozen-lockfile
       - run: bun run test
       - uses: actions/upload-artifact@v4

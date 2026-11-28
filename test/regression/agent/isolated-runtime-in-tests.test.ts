@@ -15,11 +15,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import setupAmbientStateSentinel from "../../helpers/ambient-state-sentinel";
+import setupAmbientStateSentinel, { sentinelParentDir } from "../../helpers/ambient-state-sentinel";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 
@@ -238,13 +237,20 @@ describe("ambient state sentinel (vitest globalSetup)", () => {
     const seen: string[] = [];
     withSentinel((agentDir) => {
       seen.push(agentDir, process.env.PI_APP_CONFIG_DIR ?? "");
-      expect(agentDir.startsWith(path.join(tmpdir(), "pi-test-ambient-"))).toBe(true);
+      expect(agentDir.startsWith(path.join(sentinelParentDir(), "pi-test-ambient-"))).toBe(true);
       expect(existsSync(agentDir)).toBe(true);
       expect(path.dirname(process.env.PI_APP_CONFIG_DIR ?? "")).toBe(path.dirname(agentDir));
     });
     expect(seen).toHaveLength(2);
     if (appConfigDirBefore !== undefined)
       expect(process.env.PI_APP_CONFIG_DIR).toBe(appConfigDirBefore);
+  });
+
+  it("never puts the sentinel under /tmp", () => {
+    // /tmp 在网关 path guard 里是"随便读写"的白名单根：哨兵落在那里，只看"能不能写
+    // agent 目录"的测试会假红。Linux 的 os.tmpdir() 就是 /tmp（CI 是 ubuntu）。
+    expect(["/tmp", "/private/tmp"]).not.toContain(sentinelParentDir());
+    expect(sentinelParentDir().startsWith("/tmp/")).toBe(false);
   });
 
   it("leaves the exit code alone when nothing leaked", () => {
