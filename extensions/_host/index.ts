@@ -439,9 +439,10 @@ function extensionTools(api: CompatApi): Array<Record<string, unknown>> {
 /**
  * fork get_extensions 的扩展侧部分：按 sourceInfo.path 分组工具与命令
  * （builtin 的 path 带 `builtin:` 前缀，剔除；`__host_bootstrap` 引导命令
- * 不对外）。channelNames/eventNames/permissionProviderNames 上游无法按扩展
- * 归属，只在 `__host` 自己的条目上如实填 [__host]，其余为空数组（app 侧会
- * 用 spawn 的 -e 清单补齐加载了的扩展条目）。
+ * 不对外；skill / prompt 注册的斜杠命令不是扩展，同样剔除——否则每个技能都会
+ * 变成一条"扩展"）。channelNames/eventNames/permissionProviderNames 上游无法按扩展
+ * 归属，只在 `__host` 自己的条目上如实填 [__host]，其余为空数组（app 侧按
+ * spawn 的 -e 清单列出加载了的扩展，见 mergeExtensionList）。
  */
 function synthesizeExtensions(
   api: CompatApi,
@@ -459,15 +460,27 @@ function synthesizeExtensions(
     }
     return group;
   };
+  /** 只有扩展自己的注册才算数：path 非空、不是 builtin、来源是 extension。 */
+  const registrationPath = (sourceInfo: unknown): string => {
+    const info =
+      sourceInfo !== null && typeof sourceInfo === "object"
+        ? (sourceInfo as { path?: unknown; source?: unknown })
+        : undefined;
+    const path = String(info?.path ?? "");
+    if (!path || path.startsWith("builtin:")) return "";
+    if (info?.source !== undefined && info.source !== "extension") return "";
+    return path;
+  };
 
   for (const tool of api.getAllTools()) {
-    const path = String(tool.sourceInfo?.path ?? "");
-    if (!path || path.startsWith("builtin:") || tool.name.startsWith("mcp__")) continue;
+    if (tool.name.startsWith("mcp__")) continue;
+    const path = registrationPath(tool.sourceInfo);
+    if (!path) continue;
     ensureGroup(path, tool.sourceInfo).toolNames.push(tool.name);
   }
   for (const command of api.getCommands()) {
-    const path = String(command.sourceInfo?.path ?? "");
-    if (!path || path.startsWith("builtin:")) continue;
+    const path = registrationPath(command.sourceInfo);
+    if (!path) continue;
     if (command.name === HOST_BOOTSTRAP_COMMAND) continue;
     ensureGroup(path, command.sourceInfo).commandNames.push(command.name);
   }

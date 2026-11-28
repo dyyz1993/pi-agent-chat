@@ -72,7 +72,11 @@ import { isResponseFrame } from "./upstream-types";
 
 const log = createLogger("upstream-client");
 
-const DEFAULT_READY_TIMEOUT_MS = 60_000;
+// CLI 就绪（get_state 应答）的等待上限。冷启动要把全部扩展的 TS 经 jiti 编译并跑一遍
+// 工厂：本机负载低时 1–5 s、负载约 150 时 9 s；而开发机同时是 CI 机，实测负载更高时
+// 第一个扩展注册就花了 53 s，60 s 会把一次 merely 慢的启动误判成失败（预热池的
+// prefork 同样受影响）。只在"真的起不来"时多等一分钟，正常路径不增加任何延迟。
+const DEFAULT_READY_TIMEOUT_MS = 120_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 /**

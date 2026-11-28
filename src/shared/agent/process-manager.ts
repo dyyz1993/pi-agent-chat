@@ -96,9 +96,13 @@ import {
   followUpOperation,
 } from "./agent-client-lifecycle-operations";
 import { getCommandsOperation } from "./agent-client-state-operations";
-import { startAgentClientOperation, takeWarmProcess, type WarmPoolEntry } from "./agent-start-operations";
+import {
+  startAgentClientOperation,
+  takeWarmProcess,
+  type WarmPoolEntry,
+} from "./agent-start-operations";
 import { stopAgentClientOperation } from "./agent-stop-operations";
-import { readClientPid, reapChildProcess } from "./child-process-reaper";
+import { readClientPid, settleClientThenReap } from "./child-process-reaper";
 import {
   type ActiveRuntimeSelection,
   buildRemoteChildSshArgs,
@@ -248,8 +252,6 @@ interface ManagedClient {
 
 import type { AgentProcessInfo } from "../modules/agent";
 
-
-
 // 全局沙箱管理器（在 sandbox 模式下初始化）
 let globalSandboxManager: SandboxManager | null = null;
 
@@ -332,7 +334,11 @@ async function createRpcClient(
   userId?: string,
   excludeLsp = false,
   extraEnv?: Record<string, string>,
-): Promise<{ client: RpcClientInstance; timings: { dynamicImport: number; construct: number }; pid?: number }> {
+): Promise<{
+  client: RpcClientInstance;
+  timings: { dynamicImport: number; construct: number };
+  pid?: number;
+}> {
   const t0 = performance.now();
 
   // ion 后端：IonRpcClient 直连 ion host（Unix socket），不走 CLI spawn。
@@ -402,9 +408,7 @@ async function createRpcClient(
   const childEnv: Record<string, string> = {
     ...applyExecutionSandboxEnv(process.env, readProjectExecutionSandbox(cwd).mode),
     NODE_OPTIONS: "--max-old-space-size=8192",
-    ...(runtime.kind === "ssh-command"
-      ? buildSshCommandRuntimeEnv(runtime.remoteProject)
-      : {}),
+    ...(runtime.kind === "ssh-command" ? buildSshCommandRuntimeEnv(runtime.remoteProject) : {}),
     ...(extraEnv ?? {}),
   };
   if (excludeLsp) {
@@ -547,15 +551,13 @@ export class AgentProcessManager {
   /**
    * Stop-time safety net: client.stop() has been observed to resolve ok while
    * the spawned `pi` child keeps living (long-running servers), leaving
-   * scheduler-lock-holding orphans. Verify death by the pid recorded at spawn
-   * and escalate SIGTERM -> SIGKILL when needed. No-op when already dead.
+   * scheduler-lock-holding orphans. Wait for the client's own stop sequence
+   * (bounded), then verify death by the pid recorded at spawn and escalate
+   * SIGTERM -> SIGKILL when needed. No-op when already dead.
    */
-  private async reapManagedChild(managed: {
-    _childPid?: number;
-    client: unknown;
-  }): Promise<void> {
+  private async reapManagedChild(managed: { _childPid?: number; client: unknown }): Promise<void> {
     const pid = managed._childPid ?? readClientPid(managed.client);
-    const reaped = await reapChildProcess(pid);
+    const reaped = await settleClientThenReap(managed.client, pid);
     if (reaped) {
       log.warn("reaped CLI child that survived client.stop()", { pid });
     }
@@ -585,9 +587,16 @@ export class AgentProcessManager {
     this.warmPending.add(poolKey);
     void (async () => {
       try {
-        const { client, pid } = await createRpcClient(config.piCliPath, projectPath, "", undefined, false, {
-          PI_WARM_STANDBY: "1",
-        });
+        const { client, pid } = await createRpcClient(
+          config.piCliPath,
+          projectPath,
+          "",
+          undefined,
+          false,
+          {
+            PI_WARM_STANDBY: "1",
+          },
+        );
         const managed = {
           client,
           info: {
@@ -612,7 +621,11 @@ export class AgentProcessManager {
         this.warmPool.set(poolKey, list);
         // TEMP DEBUG: dump warm process spawn-time stderr tail
         const stderrTail = (client as unknown as { stderr?: string }).stderr ?? "";
-        log.info("Warm process ready", { projectPath, poolKey, stderrTail: stderrTail.slice(-600) });
+        log.info("Warm process ready", {
+          projectPath,
+          poolKey,
+          stderrTail: stderrTail.slice(-600),
+        });
       } catch (err) {
         log.warn("Prefork failed (warm pool disabled for this round)", {
           projectPath,
@@ -623,7 +636,6 @@ export class AgentProcessManager {
       }
     })();
   }
-
 
   private messageReader: SessionMessageReader;
   private eventHandler!: AgentEventHandler;
@@ -803,10 +815,7 @@ export class AgentProcessManager {
       onTurnEndIdle: (sid) => {
         // 回合边界：执行流式期间挂起的 reload（稍延迟，给紧跟的快速追问留窗口）
         if (!this.pendingReloadSessions.has(sid)) return;
-        setTimeout(
-          () => void this.flushDeferredReload(sid).catch(() => undefined),
-          2_000,
-        );
+        setTimeout(() => void this.flushDeferredReload(sid).catch(() => undefined), 2_000);
       },
       broadcastEvent: (method, params, meta) => this.broadcastEvent(method, params, meta),
       broadcastSessionStatus: (sessionId, status) => this.broadcastSessionStatus(sessionId, status),
@@ -1566,7 +1575,12 @@ export class AgentProcessManager {
   async getMessageNavPage(
     sessionId: string,
     sessionPath?: string,
-    options?: { limit?: number; afterEntryId?: string; beforeEntryId?: string; fromStart?: boolean },
+    options?: {
+      limit?: number;
+      afterEntryId?: string;
+      beforeEntryId?: string;
+      fromStart?: boolean;
+    },
   ): Promise<{
     messages: AgentMessageForUI[];
     hasMore: boolean;
@@ -1575,9 +1589,11 @@ export class AgentProcessManager {
   }> {
     // ion 直读：游标分页（from:"head" 首 N 条 / limit 尾 N 条 + hasMore/nextCursor）
     const ionResult = await this.readIonMessages(sessionId, (client) =>
-      (client as unknown as { getMessageNavPage: (o?: { from?: string; limit?: number }) => Promise<unknown> }).getMessageNavPage(
-        { limit: options?.limit, from: options?.fromStart ? "head" : undefined },
-      ),
+      (
+        client as unknown as {
+          getMessageNavPage: (o?: { from?: string; limit?: number }) => Promise<unknown>;
+        }
+      ).getMessageNavPage({ limit: options?.limit, from: options?.fromStart ? "head" : undefined }),
     );
     if (ionResult) {
       return {
@@ -1616,9 +1632,11 @@ export class AgentProcessManager {
   }> {
     // ion 直读：无 entryId 定位游标，返回全量尾部窗口（targetFound 恒 true 由 client 保证）
     const ionResult = await this.readIonMessages(sessionId, (client) =>
-      (client as unknown as { getFullMessagesAround: (o?: { targetEntryId?: string }) => Promise<unknown> }).getFullMessagesAround(
-        { targetEntryId: options.targetEntryId },
-      ),
+      (
+        client as unknown as {
+          getFullMessagesAround: (o?: { targetEntryId?: string }) => Promise<unknown>;
+        }
+      ).getFullMessagesAround({ targetEntryId: options.targetEntryId }),
     );
     if (ionResult) {
       return {
@@ -1964,7 +1982,11 @@ export class AgentProcessManager {
     const status = managed?.info?.status as string | undefined;
     // 流式中：不打断正在生成的回答，把 reload 挂起到回合边界
     // （本轮 agent_end 或下一轮发送前）自动执行——下一轮 LLM 调用即用新运行时。
-    if (managed && status && (status === "streaming" || status === "compacting" || status === "retrying")) {
+    if (
+      managed &&
+      status &&
+      (status === "streaming" || status === "compacting" || status === "retrying")
+    ) {
       this.pendingReloadSessions.add(sessionId);
       log.info("reload: deferred until turn boundary", { sessionId, status });
       return { deferred: true };

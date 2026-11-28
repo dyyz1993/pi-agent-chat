@@ -81,3 +81,39 @@ export function readClientPid(client: unknown): number | undefined {
     return undefined;
   }
 }
+
+/** client 自己的停止流程最多等多久（上游后端的 stop() 自带上限 8s）。 */
+const STOP_SETTLE_TIMEOUT_MS = 10_000;
+
+/**
+ * 先让 client 自己的停止流程走完，再按 pid 复核。
+ *
+ * 上游后端的 stop() 是：关 stdin → 等上游 orderly shutdown（扩展的 session_shutdown、
+ * MCP / 语言服务器清理都在这一步）→ 5s 后才 SIGTERM → 再 2s SIGKILL，子进程一退出
+ * 就 resolve。以前 agent.stop 一返回就立刻 reap，子进程还没来得及退，于是每次都被
+ * 当成" survived"直接 SIGTERM、500ms 后 SIGKILL——上游永远走不完 orderly shutdown。
+ * fork 时代的 client.stop() 会立刻 resolve 而进程还活着，那正是 reapChildProcess 要兜的
+ * 情况，这里照旧兜底。返回 true 表示升级过信号。
+ */
+export async function settleClientThenReap(
+  client: unknown,
+  pid: number | undefined | null,
+  deps: ProcessSignalDeps = defaultProcessDeps,
+  stopTimeoutMs: number = STOP_SETTLE_TIMEOUT_MS,
+): Promise<boolean> {
+  const stop = (client as { stop?: () => Promise<void> } | null | undefined)?.stop;
+  if (typeof stop === "function") {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bounded = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, stopTimeoutMs);
+    });
+    await Promise.race([
+      Promise.resolve()
+        .then(() => stop.call(client))
+        .catch(() => {}),
+      bounded,
+    ]);
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  return reapChildProcess(pid, deps);
+}

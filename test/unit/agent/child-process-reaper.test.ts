@@ -3,6 +3,7 @@ import {
   defaultProcessDeps,
   readClientPid,
   reapChildProcess,
+  settleClientThenReap,
   type ProcessSignalDeps,
 } from "../../../src/shared/agent/child-process-reaper";
 
@@ -94,6 +95,90 @@ describe("reapChildProcess", () => {
     // A pid that cannot exist in this test process context; the default
     // isAlive must return false rather than throw.
     await expect(reapChildProcess(3_999_999, defaultProcessDeps)).resolves.toBe(false);
+  });
+});
+
+describe("settleClientThenReap", () => {
+  it("lets the client's own stop sequence finish and sends nothing when the child exits", async () => {
+    // 上游后端：stop() 关 stdin → 子进程 orderly shutdown 后退出 → stop() resolve
+    const stopCalls: number[] = [];
+    const client = {
+      stop: async () => {
+        stopCalls.push(Date.now());
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      },
+    };
+    const { deps, signals } = makeDeps({ isAlive: () => false });
+    await expect(settleClientThenReap(client, 1234, deps)).resolves.toBe(false);
+    expect(stopCalls).toHaveLength(1);
+    expect(signals).toEqual([]);
+  });
+
+  it("escalates only after stop() settled and the child is still alive (fork-era client)", async () => {
+    let killed = false;
+    const { deps, signals } = makeDeps({
+      isAlive: () => !killed,
+      kill: (_pid, signal) => {
+        signals.push(signal);
+        if (signal === "SIGTERM") killed = true;
+      },
+    });
+    await expect(settleClientThenReap({ stop: async () => {} }, 4321, deps)).resolves.toBe(true);
+    expect(signals).toEqual(["SIGTERM"]);
+  });
+
+  it("does not signal before the client's stop sequence has had its chance", async () => {
+    // 以前 agent.stop 一返回就 reap：子进程还没来得及退就被 SIGTERM + SIGKILL，
+    // 上游永远走不完 orderly shutdown。
+    let exited = false;
+    const { deps, signals } = makeDeps({
+      isAlive: () => !exited,
+      kill: (_pid, signal) => {
+        signals.push(signal);
+      },
+    });
+    const client = {
+      stop: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        exited = true;
+      },
+    };
+    await settleClientThenReap(client, 1234, deps);
+    expect(signals).toEqual([]);
+  });
+
+  it("stops waiting after the bound when stop() never settles, then reaps", async () => {
+    let killed = false;
+    const { deps, signals } = makeDeps({
+      isAlive: () => !killed,
+      kill: (_pid, signal) => {
+        signals.push(signal);
+        if (signal === "SIGTERM") killed = true;
+      },
+    });
+    const never = { stop: () => new Promise<void>(() => {}) };
+    const started = Date.now();
+    await expect(settleClientThenReap(never, 4321, deps, 20)).resolves.toBe(true);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(15);
+    expect(signals).toEqual(["SIGTERM"]);
+  });
+
+  it("reaps directly for clients without stop() and never throws when stop() rejects", async () => {
+    const { deps, signals } = makeDeps({ isAlive: () => false });
+    await expect(settleClientThenReap({}, 1234, deps)).resolves.toBe(false);
+    await expect(settleClientThenReap(null, 1234, deps)).resolves.toBe(false);
+    await expect(
+      settleClientThenReap(
+        {
+          stop: async () => {
+            throw new Error("boom");
+          },
+        },
+        1234,
+        deps,
+      ),
+    ).resolves.toBe(false);
+    expect(signals).toEqual([]);
   });
 });
 
