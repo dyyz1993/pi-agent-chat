@@ -23,7 +23,9 @@ vi.mock("../../../src/shared/lib/logger", () => ({
 }));
 
 import {
+  BUILTIN_INTERNAL_EXTENSION_NAMES,
   EXCLUDED_EXTENSION_NAMES,
+  discoverExtensionPaths,
   extensionEntryName,
   filterDisabledExtensionPaths,
   filterExtensionPathsByExcludedNames,
@@ -111,6 +113,17 @@ describe("agent runtime config", () => {
         path.join(root, "learning", "index.ts"),
       ].sort(),
     );
+  });
+
+  it("app discovery loads the bundled _multi-compaction but never the _compat module dir", () => {
+    // fork 时代的 app 显式加载内置压缩扩展（master 的 BUILTIN_INTERNAL_EXTENSION_NAMES）；
+    // _compat 是扩展共享的兼容层，不是扩展。对仓库真实的 extensions/ 目录做发现。
+    const names = discoverExtensionPaths({ includeUser: false }).map(extensionEntryName);
+    expect(names).toContain("_multi-compaction");
+    expect(names).not.toContain("_compat");
+    // 其余下划线目录一律不加载
+    expect(names.filter((name) => name.startsWith("_"))).toEqual(["_multi-compaction"]);
+    expect([...BUILTIN_INTERNAL_EXTENSION_NAMES]).toEqual(["_multi-compaction"]);
   });
 
   it("filters CLI-discovered extension paths using disabled settings entries", () => {

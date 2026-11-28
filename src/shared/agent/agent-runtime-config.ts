@@ -24,6 +24,15 @@ export function isTierKey(value: string): value is TierKey {
  */
 export const EXCLUDED_EXTENSION_NAMES = new Set(["lsp"]);
 
+/**
+ * app 自带目录里下划线开头的内部目录默认不当扩展加载（`_compat` 是扩展共享的
+ * 兼容层模块，不是扩展）。按名字放行的例外只有压缩策略扩展：fork 时代的 app 就是
+ * 显式加载它的（master 的 BUILTIN_INTERNAL_EXTENSION_NAMES），行为保持不变。
+ */
+export const BUILTIN_INTERNAL_EXTENSION_NAMES: ReadonlySet<string> = new Set([
+  "_multi-compaction",
+]);
+
 interface ScanExtensionDirOptions {
   allowPrivateEntries?: ReadonlySet<string>;
 }
@@ -203,7 +212,9 @@ export function discoverExtensionPaths(
 
   const appExtDir = getAppExtensionsDir();
   if (existsSync(appExtDir)) {
-    scanExtensionDir(appExtDir, extensionPaths);
+    scanExtensionDir(appExtDir, extensionPaths, {
+      allowPrivateEntries: BUILTIN_INTERNAL_EXTENSION_NAMES,
+    });
   }
 
   const filteredExtensionPaths = filterDisabledExtensionPaths(extensionPaths);
