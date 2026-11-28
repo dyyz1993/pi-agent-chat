@@ -18,7 +18,9 @@ import { attachChannel, registerPrimaryChannel } from "../coordinator/shared-cha
 
 /**
  * fork `@dyyz1993/pi-ai` 的 StringEnum（packages/ai/src/utils/typebox-helpers.ts
- * 逐字节搬运）：上游 pi-ai 没有同名导出，作为扩展私有 helper 随迁。
+ * 搬运；发出的 JSON schema 相同）：上游 pi-ai 没有同名导出，作为扩展私有 helper
+ * 随迁。`enum` 用展开后的可变数组满足 typebox 的 TSchema 类型（同 todo-ext 的
+ * stringEnumSchema 写法），不做类型断言。
  */
 function StringEnum<T extends readonly string[]>(
 	values: T,
@@ -26,7 +28,7 @@ function StringEnum<T extends readonly string[]>(
 ): TUnsafe<T[number]> {
 	return Type.Unsafe<T[number]>({
 		type: "string",
-		enum: values as unknown as Record<string, unknown>,
+		enum: [...values],
 		...(options?.description && { description: options.description }),
 		...(options?.default && { default: options.default }),
 	});
