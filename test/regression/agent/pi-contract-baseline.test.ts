@@ -23,6 +23,10 @@ import { CHANNEL_METHOD_MAP } from "../../../src/shared/constants/channel-method
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const fixtureDir = path.join(repoRoot, "test/fixtures/pi-contract");
 const probesPath = path.join(repoRoot, "scripts/pi-contract/read-only-channel-probes.json");
+const realNamesProbesPath = path.join(
+  repoRoot,
+  "scripts/pi-contract/read-only-channel-probes-real-names.json",
+);
 
 interface Probe {
   channel: string;
@@ -55,6 +59,7 @@ const supported = (summary: CaptureSummary) =>
 describe("pi contract baseline fixtures", () => {
   const forkBare = loadSummary("fork-bare");
   const forkFull = loadSummary("fork-full");
+  const forkRealNames = loadSummary("fork-realnames");
   const upstream = loadSummary("upstream-161");
 
   it("were recorded against the runtimes they claim", () => {
@@ -117,6 +122,26 @@ describe("pi contract baseline fixtures", () => {
     expect(probeCount).toBeGreaterThan(20);
     expect(replied(forkFull)).toBeGreaterThan(probeCount / 2);
     expect(replied(upstream)).toBe(0);
+  });
+
+  it("record the fork's replies under the channel names it really registered", () => {
+    // `fork-full` probes the names in the app's static table ("bash-ext",
+    // "hooks-engine"); the fork itself registered "bash" and "hooks", so those
+    // probes went unanswered there. This fixture is the target every migrated
+    // extension batch is diffed against: the fork answers all 20 read-only
+    // probes, once they use the real names.
+    const probes = JSON.parse(readFileSync(realNamesProbesPath, "utf8")) as Record<
+      string,
+      string[]
+    >;
+    const recorded = forkRealNames.channels?.probes ?? [];
+    expect(recorded.map((probe) => `${probe.channel}.${probe.method}`).sort()).toEqual(
+      Object.entries(probes)
+        .flatMap(([channel, methods]) => methods.map((method) => `${channel}.${method}`))
+        .sort(),
+    );
+    expect(recorded).toHaveLength(20);
+    expect(recorded.every((probe) => probe.outcome === "replied" && !probe.error)).toBe(true);
   });
 
   it("pin the commands that exist on only one runtime", () => {

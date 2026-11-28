@@ -37,8 +37,13 @@ const RESERVED_BRIDGE_CHANNELS = new Set(["__ui", "__bridge"]);
 // map and never probed here. Shared with the fixture guard test, hence JSON.
 const PROBES_PATH = fileURLToPath(new URL("./read-only-channel-probes.json", import.meta.url));
 
+// --probes <file> overrides the committed list, same JSON shape. Used to
+// capture a runtime whose channels use other names (the fork registered
+// "bash" and "hooks"; the committed list probes "bash-ext" / "hooks-engine").
+let probesPathOverride;
+
 function loadReadOnlyChannelProbes() {
-  return JSON.parse(readFileSync(PROBES_PATH, "utf8"));
+  return JSON.parse(readFileSync(probesPathOverride ?? PROBES_PATH, "utf8"));
 }
 
 /** The app's full channel inventory, imported from its single source of truth. */
@@ -661,6 +666,7 @@ async function main() {
       extension: { type: "string", multiple: true },
       "cli-arg": { type: "string", multiple: true },
       "probe-channels": { type: "boolean", default: false },
+      probes: { type: "string" },
       "fixture-dir": { type: "string" },
       "export-fixture": { type: "string" },
       keep: { type: "boolean", default: false },
@@ -668,6 +674,7 @@ async function main() {
       help: { type: "boolean", default: false },
     },
   });
+  probesPathOverride = values.probes ? path.resolve(values.probes) : undefined;
   // Turn an existing summary into a committable fixture without re-running:
   //   capture-rpc.mjs --export-fixture <run.summary.json> --label <name> --fixture-dir <dir>
   if (values["export-fixture"]) {
@@ -684,7 +691,7 @@ async function main() {
   }
   if (values.help || !values.cli || !values.label || !values.out) {
     console.error(
-      "usage: capture-rpc.mjs --cli <cli.js> --label <name> --out <dir> [--node <bin>] [--work-dir <dir>] [--extension-dir <dir>] [--extension <path>]... [--cli-arg <arg>]... [--probe-channels] [--keep] [--verbose]",
+      "usage: capture-rpc.mjs --cli <cli.js> --label <name> --out <dir> [--node <bin>] [--work-dir <dir>] [--extension-dir <dir>] [--extension <path>]... [--cli-arg <arg>]... [--probe-channels [--probes <file>]] [--keep] [--verbose]",
     );
     process.exit(values.help ? 0 : 2);
   }
