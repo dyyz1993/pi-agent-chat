@@ -29,6 +29,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 
 - Fast / Pro / Max 模型档位配置先读 `docs/architecture/model-tier-scope-contract.md`。
 - 产品语义只有两层：全局默认和会话覆盖。不要新增或恢复 project-level tier mapping；新会话/分叉可复制来源会话配置，但仍然是目标会话自己的覆盖配置。
+- 存储位置按后端分流（唯一分流点在 `process-manager.useAppTierStore`）：upstream 后端（默认）由 app 层持有，全局默认在 `<PI_APP_CONFIG_DIR>/config.json` 的 `tierModels`、会话覆盖在同文件 `sessionTierConfigs[sessionId]`，经 `src/shared/agent/tier-model-store.ts` + `project-config.ts` 串行队列读写，fork 时代的 `<agentDir>/settings.json` 与会话 JSONL 条目只做一次性导入；ion 后端仍归 ion 运行时（`get_tier_models` / `set_tier_models`）。
 - 改到 `use-tier-store`、模型设置面板、侧边栏 Tier 选择、session/fork 创建继承、Agent switch tier 或 `agent.setTierModels` hydration 时，必须同步更新该文档和对应测试。
 
 ### Desktop dev 启动方式

@@ -435,6 +435,18 @@ export interface AgentMethods {
     params: { sessionId: string; models: Record<string, string> };
     result: { ok: boolean };
   };
+  /**
+   * 全局默认档位读写（全局作用域只有这一层；会话覆盖走 agent.setTierModels /
+   * session.saveTierConfig）。upstream 后端存 app 层 config.json；ion 仍走运行时。
+   */
+  "agent.getGlobalTierModels": {
+    params: { sessionId?: string };
+    result: { models: Record<string, string> };
+  };
+  "agent.setGlobalTierModels": {
+    params: { sessionId?: string; models: Record<string, string> };
+    result: { ok: boolean };
+  };
   "agent.getSettings": {
     params: { sessionId: string; scope?: string };
     result: Record<string, unknown>;

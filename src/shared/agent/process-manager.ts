@@ -19,11 +19,19 @@ import { CoordinatorHandler } from "./coordinator-handler";
 import {
   discoverExtensionPaths,
   filterExtensionPathsByExcludedNames,
+  isTierKey,
   parseTierModel,
   upstreamExtensionArgs,
   TIER_KEYS,
   type TierKey,
 } from "./agent-runtime-config";
+import {
+  getEffectiveTierModels,
+  getGlobalTierModelDefaults,
+  recordSessionTierSelection,
+  saveSessionTierModels,
+  setGlobalTierModelDefaults,
+} from "./tier-model-store";
 import { registerAgentChannels } from "./agent-channel-registration";
 import {
   getAvailableModelsOperation,
@@ -139,11 +147,6 @@ import { findSessionById } from "../lib/session-scanner";
 
 const log = createLogger("agent");
 const perfLog = createLogger("session-perf");
-const TIER_KEY_SET = new Set<string>(TIER_KEYS);
-
-function isTierKey(value: string): value is TierKey {
-  return TIER_KEY_SET.has(value);
-}
 
 function parseExplicitModelName(model: string): { provider: string; modelId: string } {
   const [provider, ...modelParts] = model.split("/");
@@ -1719,11 +1722,16 @@ export class AgentProcessManager {
     sessionId: string,
     tier: TierKey,
   ): Promise<{ provider: string; id: string; tier: TierKey }> {
-    return switchTierOperation({
+    const result = await switchTierOperation({
       tier,
       getTierModels: () => this.getTierModels(sessionId),
       setModel: (provider, modelId) => this.setModel(sessionId, provider, modelId),
     });
+    // upstream 后端：档位选中态由 app 层持有（ion 由运行时/前端既有路径维护）
+    if (this.useAppTierStore()) {
+      await recordSessionTierSelection(sessionId, result.tier);
+    }
+    return result;
   }
 
   async cycleModel(sessionId: string): Promise<{
@@ -2019,20 +2027,82 @@ export class AgentProcessManager {
     });
   }
 
+  /**
+   * 档位后端分流（唯一谓词，getTierModels / setTierModels / setGlobalTierModels /
+   * switchTier 都经这里分叉）：ion → 档位映射仍归 ion 运行时（运行时自己持有映射、
+   * 读写缓存失效见 ion-rpc-client）；upstream（默认）→ app 层 tier-model-store
+   * （<PI_APP_CONFIG_DIR>/config.json）。
+   */
+  private useAppTierStore(): boolean {
+    return config.agentBackend !== "ion";
+  }
+
+  private appTierSessionPath(sessionId: string): string | undefined {
+    return this.getSessionPath(sessionId) || undefined;
+  }
+
   async getTierModels(sessionId: string): Promise<{ models: Record<string, string> }> {
-    return getTierModelsOperation({
-      sessionId,
-      getActiveManaged: (sid) => this.getActiveManaged(sid),
-      ensureManagedClient: (sid) => this.ensureManagedClient(sid),
-    });
+    if (!this.useAppTierStore()) {
+      return getTierModelsOperation({
+        sessionId,
+        getActiveManaged: (sid) => this.getActiveManaged(sid),
+        ensureManagedClient: (sid) => this.ensureManagedClient(sid),
+      });
+    }
+    const models = await getEffectiveTierModels(sessionId, this.appTierSessionPath(sessionId));
+    return { models: { ...models } };
   }
 
   async setTierModels(sessionId: string, models: Record<string, string>): Promise<{ ok: boolean }> {
-    return setTierModelsOperation({
-      sessionId,
-      models,
-      getActiveManaged: (sid) => this.getActiveManaged(sid),
+    if (!this.useAppTierStore()) {
+      return setTierModelsOperation({
+        sessionId,
+        models,
+        getActiveManaged: (sid) => this.getActiveManaged(sid),
+      });
+    }
+    await saveSessionTierModels(sessionId, models, {
+      sessionPath: this.appTierSessionPath(sessionId),
     });
+    return { ok: true };
+  }
+
+  /**
+   * 全局默认档位读取（全局设置面板 / 前端 globalDefaults 水化）。
+   * upstream 后端返回纯全局默认（不含会话覆盖，避免把覆盖值误记成全局）；
+   * ion 后端保持原运行时读取路径。
+   */
+  async getGlobalTierModels(sessionId?: string): Promise<{ models: Record<string, string> }> {
+    if (!this.useAppTierStore()) {
+      if (!sessionId) return { models: {} };
+      return getTierModelsOperation({
+        sessionId,
+        getActiveManaged: (sid) => this.getActiveManaged(sid),
+        ensureManagedClient: (sid) => this.ensureManagedClient(sid),
+      });
+    }
+    const models = await getGlobalTierModelDefaults();
+    return { models: { ...models } };
+  }
+
+  /**
+   * 全局设置面板的档位保存。upstream 后端直接写 app 层全局默认；
+   * ion 后端保持原运行时路径（档位映射归 ion 运行时）。
+   */
+  async setGlobalTierModels(
+    sessionId: string | undefined,
+    models: Record<string, string>,
+  ): Promise<{ ok: boolean }> {
+    if (!this.useAppTierStore()) {
+      if (!sessionId) return { ok: false };
+      return setTierModelsOperation({
+        sessionId,
+        models,
+        getActiveManaged: (sid) => this.getActiveManaged(sid),
+      });
+    }
+    await setGlobalTierModelDefaults(models);
+    return { ok: true };
   }
 
   async getAgents(sessionId: string): Promise<{

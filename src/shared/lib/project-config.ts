@@ -53,6 +53,35 @@ export interface DirectoryEntry {
   mtime?: number;
 }
 
+/** Fast/Pro/Max 档位 → "provider/modelId" 映射。 */
+export interface TierModelMapping {
+  fast?: string;
+  pro?: string;
+  max?: string;
+}
+
+/**
+ * 单个会话的档位覆盖。models 允许为空对象（表示"只记录选中档位，映射跟随全局默认"）；
+ * 条目只在用户真正改过档位的会话上出现（见 src/shared/agent/tier-model-store.ts）。
+ */
+export interface SessionTierConfigEntry {
+  models: TierModelMapping;
+  selectedTier?: string;
+}
+
+const TIER_MAPPING_KEYS = ["fast", "pro", "max"] as const;
+
+function parseTierModelMapping(raw: unknown): TierModelMapping | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const input = raw as Partial<Record<(typeof TIER_MAPPING_KEYS)[number], unknown>>;
+  const mapping: TierModelMapping = {};
+  for (const key of TIER_MAPPING_KEYS) {
+    const value = input[key];
+    if (typeof value === "string" && value.trim()) mapping[key] = value.trim();
+  }
+  return mapping;
+}
+
 interface ProjectConfig {
   recentProjects: RecentProject[];
   activeProject: string | null;
@@ -78,6 +107,14 @@ interface ProjectConfig {
   defaultProjectDir?: string;
   /** 推送通知偏好（缺省视为开启） */
   notificationSettings?: { agentEndPushEnabled?: boolean; immersiveOpen?: boolean; presenceSuppress?: boolean };
+  /**
+   * Fast/Pro/Max 全局默认档位映射（upstream 后端的档位真相在 app 层，见
+   * src/shared/agent/tier-model-store.ts）。键缺省 = 尚未初始化，
+   * 允许从 fork 时代的 <agentDir>/settings.json 一次性导入。
+   */
+  tierModels?: TierModelMapping;
+  /** 按会话的档位覆盖与选中档位，只有用户真正改过档位的会话才有条目 */
+  sessionTierConfigs?: Record<string, SessionTierConfigEntry>;
 }
 
 function emptyConfig(): ProjectConfig {
@@ -135,6 +172,8 @@ function parseConfig(raw: string): ProjectConfig {
     remoteProjects: parsed.remoteProjects ?? [],
     defaultProjectDir:
       typeof parsed.defaultProjectDir === "string" ? parsed.defaultProjectDir : undefined,
+    tierModels: parseTierModelMapping(parsed.tierModels),
+    sessionTierConfigs: parsed.sessionTierConfigs ?? {},
   };
 }
 
@@ -156,7 +195,9 @@ function hasUserData(config: ProjectConfig): boolean {
     config.sshProfiles.length > 0 ||
     config.remoteProjects.length > 0 ||
     config.openTabs.length > 0 ||
-    config.configuredPaths.length > 0
+    config.configuredPaths.length > 0 ||
+    Boolean(config.tierModels && Object.keys(config.tierModels).length > 0) ||
+    Boolean(config.sessionTierConfigs && Object.keys(config.sessionTierConfigs).length > 0)
   );
 }
 
@@ -930,5 +971,54 @@ export async function setNotificationSetting<K extends keyof NotificationSetting
     };
     config.notificationSettings = merged;
     return merged;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 模型档位（Fast/Pro/Max）状态。业务语义（导入、播种、覆盖优先级）在
+// src/shared/agent/tier-model-store.ts；这里只提供经串行队列的键读写。
+// ---------------------------------------------------------------------------
+
+/** 全局默认档位映射；undefined = 配置里还没有这个键（允许一次性导入）。 */
+export async function getTierModelDefaults(): Promise<TierModelMapping | undefined> {
+  const config = await load();
+  return config.tierModels ? { ...config.tierModels } : undefined;
+}
+
+export async function setTierModelDefaults(models: TierModelMapping): Promise<void> {
+  return loadAndSave((config) => {
+    config.tierModels = { ...models };
+  });
+}
+
+export async function getSessionTierConfig(
+  sessionId: string,
+): Promise<SessionTierConfigEntry | null> {
+  const config = await load();
+  const entry = config.sessionTierConfigs?.[sessionId];
+  return entry ? { models: { ...entry.models }, selectedTier: entry.selectedTier } : null;
+}
+
+/**
+ * 按 sessionId 原子更新会话档位覆盖（串行队列内 read-modify-write）。
+ * updater 返回 null 表示删除条目。
+ */
+export async function updateSessionTierConfig(
+  sessionId: string,
+  update: (existing: SessionTierConfigEntry | null) => SessionTierConfigEntry | null,
+): Promise<SessionTierConfigEntry | null> {
+  return loadAndSave((config) => {
+    config.sessionTierConfigs ??= {};
+    const next = update(config.sessionTierConfigs[sessionId] ?? null);
+    if (next === null) {
+      delete config.sessionTierConfigs[sessionId];
+      return null;
+    }
+    const stored: SessionTierConfigEntry = {
+      models: { ...next.models },
+      ...(next.selectedTier !== undefined ? { selectedTier: next.selectedTier } : {}),
+    };
+    config.sessionTierConfigs[sessionId] = stored;
+    return { ...stored };
   });
 }

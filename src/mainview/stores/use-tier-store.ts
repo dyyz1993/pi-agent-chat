@@ -204,11 +204,14 @@ export const useTierStore = create<TierState>()((set, get) => ({
 
     const promise = (async () => {
       try {
-        // 会话级配置优先，最后回退到 runtime/global 默认。
+        // 会话级配置优先，最后回退到全局默认。
         const hasSessionConfig = await get().loadSessionTierConfig(sessionId);
 
         if (!get().hasGlobalDefaults) {
-          const result = (await apiClient.call("agent.getTierModels", { sessionId })) as {
+          // 全局默认用全局作用域的读取（upstream 后端存 app 配置；不混入会话覆盖）
+          const result = (await apiClient.call("agent.getGlobalTierModels", {
+            sessionId,
+          })) as {
             models: Record<string, string>;
           };
           set({
@@ -297,6 +300,7 @@ export const useTierStore = create<TierState>()((set, get) => ({
     if (!session) return false;
     try {
       const result = (await apiClient.call("session.loadTierConfig", {
+        sessionId,
         sessionPath: session.sessionPath,
       })) as {
         config: {
@@ -306,7 +310,10 @@ export const useTierStore = create<TierState>()((set, get) => ({
         } | null;
       };
       if (!result.config) return false;
-      get().setSessionTierModels(sessionId, session.projectPath, result.config.tierModels);
+      // 空映射 = 只记录了选中档位（映射跟随全局默认），不要盖掉内存里的回退链
+      if (Object.keys(result.config.tierModels).length > 0) {
+        get().setSessionTierModels(sessionId, session.projectPath, result.config.tierModels);
+      }
       get().setSessionCurrentTier(
         sessionId,
         session.projectPath,
@@ -342,6 +349,7 @@ export const useTierStore = create<TierState>()((set, get) => ({
       null;
     try {
       await apiClient.call("session.saveTierConfig", {
+        sessionId,
         sessionPath: session.sessionPath,
         tierModels: data?.tierModels ?? get().getGlobalTierModels(),
         currentTier: data?.currentTier ?? null,
@@ -358,7 +366,8 @@ export const useTierStore = create<TierState>()((set, get) => ({
   },
 
   saveGlobalTierModels: async (sessionId, models) => {
-    await apiClient.call("agent.setTierModels", {
+    // 全局默认写入全局作用域的 RPC（upstream 后端存 app 配置的全局键；不写会话覆盖）
+    await apiClient.call("agent.setGlobalTierModels", {
       sessionId,
       models,
     });

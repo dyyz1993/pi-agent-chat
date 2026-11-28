@@ -10,6 +10,12 @@ const log = createLogger("agent");
 export const TIER_KEYS = ["fast", "pro", "max"] as const;
 export type TierKey = (typeof TIER_KEYS)[number];
 
+const TIER_KEY_SET = new Set<string>(TIER_KEYS);
+
+export function isTierKey(value: string): value is TierKey {
+  return TIER_KEY_SET.has(value);
+}
+
 /**
  * 按扩展目录名写死排除的名单（fork 时代遗留，下一步迁移插件时逐一核对）：
  *  - "lsp"：LSP 扩展拖慢子代理 ready —— 子代理进程（forceNewProcess）跳过它，

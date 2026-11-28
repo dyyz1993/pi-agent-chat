@@ -11,6 +11,12 @@ import { pinSession, unpinSession, listPinnedSessionIds } from "../lib/project-c
 import { createLogger } from "../lib/logger";
 import { getProjectSessionDir, getSessionsRoot } from "../lib/pi-agent-paths";
 import { setSessionOwner, addUserProjectRoot } from "../agent/session-ownership";
+import {
+  loadSessionTierConfigSnapshot,
+  recordSessionTierSelection,
+  saveSessionTierModels,
+} from "../agent/tier-model-store";
+import { isTierKey } from "../agent/agent-runtime-config";
 
 const log = createLogger("session");
 
@@ -295,11 +301,18 @@ export function register(server: RPCServer, options: HandlerOptions): void {
   });
 
   r("session.saveTierConfig", async (params) => {
-    const { sessionPath, tierModels, currentTier, currentModel } = params;
+    const { sessionId, sessionPath, tierModels, currentTier, currentModel } = params;
+    // 会话档位覆盖的真相在 app 配置（upstream 后端运行时没有档位概念）；
+    // 业务语义（播种全局默认、按需建条目）见 src/shared/agent/tier-model-store.ts。
+    await saveSessionTierModels(sessionId, tierModels, { sessionPath });
+    if (currentTier && isTierKey(currentTier)) {
+      await recordSessionTierSelection(sessionId, currentTier);
+    }
+    // JSONL 镜像条目保留：会话列表元数据（session-scanner）与委派卡片仍从
+    // 这里读取 currentTier；app 配置是唯一权威来源，此处仅为兼容读取方。
     if (!existsSync(sessionPath)) {
       return { ok: false };
     }
-
     const entry = {
       type: "session_tier_config",
       id: randomUUID(),
@@ -313,43 +326,9 @@ export function register(server: RPCServer, options: HandlerOptions): void {
   });
 
   r("session.loadTierConfig", async (params) => {
-    const { sessionPath } = params;
-    if (!existsSync(sessionPath)) {
-      return { config: null };
-    }
-
-    const rl = readline.createInterface({
-      input: createReadStream(sessionPath, { encoding: "utf-8" }),
-      crlfDelay: Infinity,
-    });
-
-    const tierEntries: Array<{
-      tierModels: Record<string, string>;
-      currentTier: string | null;
-      currentModel: { provider: string; id: string } | null;
-    }> = [];
-
-    for await (const line of rl) {
-      if (!line.trim()) continue;
-      try {
-        const parsed = JSON.parse(line) as Record<string, unknown>;
-        if (parsed.type === "session_tier_config") {
-          tierEntries.push({
-            tierModels: parsed.tierModels as Record<string, string>,
-            currentTier: parsed.currentTier as string | null,
-            currentModel: parsed.currentModel as { provider: string; id: string } | null,
-          });
-        }
-      } catch (err) {
-        log.debug("loadTierConfig: skipping malformed entry:", { err: String(err) });
-      }
-    }
-    rl.close();
-
-    if (tierEntries.length === 0) {
-      return { config: null };
-    }
-
-    return { config: tierEntries[tierEntries.length - 1] };
+    const { sessionId, sessionPath } = params;
+    // app 配置优先；fork 时代的 JSONL 条目在 tier store 里做一次性导入
+    const config = await loadSessionTierConfigSnapshot(sessionId, sessionPath);
+    return { config };
   });
 }

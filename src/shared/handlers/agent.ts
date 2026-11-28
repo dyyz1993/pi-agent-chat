@@ -484,6 +484,16 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
     return m.setTierModels(params.sessionId, params.models) as Promise<R<"agent.setTierModels">>;
   });
 
+  r("agent.getGlobalTierModels", async (params) => {
+    return m.getGlobalTierModels(params.sessionId) as Promise<R<"agent.getGlobalTierModels">>;
+  });
+
+  r("agent.setGlobalTierModels", async (params) => {
+    return m.setGlobalTierModels(params.sessionId, params.models) as Promise<
+      R<"agent.setGlobalTierModels">
+    >;
+  });
+
   r("agent.getSettings", async (params) => {
     return m.getSettings(params.sessionId, params.scope) as Promise<R<"agent.getSettings">>;
   });

@@ -134,6 +134,15 @@ CI / 脚本 / 文档面同步收敛（本次 change set）：删除 `scripts/ci-
 - **档位模型 / 权限模式 / 全部插件**：fork 独有的 tier、`set_permission_mode`、树导航/回滚、快照 diff、extension/skill/Agent 面板、queue、MCP、全部 channel 仍未迁移，调用即抛 `upstream backend: <method> not implemented`；插件面板由壳模式自动隐藏。
 - **扩展包**：仓库根 `extensions/` 目录尚未建立（下一步迁移）；上游 `extension_ui_request` 子协议未映射。
 
+## Step 2.1 进展：档位模型搬到 app 层（2026-11-28，分支 `rebuild/tier`）
+
+fork 独有 9 条命令里最先补齐的一块：Fast / Pro / Max 档位映射的存储与解析从 fork 运行时搬到 app 自己这一层，上游后端下档位按钮恢复可用。运行时、插件、前端交互均未改。
+
+- 存储：`<PI_APP_CONFIG_DIR>/config.json` 新增 `tierModels`（全局默认）和 `sessionTierConfigs[sessionId]`（会话覆盖 `{ models, selectedTier? }`，只在用户真正改过档位的会话上出现），经 `project-config.ts` 串行队列读写；新模块 `src/shared/agent/tier-model-store.ts` 负责业务语义（会话覆盖 → 全局默认 → 空的生效链、全局默认为空时首次会话保存播种一次且已存在时绝不覆盖、fork 时代的 `<agentDir>/settings.json` 与会话 JSONL `session_tier_config` 条目一次性导入且导入后不回写运行时）。
+- RPC：`agent.getTierModels` / `agent.setTierModels` / `agent.switchTier` 的语义不变但 upstream 下走 app 存储；新增 `agent.getGlobalTierModels` / `agent.setGlobalTierModels` 给全局设置面板专用（ion 后端仍路由到运行时命令，行为不变）。后端分流收在 `process-manager.useAppTierStore()` 一处谓词。
+- 映射缺档位时 `switchTier` 仍返回 `Tier "x" is not configured` 明确错误，前端"打开配置弹层"的处理不变。
+- 测试：契约测试 `test/unit/utils/tier-model-store.test.ts`（导入/播种/不覆盖/刷新存活/fork 复制/无 project 级 API），`process-manager-tier-switch.test.ts` 按 app 存储语义重写（错误信息断言不放宽），新增真实上游 CLI 集成测试 `test/integration/agent/tier-app-store-live.test.ts`（app 设映射 → switchTier → `getState()` 断言 CLI 当前模型确实变了）。关键断言用坏样本验证过会红（把"全局默认已存在时绝不覆盖"改坏 → 5 个用例红，恢复后全绿）。
+
 ## 人工验收用例
 
 状态全部为 **pending**，需要你本人执行。

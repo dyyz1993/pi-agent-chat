@@ -1025,6 +1025,7 @@ describe("createNewSession", () => {
     );
     expect(useTierStore.getState().getCurrentTierForSession("new-sess", "/project-a")).toBe("max");
     expect(mockedCall).toHaveBeenCalledWith("session.saveTierConfig", {
+      sessionId: "new-sess",
       sessionPath: "/sessions/new-sess",
       tierModels: sourceModels,
       currentTier: "max",

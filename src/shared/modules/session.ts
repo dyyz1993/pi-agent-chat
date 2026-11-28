@@ -44,6 +44,8 @@ export interface SessionMethods {
   };
   "session.saveTierConfig": {
     params: {
+      /** 会话档位覆盖按 sessionId 存 app 配置（见 src/shared/agent/tier-model-store.ts） */
+      sessionId: string;
       sessionPath: string;
       tierModels: Record<string, string>;
       currentTier: string | null;
@@ -52,7 +54,7 @@ export interface SessionMethods {
     result: { ok: boolean };
   };
   "session.loadTierConfig": {
-    params: { sessionPath: string };
+    params: { sessionId: string; sessionPath: string };
     result: {
       config: {
         tierModels: Record<string, string>;

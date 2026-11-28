@@ -134,7 +134,7 @@ function setupMock(contextUsageHandler: () => Promise<unknown>) {
         toolCalls: 2,
         totalMessages: 4,
       });
-    if (method === "agent.getTierModels") return Promise.resolve({ models: {} });
+    if (method === "agent.getGlobalTierModels") return Promise.resolve({ models: {} });
     if (method === "agent.switchTier")
       return Promise.resolve({ provider: "test", id: "fast-model", tier: "fast" });
     if (method === "agent.getLatestAgentChange") return Promise.resolve(null);
@@ -206,7 +206,9 @@ describe("fetchInitialState context usage retry", () => {
 
     const calls = (apiClient.call as ReturnType<typeof vi.fn>).mock.calls;
     expect(calls.filter(([method]) => method === "agent.getAvailableModels")).toHaveLength(1);
-    expect(calls.filter(([method]) => method === "agent.getTierModels").length).toBeGreaterThan(0);
+    expect(
+      calls.filter(([method]) => method === "agent.getGlobalTierModels").length,
+    ).toBeGreaterThan(0);
   });
 
   it("does not apply a project tier while opening a blank session", async () => {

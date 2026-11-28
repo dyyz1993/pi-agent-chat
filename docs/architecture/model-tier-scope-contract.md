@@ -25,20 +25,22 @@ When a new session or fork is created from an existing active session, the new s
 
 ## Runtime Hydration
 
-The runtime agent process receives the effective session tier mapping:
+Storage location differs by backend:
 
-1. Load session tier config from the session JSONL metadata.
-2. If missing, fall back to global defaults.
-3. Hydrate the active agent process with `agent.setTierModels`.
-4. Match the restored current model against the effective mapping to restore the selected Fast / Pro / Max pill.
+- **upstream backend (default)** — tier mappings live entirely in the app layer (`<PI_APP_CONFIG_DIR>/config.json`, keys `tierModels` and `sessionTierConfigs[sessionId]`, managed by `src/shared/agent/tier-model-store.ts` through `project-config`'s serial queue). The upstream runtime has no tier concept and receives no hydration. The upstream CLI restores the session's last model itself; the app derives the selected tier by matching that restored model against the effective mapping (`use-tier-store.syncTierFromModelForSession` / `fetchTierConfig`), which keeps the restored selected Fast / Pro / Max pill consistent with the current model. Fork-era values are imported once: global defaults from `<agentDir>/settings.json` `tierModels`, per-session overrides from the last `session_tier_config` entry in the session JSONL. After import, the app config is the only source of truth and runtime settings are never written back.
+- **ion backend** — tier mappings stay owned by the ion runtime (`get_tier_models` / `set_tier_models`, per-single-tier write shape and read cache in the ion adapter). The runtime agent process receives the effective session tier mapping as before:
+  1. Load session tier config from the session JSONL metadata.
+  2. If missing, fall back to global defaults.
+  3. Hydrate the active agent process with `agent.setTierModels`.
+  4. Match the restored current model against the effective mapping to restore the selected Fast / Pro / Max pill.
 
-The global settings panel must read and write global defaults only. The sidebar model controls must read and write the active session override.
+The global settings panel must read and write global defaults only (RPC `agent.getGlobalTierModels` / `agent.setGlobalTierModels`). The sidebar model controls must read and write the active session override (`agent.getTierModels` returns session override → global default → empty; `agent.setTierModels` writes the session override and seeds global defaults once when they are empty).
 
 ## Unconfigured Tier Chip UX
 
 When the effective mapping has no model for a tier, clicking that tier chip in the sidebar must not fall through to a silent backend failure (`switchTier` errors only surface in the notification bell). The chip click opens the tier config popover directly and shows a "not configured" tooltip (`tierNotConfiguredHint`), giving the user a visible next step. Configured chips keep their normal label tooltip.
 
-Backend adapters must invalidate any cached tier-model reads after `setTierModels` succeeds, so a save → switch sequence immediately sees the new mapping (ion adapter busts its `tier_models` read cache; regression test in `test/unit/utils/ion-backend.test.ts`).
+Backend adapters must invalidate any cached tier-model reads after `setTierModels` succeeds, so a save → switch sequence immediately sees the new mapping (ion adapter busts its `tier_models` read cache; regression test in `test/unit/utils/ion-backend.test.ts`). The upstream backend's app-layer store has no read cache — every read goes through `project-config`'s serial queue against disk, so a save → switch sequence sees the new mapping immediately (covered in `test/unit/utils/tier-model-store.test.ts`).
 
 ## Non-Goals
 

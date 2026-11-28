@@ -228,6 +228,7 @@ describe("useTierStore", () => {
       models: newModels,
     });
     expect(mockedCall).toHaveBeenCalledWith("session.saveTierConfig", {
+      sessionId: "sess-1",
       sessionPath: "/tmp/sess-1.jsonl",
       tierModels: newModels,
       currentTier: "pro",
@@ -270,10 +271,12 @@ describe("useTierStore", () => {
 
     expect(useTierStore.getState().globalDefaults).toEqual(globalModels);
     expect(useTierStore.getState().hasGlobalDefaults).toBe(true);
-    expect(mockedCall).toHaveBeenCalledWith("agent.setTierModels", {
+    // 全局默认走全局作用域 RPC：不写会话覆盖（agent.setTierModels），也不写会话条目
+    expect(mockedCall).toHaveBeenCalledWith("agent.setGlobalTierModels", {
       sessionId: "sess-1",
       models: globalModels,
     });
+    expect(mockedCall).not.toHaveBeenCalledWith("agent.setTierModels", expect.anything());
     expect(mockedCall).not.toHaveBeenCalledWith("session.saveTierConfig", expect.anything());
     expect(mockedCall).not.toHaveBeenCalledWith("project.saveTierConfig", expect.anything());
   });
@@ -345,7 +348,7 @@ describe("useTierStore", () => {
     ]);
 
     const agentCalls = mockedCall.mock.calls.filter(
-      ([name]: [string]) => name === "agent.getTierModels",
+      ([name]: [string]) => name === "agent.getGlobalTierModels",
     );
     expect(agentCalls).toHaveLength(1);
   });
@@ -373,7 +376,7 @@ describe("useTierStore", () => {
 
     // API 不应被重复调用
     const loadCalls = mockedCall.mock.calls.filter(
-      ([name]: [string]) => name === "agent.getTierModels",
+      ([name]: [string]) => name === "agent.getGlobalTierModels",
     );
     expect(loadCalls).toHaveLength(1);
   });
