@@ -1,0 +1,327 @@
+/**
+ * fork 私有 ExtensionAPI 成员的兼容层 —— createCompatApi(pi, ctx, extensionName)。
+ *
+ * 返回对象 = 上游 1.6.1 ExtensionAPI 全部成员（原样转发）+ fork 私有成员：
+ *  - registerChannel / createTypedChannel：桥接 channel（见 ./bridge、./channel）；
+ *  - cwdDataDir / projectDataDir / sessionDataDir / globalDataDir：fork ctx 的
+ *    懒 getter 语义（fork runner.ts createContext 的 guarded getters），每次访问
+ *    都从"当前 ctx"重算；当前 ctx 由包装过的 on() 在每次事件分发时刷新；
+ *  - callLLM / callLLMSafe：无工具路径用 ctx.modelRegistry.streamSimple（上游
+ *    文档 docs/extensions.md "Streaming model calls" 的受支持方式）；带 tools
+ *    的路径上游 1.6.1 没有受支持的进程内临时 agent 循环构造方式（官方 subagent
+ *    示例是另起一个 pi 进程），显式抛 "not supported yet"，不硬凑；
+ *  - on(event, handler)：fork 事件名映射到上游事件；无等价物的事件注册为
+ *    no-op 并只告警一次（对照表见 README.md）。
+ *
+ * 上游 ctx 语义差异（照实说明）：上游 ExtensionContext 是每次事件分发传入的
+ * 参数，没有 fork 的 runtime.assertActive() / ctx 过期概念；本兼容层把
+ * "最后一次事件分发看到的 ctx" 当作当前 ctx，callLLM 与 callLLMSafe 行为一致
+ * （callLLMSafe 保留名字以兼容 fork 扩展源码，二者都不做过期检查）。
+ *
+ * 类型说明：CompatApi = ExtensionAPI & ForkExtras（交叉类型，不是 Proxy）。
+ * 装配处有一处窄断言（见 assemble 的注释）：唯一原因是包装过的 on 无法在
+ * 不重写上游 41 个字面量重载的前提下满足 ExtensionAPI["on"]；运行时行为是
+ * 纯透传 + ctx 刷新，其余成员全部结构化满足。
+ */
+
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  Api,
+  AssistantMessage,
+  Context as LlmContext,
+  ImageContent,
+  Message,
+  Model,
+  TextContent,
+  TextContent as TextBlock,
+  Usage,
+} from "@earendil-works/pi-ai";
+
+import { getSharedBridge, type RawChannel } from "./bridge";
+import { createTypedChannel, type ChannelContract, type TypedChannel } from "./channel";
+import {
+  getCwdDataDir,
+  getGlobalDataDir,
+  getProjectDataDir,
+  getSessionDataDir,
+  resolveProjectIdentity,
+} from "./storage";
+
+// ── callLLM（fork extensions/types.ts 的 CallLLMOptions 形状）──────────
+
+/** fork CallLLMContentBlock：纯文本或内联图片块。 */
+export type CallLLMContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
+export interface CallLLMOptions {
+  systemPrompt?: string;
+  /** content 可以是纯字符串或文本/图片块混排（视觉输入需要模型支持图片）。 */
+  messages: Array<{ role: "user" | "assistant"; content: string | CallLLMContentBlock[] }>;
+  tools?: string[];
+  maxTurns?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
+}
+
+// ── fork 事件名 → 上游 1.6.1 事件名 ─────────────────────────────────
+// fork 扩展里实际用到的 pi.on(...) 事件名（grep 全部 23 个扩展所得）与上游
+// ExtensionAPI 的 41 个事件对账后的映射。无等价物的注册为 no-op + 只告警一次，
+// 完整对照表与差异说明见 README.md。
+
+/** fork 事件名 → 上游事件名（同名的直接透传；上游 1.6.1 原生有 session_tree）。 */
+const FORK_TO_UPSTREAM_EVENTS: Readonly<Record<string, string>> = {
+  after_provider_response: "after_provider_response",
+  agent_end: "agent_end",
+  agent_start: "agent_start",
+  before_agent_start: "before_agent_start",
+  context: "context",
+  input: "input",
+  message_end: "message_end",
+  message_start: "message_start",
+  resources_discover: "resources_discover",
+  session_before_compact: "session_before_compact",
+  session_compact: "session_compact",
+  session_shutdown: "session_shutdown",
+  session_start: "session_start",
+  session_tree: "session_tree",
+  tool_call: "tool_call",
+  tool_execution_end: "tool_execution_end",
+  tool_execution_start: "tool_execution_start",
+  tool_result: "tool_result",
+  turn_end: "turn_end",
+  turn_start: "turn_start",
+};
+
+/** fork 有、上游 1.6.1 没有等价物的事件（注册为 no-op，只告警一次）。 */
+const FORK_ONLY_EVENTS: ReadonlySet<string> = new Set([
+  "entries_invalidated", // fork 删除/分段摘要后的上下文失效通知
+  "permission_request", // fork 权限运行时的请求回调
+  "ui", // fork 远程 UI 事件（askUserQuestion 等远程回包）
+]);
+
+// ── fork 私有成员的类型面 ────────────────────────────────────────────
+
+export interface ForkExtras {
+  /** fork pi.registerChannel：桥上注册原始 channel（同名替换处理器并重发 hello）。 */
+  registerChannel(name: string): RawChannel;
+  /** fork createTypedChannel：包一层 Server/Client 类型化通道。 */
+  createTypedChannel<T extends ChannelContract>(raw: RawChannel): TypedChannel<T>;
+  /** fork ctx 的懒 getter 语义：每次访问都从当前 ctx 重算。 */
+  readonly cwdDataDir: string;
+  readonly projectDataDir: string;
+  readonly sessionDataDir: string;
+  readonly globalDataDir: string;
+  /** fork pi.callLLM：无工具单轮调用返回文本；带 tools 未支持（显式抛错）。 */
+  callLLM(options: CallLLMOptions): Promise<string>;
+  /** fork pi.callLLMSafe：上游没有 ctx 过期概念，行为与 callLLM 一致（名字保留）。 */
+  callLLMSafe(options: CallLLMOptions): Promise<string>;
+  /**
+   * fork 事件名兼容入口：上游事件名走透传；fork-only 事件名（见
+   * FORK_ONLY_EVENTS）注册为 no-op 并只告警一次。上游事件保持完整类型。
+   */
+  on(event: string, handler: (event: never, ctx: ExtensionContext) => unknown): () => void;
+}
+
+export type CompatApi = ExtensionAPI & ForkExtras;
+
+// ── callLLM 辅助（fork agent-session.ts 的私有函数等价实现）────────────
+
+function callLlmContentToBlocks(
+  content: CallLLMOptions["messages"][number]["content"],
+): (TextBlock | ImageContent)[] {
+  if (typeof content === "string") return [{ type: "text", text: content }];
+  return content.map((block) =>
+    block.type === "text"
+      ? { type: "text" as const, text: block.text }
+      : { type: "image" as const, data: block.data, mimeType: block.mimeType },
+  );
+}
+
+function textFromAssistantMessage(message: AssistantMessage): string {
+  return message.content
+    .filter((content): content is TextContent => content.type === "text")
+    .map((content) => content.text)
+    .join("\n");
+}
+
+const EMPTY_CALL_LLM_USAGE: Usage = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+/** fork toCallLlmMessages：assistant 消息是纯文本（图片块丢弃）。 */
+function toCallLlmMessages(messages: CallLLMOptions["messages"], model: Model<Api>): Message[] {
+  return messages.map((message) => {
+    const content = callLlmContentToBlocks(message.content);
+    if (message.role === "user") {
+      return {
+        role: "user",
+        content,
+        timestamp: Date.now(),
+      };
+    }
+    return {
+      role: "assistant",
+      // Assistant messages in this API are text-only; image blocks (if any) are dropped.
+      content: content.filter((block): block is TextContent => block.type === "text"),
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      usage: EMPTY_CALL_LLM_USAGE,
+      stopReason: "stop",
+      timestamp: Date.now(),
+    };
+  });
+}
+
+// ── createCompatApi ─────────────────────────────────────────────────
+
+/** 模块级 warn-once 集合（跨扩展工厂重复执行共享，见 createCompatApi 注释）。 */
+let setSharedWarnedForkEvents: Set<string> | null = null;
+
+/** 测试用：清空 warn-once 记录。 */
+export function resetCompatWarnStateForTests(): void {
+  setSharedWarnedForkEvents = null;
+}
+
+export function createCompatApi(
+  pi: ExtensionAPI,
+  ctx?: ExtensionContext,
+  extensionName = "unknown",
+): CompatApi {
+  const state: { currentCtx: ExtensionContext | null } = { currentCtx: ctx ?? null };
+  // 模块级 warn-once：上游在 switch_session / reload 时会重新执行扩展工厂，
+  // 每个 api 实例各告警一次会刷屏（实测 capture 场景 4 次）。
+  const warnedForkEvents = (setSharedWarnedForkEvents ??= new Set<string>());
+
+  function noteContext(seen: ExtensionContext | undefined): void {
+    if (seen) state.currentCtx = seen;
+  }
+
+  function requireContext(): ExtensionContext {
+    if (!state.currentCtx) {
+      throw new Error(
+        "pi-agent-chat compat: no extension context seen yet; data-dir getters and " +
+          "callLLM need an event-handler ctx (they refresh on every pi.on dispatch)",
+      );
+    }
+    return state.currentCtx;
+  }
+
+  async function callLLMImpl(options: CallLLMOptions): Promise<string> {
+    const current = requireContext();
+    const model = current.model;
+    if (!model) {
+      throw new Error("No model selected");
+    }
+    if (options.signal?.aborted) {
+      throw new Error("Aborted");
+    }
+    if (options.tools && options.tools.length > 0) {
+      // 上游 1.6.1 没有受支持的进程内临时 agent 循环构造方式（官方 subagent
+      // 示例是另起 pi 进程）；不硬凑，显式暴露缺口。
+      throw new Error(
+        "pi-agent-chat compat: callLLM with tools is not supported yet on the upstream " +
+          "backend (upstream 1.6.1 exposes no supported in-process temp agent loop for " +
+          "extensions); call without tools or run a subagent pi process",
+      );
+    }
+    const context: LlmContext = {
+      systemPrompt: options.systemPrompt ?? "",
+      messages: toCallLlmMessages(options.messages, model),
+    };
+    const thinkingLevel = current.thinkingLevel ?? "off";
+    const stream = current.modelRegistry.streamSimple(model, context, {
+      maxTokens: options.maxTokens,
+      signal: options.signal,
+      reasoning: thinkingLevel === "off" ? undefined : thinkingLevel,
+    });
+    return stream.result().then(textFromAssistantMessage);
+  }
+
+  const impl: ForkExtras = {
+    registerChannel(name: string): RawChannel {
+      return getSharedBridge().registerChannel(name);
+    },
+    createTypedChannel<T extends ChannelContract>(raw: RawChannel): TypedChannel<T> {
+      return createTypedChannel<T>(raw);
+    },
+    get cwdDataDir(): string {
+      return getCwdDataDir(requireContext().cwd, extensionName);
+    },
+    get projectDataDir(): string {
+      return getProjectDataDir(resolveProjectIdentity(requireContext().cwd), extensionName);
+    },
+    get sessionDataDir(): string {
+      const current = requireContext();
+      return getSessionDataDir(
+        current.sessionManager.getSessionDir(),
+        current.sessionManager.getSessionId(),
+        extensionName,
+      );
+    },
+    get globalDataDir(): string {
+      return getGlobalDataDir(extensionName);
+    },
+    callLLM(options: CallLLMOptions): Promise<string> {
+      return callLLMImpl(options);
+    },
+    callLLMSafe(options: CallLLMOptions): Promise<string> {
+      return callLLMImpl(options);
+    },
+    on(event: string, handler: (event: never, ctx: ExtensionContext) => unknown): () => void {
+      if (FORK_ONLY_EVENTS.has(event)) {
+        if (!warnedForkEvents.has(event)) {
+          warnedForkEvents.add(event);
+          console.error(
+            `[pi-agent-chat-compat] fork event "${event}" has no upstream equivalent; ` +
+              "registered as a no-op (warn once)",
+          );
+        }
+        return () => {};
+      }
+      const upstream = FORK_TO_UPSTREAM_EVENTS[event];
+      if (!upstream) {
+        // 未知事件名：与上游一致按普通名字注册（上游 on 只认识 41 个字面量，
+        // 走到这里说明是未知 fork 事件），no-op + 只告警一次。
+        if (!warnedForkEvents.has(event)) {
+          warnedForkEvents.add(event);
+          console.error(
+            `[pi-agent-chat-compat] unknown event "${event}" is not part of the fork event ` +
+              "mapping; registered as a no-op (warn once)",
+          );
+        }
+        return () => {};
+      }
+      const upstreamHandler = (upstreamEvent: never, seen: ExtensionContext): void => {
+        noteContext(seen);
+        (handler as (e: unknown, c: ExtensionContext) => unknown)(upstreamEvent, seen);
+      };
+      // 上游 on() 按事件名字面量重载（41 个）；映射表保证 upstream 是合法上游
+      // 事件名、upstreamHandler 运行时形状就是该事件的 handler。bind 保持
+      // this，整型收窄为单一入口签名。
+      const subscribe = pi.on.bind(pi) as (
+        event: string,
+        handler: (event: never, ctx: ExtensionContext) => unknown,
+      ) => () => void;
+      return subscribe(upstream, upstreamHandler);
+    },
+  };
+
+  // 装配：Object.create(pi) 让上游全部成员经原型链可用（不展开、方法 this
+  // 保持正确）；再挂 impl 的自有属性。必须用属性描述符复制而不是对象展开——
+  // 展开（{...impl}）会立刻求值数据目录的懒 getter（fork 语义是每次访问重算）。
+  // 唯一需要断言的原因是包装过的 on 的类型面无法满足上游 41 个字面量重载
+  // （运行时是纯透传 + ctx 刷新）；其余成员与 ForkExtras 结构完全一致，
+  // `extras satisfies ForkExtras` 在下方静态核对。
+  const extras: ForkExtras = impl;
+  void extras;
+  const api = Object.create(pi) as CompatApi;
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors(impl));
+  return api;
+}

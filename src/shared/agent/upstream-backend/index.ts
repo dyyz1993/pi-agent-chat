@@ -8,6 +8,12 @@ export { UpstreamRpcClient, asRpcClientAPI } from "./upstream-rpc-client";
 export type { UpstreamRpcClientOptions } from "./upstream-rpc-client";
 export { createUpstreamEventMapper } from "./upstream-event-map";
 export {
+  UpstreamBridge,
+  isBridgeDownstreamFrame,
+  type BridgeDownstreamFrame,
+  type BridgeTransport,
+} from "./upstream-bridge";
+export {
   flattenUpstreamTree,
   mapAroundFromEntries,
   mapFullMessagesFromEntries,
@@ -19,7 +25,7 @@ export {
   mapUpstreamSetModel,
   mapUpstreamState,
 } from "./upstream-commands";
-export { upstreamCapabilities } from "./upstream-capability";
+export { upstreamBridgeCapabilities, upstreamCapabilities } from "./upstream-capability";
 export {
   isResponseFrame,
   type UpstreamEvent,

@@ -28,14 +28,19 @@ export const CHANNEL_EXTENSION_REQUIREMENTS: Readonly<Record<string, string>> = 
 export interface ChannelCapability {
   /** 可调用（有映射方法且所需扩展已加载） */
   available: boolean;
-  /** 已映射的方法数（app channel-method → ion） */
+  /** 已映射的方法数（app channel-method → ion）。upstream 桥拿不到方法数，如实填 0 */
   mappedMethods: number;
   /** 所需 ion 扩展名 */
   requiresExtension: string;
   /** 扩展是否实际加载 */
   extensionLoaded: boolean;
-  /** 不可用原因（available=false 时给 UI/日志看） */
-  reason: "not-mapped" | "extension-not-loaded" | null;
+  /**
+   * 不可用原因（available=false 时给 UI/日志看）。
+   * ion 后端的取值是 "not-mapped" | "extension-not-loaded" | null；
+   * upstream 桥后端放描述性字符串（如 "registered via bridge …"），
+   * UI（use-capability-store）把 reason 当透明字符串，不按值分支。
+   */
+  reason: "not-mapped" | "extension-not-loaded" | (string & {}) | null;
 }
 
 export interface BackendCapabilities {

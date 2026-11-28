@@ -10,10 +10,17 @@
  *    做就绪探测；
  *  - 事件帧没有 {type:"event"} 包装，type 就是事件名，经 event-map 归一化。
  *
+ * fd3 桥（fork channel 兼容）：
+ *  - spawn 多开第 4 根 stdio 管道（子进程侧 fd 3，双工）；扩展侧由
+ *    extensions/_compat/bridge.ts 对接（协议见 extensions/_compat/README.md）；
+ *  - `child.stdio[3]` 存在才启用桥；没有第 4 根管道时 channel 维持"不可用"桩；
+ *  - 扩展经 hello 帧通告已注册 channel；`channel(name)` 的 call/invoke 以
+ *    `channel <name> not available` 拒绝未注册的 channel；
+ *  - CLI 退出时桥 close：拒绝所有 pending、清空 push 处理器与注册集合。
+ *
  * 未实现的方法统一抛 `upstream backend: <method> not implemented`
  * （fork-only 命令：tier/权限/树导航/快照 diff/extension 面板等，
- * 缺口显式暴露，不静默返回假数据）。channel 全部不可用，由壳模式
- * 能力表（upstreamCapabilities）隐藏插件面板。
+ * 缺口显式暴露，不静默返回假数据）。
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
@@ -43,7 +50,8 @@ import {
   mapUpstreamState,
 } from "./upstream-commands";
 import { createUpstreamEventMapper, type UpstreamEventMapper } from "./upstream-event-map";
-import { upstreamCapabilities } from "./upstream-capability";
+import { UpstreamBridge, type BridgeTransport } from "./upstream-bridge";
+import { upstreamBridgeCapabilities, upstreamCapabilities } from "./upstream-capability";
 import type { UpstreamEvent, UpstreamFrame, UpstreamTreeResult } from "./upstream-types";
 import { isResponseFrame } from "./upstream-types";
 
@@ -112,6 +120,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   private pending = new Map<string, PendingRequest>();
   private eventListeners = new Set<(event: AppAgentEvent) => void>();
   private mapper: UpstreamEventMapper | null = null;
+  private bridge: UpstreamBridge | null = null;
   private buffer = "";
   private stdoutTail = "";
   private stderrTail = "";
@@ -158,7 +167,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     }
     // 与 fork 的 RpcClient 保持一致：用 PATH 上的 node 启动 CLI（app server 本身
     // 可能跑在 bun 上，process.execPath 不一定是 node），环境原样继承不覆盖
-    // NODE_OPTIONS。
+    // NODE_OPTIONS。第 4 根管道是 fd3 桥（子进程侧 fd 3，双工）。
     const nodePath = this.clientOptions.nodePath ?? "node";
     const args = this.buildArgs();
     const child = spawn(nodePath, [this.clientOptions.cliPath, ...args], {
@@ -167,13 +176,14 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
         ...process.env,
         ...(this.clientOptions.env ?? {}),
       },
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe", "pipe"],
     });
     this.child = child;
     this.exited = false;
     this.exitCode = null;
     this.signalCode = null;
     this.mapper = createUpstreamEventMapper((event) => this.emit(event));
+    this.bridge = this.createBridge(child);
 
     child.stdout?.on("data", (chunk: Buffer) => this.onStdout(chunk));
     child.stderr?.on("data", (chunk: Buffer) => {
@@ -186,6 +196,8 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       this.exited = true;
       this.exitCode = code;
       this.signalCode = signal ?? null;
+      // 桥随 CLI 退出关闭：拒绝所有 pending、清空 push 处理器与注册集合
+      this.bridge?.close(`CLI exited (code=${code ?? "null"} signal=${signal ?? "null"})`);
       const error = new Error(
         `upstream backend: CLI exited (code=${code ?? "null"} signal=${signal ?? "null"}) ` +
           `stderr: ${this.stderrTail.slice(-800)}`,
@@ -711,24 +723,54 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     }
   }
 
-  // ── 壳模式：channel 全部不可用 + 能力表 ──
+  // ── 壳模式：fd3 桥 channel + 能力表 ──
+
+  /**
+   * child.stdio[3] 存在才启用桥；没有第 4 根管道（或类型上拿不到可写端）时
+   * bridge 为 null，channel 维持"不可用"。
+   */
+  private createBridge(child: ChildProcess): UpstreamBridge | null {
+    const pipe = child.stdio?.[3] ?? null;
+    if (!pipe || !("write" in pipe) || typeof pipe.write !== "function") return null;
+    const transport: BridgeTransport = {
+      write: (chunk: string) => pipe.write(chunk),
+      on: (event: string, listener: (...args: unknown[]) => void) => pipe.on(event, listener),
+    };
+    return new UpstreamBridge(transport);
+  }
 
   async getChannelCapabilities(): Promise<Record<string, unknown>> {
-    return upstreamCapabilities() as unknown as Record<string, unknown>;
+    const bridge = this.bridge;
+    if (!bridge) return upstreamCapabilities() as unknown as Record<string, unknown>;
+    // 进程存活期间从桥的 hello 集合取（页面刷新重建客户端后仍是同一进程、同一桥）
+    return upstreamBridgeCapabilities(bridge.getRegisteredChannels()) as unknown as Record<
+      string,
+      unknown
+    >;
   }
 
   channel(name: string): Pick<Channel, "name" | "send" | "onReceive" | "invoke" | "call"> {
-    const channelName = name;
+    const bridge = this.bridge;
+    if (!bridge) {
+      return {
+        name,
+        send: () => {},
+        onReceive: () => () => {},
+        invoke: () =>
+          Promise.reject(new Error(`upstream backend: channel ${name} not available`)),
+        call: (method: string) =>
+          Promise.reject(
+            new Error(`upstream backend: channel ${name}.${method} not available (no fd3 bridge)`),
+          ),
+      };
+    }
     return {
-      name: channelName,
-      send: async () => {},
-      onReceive: () => () => {},
-      invoke: async () => {
-        throw new Error(`upstream backend: channel ${channelName} not available`);
-      },
-      call: async (method: string) => {
-        throw new Error(`upstream backend: channel ${channelName}.${method} not available`);
-      },
+      name,
+      send: (data: unknown) => bridge.send(name, data),
+      onReceive: (handler: (data: unknown) => void) => bridge.onReceive(name, handler),
+      invoke: (data: unknown, timeoutMs?: number) => bridge.invoke(name, data, timeoutMs),
+      call: (method: string, params: Record<string, unknown>, timeoutMs?: number) =>
+        bridge.call(name, method, params, timeoutMs),
     };
   }
 
