@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -279,7 +280,8 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cliPath: UPSTREAM_CLI,
         cwd: projectPath,
         sessionPath,
-        env: { PI_CODING_AGENT_DIR: agentDir },
+        // HOME 也必须隔离：node 在 HOME 未设置时回退到系统用户目录
+        env: isolatedCliEnv(root, agentDir),
         extraArgs: ["-ne", "-e", GOAL_ENTRY],
         readyTimeoutMs: 90_000,
       });
