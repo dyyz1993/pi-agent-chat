@@ -30,8 +30,7 @@ skills:
 ## 项目拓扑
 
 - App worktree: `/Users/xuyingzhou/Project/temporary/pi-agent-chat`
-- App dev stack state: `~/.pi/chat/worktrees/`
-- Current known app stack: API `3102`, Vite `5175`
+- App dev stack state: `~/.pi/chat/worktrees/`（端口/CONFIG_DIR 从 registry 和 manifest 查，不要记住任何具体端口）
 - App runtime env: `.env`（`PI_CLI_PATH` 可选覆盖）、`PI_APP_CONFIG_DIR`、`VITE_API_TARGET`
 - Runtime: 上游 npm 依赖 `@earendil-works/pi-coding-agent`（精确版本，随 `bun install` 安装）；没有 fork 仓库、没有 yalc
 

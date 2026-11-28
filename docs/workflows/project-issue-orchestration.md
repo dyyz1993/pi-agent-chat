@@ -43,12 +43,11 @@ and the verification command together.
 
 ## Project Topology
 
-| Role           | Repository / worktree                                | Notes                                           |
-| -------------- | ---------------------------------------------------- | ----------------------------------------------- |
-| App            | `/Users/xuyingzhou/Project/temporary/pi-agent-chat`  | UI, gateway, app server, scripts, docs          |
-| Runtime        | `@earendil-works/pi-coding-agent` (npm, exact 1.6.1) | Upstream CLI spawned by the app; no local fork  |
-| Stack registry | `~/.pi/chat/worktrees/registry/`                     | Port and stack records                          |
-| Current stack  | API `3102`, Vite `5175`                              | Current interactive stack, not a global default |
+| Role           | Repository / worktree                                | Notes                                                                |
+| -------------- | ---------------------------------------------------- | -------------------------------------------------------------------- |
+| App            | `/Users/xuyingzhou/Project/temporary/pi-agent-chat`  | UI, gateway, app server, scripts, docs                               |
+| Runtime        | `@earendil-works/pi-coding-agent` (npm, exact 1.6.1) | Upstream CLI spawned by the app; no local fork                       |
+| Stack registry | `~/.pi/chat/worktrees/registry/`                     | Port and stack records; live ports come from here, never from memory |
 
 Runtime behavior changes are made in the app-side adapter (`src/shared/agent/**`) or in repo-root `extensions/`; there is no fork source to edit. Parallel issue work only needs app worktree isolation.
 

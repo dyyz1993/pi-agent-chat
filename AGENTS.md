@@ -131,7 +131,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - 项目级 issue 处理 workflow 见 `docs/workflows/project-issue-orchestration.md`；角色提示词只保留入口和职责，流程细节以该文档为准。
 - `.pi/agents/pi-issue-leader.md` 是项目 Issue 协调者：负责拉取/理解 issue、拆分并行任务、指定执行 Agent、追踪 delegate、组织 Review、规划合并和 worktree 清理；它不直接写代码、不运行 bash。
 - `.pi/agents/pi-worktree-dev.md` 是项目开发执行者：负责单个 issue 的隔离 worktree 开发、端口 registry、依赖/构建、验证和 PR 风格收口。
-- `pi-issue-leader` 委派开发任务时默认指定 `agent: "pi-worktree-dev"`；涉及底层框架、Agent 格式、AssetStore/FileResolver、Preview/Proxy、hooks、配置或 worktree 流程时，任务说明必须要求执行者阅读 `AGENTS.md`、`docs/workflows/local-paired-worktree-stack.md` 和 `~/.pi/agent/agents/pi-expert.md` 的相关章节。
+- `pi-issue-leader` 委派开发任务时默认指定 `agent: "pi-worktree-dev"`；涉及底层框架、Agent 格式、AssetStore/FileResolver、Preview/Proxy、hooks、配置或 worktree 流程时，任务说明必须要求执行者阅读 `AGENTS.md`、`docs/workflows/local-paired-worktree-stack.md` 和 `~/.pi/agent/agents/pi-expert.md` 的相关章节（Pi 专家角色的维护源文件是仓库内 `docs/architecture/pi-expert.md`，全局 `~/.pi/agent/agents/pi-expert.md` 从它安装，不要直接手改全局文件）。
 - `pi-issue-leader` 和 `pi-worktree-dev` 默认给完整工具权限；不要通过工具白名单隐藏能力。行为边界写在 workflow/prompt 中，权限层保持足够完整，避免端口诊断、构建、测试、issue 拉取或收口时被卡住。
 - 在当前 Agent parser 中，省略 `tools` 表示不限制工具、可使用全部已注册工具；写 `tools` 会变成白名单。项目编排/开发 Agent 不要为了消除 recommended-field 提示而写窄工具列表。
 - 每个 issue/PR-style change set 必须有 validation packet：自动测试 case、人工验收 case、证据、negative/edge case 和未测风险。没有 validation packet 不能进入合并；用户可以显式 waive，但不能静默跳过。
