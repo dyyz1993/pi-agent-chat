@@ -308,17 +308,20 @@ import**，否则单例分属新旧两个模块实例（参见
 
 ## channel 名对账（ext-b3）
 
-fork/app 运行时真实 channel 名是 `bash`（`extensions/bash-ext/contract.ts` 的
-`BASH_CHANNEL_NAME`），app 的 bash handler（`callChannel(sid, "bash", ...)`）与
-`AGENT_CHANNEL_NAMES` 都用它。静态表里的 `bash-ext` 是 ion 时代的 app 侧别名：
+扩展按真实名字注册 channel：`extensions/bash-ext` 注册 `bash`
+（`contract.ts` 的 `BASH_CHANNEL_NAME`），`extensions/pi-hooks` 注册 `hooks`。
+`bash-ext` / `hooks-engine` 是 ion 时代 app 侧的别名，不是任何运行时存在的
+channel 名，各处口径如下：
 
-- `src/shared/constants/channel-methods.ts` 的 `CHANNEL_METHOD_MAP` 保持
-  `bash-ext` 不动——它被 `test/regression/agent/pi-contract-baseline.test.ts`
-  与已提交的 fork-full 夹具逐键钉住，重命名需要重录夹具，且该表无运行时消费方
-  （只有 lint 规则读扁平方法名集合与 capture 脚本记 inventory）；
-- `src/shared/agent/ion-backend/capability.ts` 的
-  `CHANNEL_EXTENSION_REQUIREMENTS` 追加 `"bash": "bash"`（upstream 桥的 hello
-  通告名），`bash-ext` 别名保留给 ion 后端（两者在 ion 上门控同一扩展）；
+- `src/shared/constants/channel-methods.ts` 的 `CHANNEL_METHOD_MAP` 与
+  `scripts/pi-contract/read-only-channel-probes.json` 只用真实名（`bash` /
+  `hooks`）；守卫测试 `pi-contract-baseline.test.ts` 会在这两个旧别名回到表里
+  或夹具里时变红；
+- `src/shared/agent/ion-backend/capability.ts` 的 `CHANNEL_EXTENSION_REQUIREMENTS`
+  是 ion 后端自己的表，保留 `bash-ext` 别名（ion 后端不改）；
+- `src/shared/agent/upstream-backend/upstream-capability.ts` 以 ion 表为底，
+  经 `UPSTREAM_CHANNEL_ALIASES` 把旧别名换成真实名后才生成 upstream 能力表，
+  所以 upstream 能力表里不会出现永远"未注册"的假条目；
 - `todo` channel 只有事件推送没有方法，不在静态清单里，
   `upstreamBridgeCapabilities` 会把 hello 注册的清单外 channel（todo 等）如实
   追加为 available。

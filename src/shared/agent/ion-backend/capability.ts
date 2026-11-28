@@ -9,15 +9,12 @@
 import { ION_CHANNEL_MAP } from "./channel-map";
 
 /** app channel → 提供它的 ion 扩展（get_extensions 里的名字，实测值）。
- * upstream 后端复用同一 channel 集合生成"全关"能力表。 */
+ * upstream 后端以同一张表为底（旧别名换成真实 channel 名后）生成"全关"能力表，
+ * 见 upstream-backend/upstream-capability.ts。 */
 export const CHANNEL_EXTENSION_REQUIREMENTS: Readonly<Record<string, string>> = {
   "file-review": "file-approval",
   "file-snapshot": "file_snapshot",
   "bash-ext": "bash",
-  // upstream 扩展注册的真实 channel 名是 "bash"（fork 同名，见
-  // extensions/bash-ext/contract.ts 的 BASH_CHANNEL_NAME）；"bash-ext" 只是
-  // ion 时代的 app 侧别名，两条记录在 ion 上门控同一个扩展，语义等价。
-  bash: "bash",
   "rules-engine": "rules-engine",
   hooks: "hooks",
   memory: "memory",

@@ -38,8 +38,8 @@ const RESERVED_BRIDGE_CHANNELS = new Set(["__ui", "__bridge"]);
 const PROBES_PATH = fileURLToPath(new URL("./read-only-channel-probes.json", import.meta.url));
 
 // --probes <file> overrides the committed list, same JSON shape. Used to
-// capture a runtime whose channels use other names (the fork registered
-// "bash" and "hooks"; the committed list probes "bash-ext" / "hooks-engine").
+// capture a narrower probe list (read-only-channel-probes-real-names.json: only
+// the probes a fresh fork session answers).
 let probesPathOverride;
 
 function loadReadOnlyChannelProbes() {
@@ -703,9 +703,15 @@ async function main() {
     : path.join(tmpdir(), "pi-contract", values.label);
   const agentDir = path.join(workDir, "agent");
   const projectDir = path.join(workDir, "project");
+  // The CLI always runs with HOME pointed into the throwaway directory: the
+  // fork's hooks extension reads ~/.claude and ~/.pi, so with the real HOME it
+  // would record the capturing user's hooks and rules in the shapes — and run
+  // those hooks on every scripted turn.
+  const isolatedHome = path.join(workDir, "home");
   rmSync(workDir, { recursive: true, force: true });
-  mkdirSync(agentDir, { recursive: true, mode: 0o700 });
-  mkdirSync(projectDir, { recursive: true, mode: 0o700 });
+  for (const dir of [agentDir, projectDir, isolatedHome]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
 
   const model = await startMockModelServer();
   writeFileSync(path.join(agentDir, "settings.json"), `${JSON.stringify({}, null, 2)}\n`);
@@ -760,7 +766,7 @@ async function main() {
 
   const child = spawn(nodeBin, args, {
     cwd: projectDir,
-    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir },
+    env: { ...process.env, HOME: isolatedHome, PI_CODING_AGENT_DIR: agentDir },
     stdio,
   });
   const bridgeTransport = bridgeEnabled && child.stdio && child.stdio[3] ? child.stdio[3] : null;  const recorder = new RpcRecorder(child, (entry) => frames.push(entry), { bridgeTransport });

@@ -295,11 +295,27 @@ describe("fd3 桥两侧（扩展侧 × app 侧，内存流对接）", () => {
       available: true,
       extensionLoaded: true,
     });
-    expect(caps.channels["bash-ext"]).toMatchObject({
+    // 清单里只有扩展真实注册的 channel 名（bash-ext 扩展注册 "bash"）：ion 表里
+    // 的旧别名不出现在 upstream 能力表里，"bash" 在未注册时如实报不可用。
+    expect(Object.keys(caps.channels)).not.toContain("bash-ext");
+    expect(caps.channels["bash"]).toMatchObject({
       available: false,
       extensionLoaded: false,
     });
-    expect(caps.channels["bash-ext"]?.reason).toContain("not registered by any loaded extension");
+    expect(caps.channels["bash"]?.reason).toContain("not registered by any loaded extension");
+  });
+
+  it("能力表：bash-ext 扩展注册 \"bash\" 后 bash 可用，且不出现旧别名条目", async () => {
+    const { extBridge, appBridge } = harness;
+    extBridge.registerChannel("bash");
+    await flush();
+    const caps = upstreamBridgeCapabilities(appBridge.getRegisteredChannels());
+    expect(caps.channels["bash"]).toMatchObject({
+      available: true,
+      extensionLoaded: true,
+      requiresExtension: "bash",
+    });
+    expect(caps.channels["bash-ext"]).toBeUndefined();
   });
 
   it("fd 不可用：send 为 no-op、call/invoke 以明确错误拒绝、不重复告警", async () => {

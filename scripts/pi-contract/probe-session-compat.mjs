@@ -587,6 +587,9 @@ async function main() {
   mkdirSync(args.out, { recursive: true, mode: 0o700 });
   mkdirSync(args.agentDir, { recursive: true, mode: 0o700 });
   mkdirSync(args.sessionDir, { recursive: true, mode: 0o700 });
+  // The CLI never sees the real HOME (user hooks/rules/skills stay out of the probe).
+  const isolatedHome = path.join(args.out, "home");
+  mkdirSync(isolatedHome, { recursive: true, mode: 0o700 });
   const settingsPath = path.join(args.agentDir, "settings.json");
   if (!existsSync(settingsPath)) writeFileSync(settingsPath, "{}\n");
   const libSessionDir = path.join(args.out, "lib-sessions");
@@ -686,6 +689,7 @@ async function main() {
       cwd: worktree,
       env: {
         ...process.env,
+        HOME: isolatedHome,
         PI_CODING_AGENT_DIR: args.agentDir,
       },
       sessionDir: args.sessionDir,

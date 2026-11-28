@@ -61,6 +61,7 @@ describe("pi contract baseline fixtures", () => {
   const forkFull = loadSummary("fork-full");
   const forkRealNames = loadSummary("fork-realnames");
   const upstream = loadSummary("upstream-161");
+  const probesFile = JSON.parse(readFileSync(probesPath, "utf8")) as Record<string, string[]>;
 
   it("were recorded against the runtimes they claim", () => {
     // fork 包名拆写：夹具记录的正是旧 runtime 上报的包身份（数据保持原样），
@@ -124,12 +125,27 @@ describe("pi contract baseline fixtures", () => {
     expect(replied(upstream)).toBe(0);
   });
 
+  it("key the inventory and the probes by the channel names extensions register", () => {
+    // bash-ext / pi-hooks are extension (directory) names; the channels they
+    // register are "bash" / "hooks". The ion-era app aliases must not come back
+    // as channel keys, or the upstream capability table grows a permanently
+    // unavailable phantom entry.
+    const aliases = ["bash-ext", "hooks-engine"];
+    for (const alias of aliases) {
+      expect(Object.keys(CHANNEL_METHOD_MAP)).not.toContain(alias);
+      expect(Object.keys(forkFull.channels?.inventory ?? {})).not.toContain(alias);
+      expect(probesFile).not.toHaveProperty(alias);
+    }
+    expect(Object.keys(forkFull.channels?.inventory ?? {})).toEqual(
+      expect.arrayContaining(["bash", "hooks"]),
+    );
+  });
+
   it("record the fork's replies under the channel names it really registered", () => {
-    // `fork-full` probes the names in the app's static table ("bash-ext",
-    // "hooks-engine"); the fork itself registered "bash" and "hooks", so those
-    // probes went unanswered there. This fixture is the target every migrated
-    // extension batch is diffed against: the fork answers all 20 read-only
-    // probes, once they use the real names.
+    // `fork-realnames` is the narrow target every migrated extension batch is
+    // diffed against: the 20 read-only probes the fork answers with nothing
+    // configured (channels the full inventory lists but the fork leaves
+    // unregistered in a fresh session — memory, goal, … — are left out).
     const probes = JSON.parse(readFileSync(realNamesProbesPath, "utf8")) as Record<
       string,
       string[]
@@ -142,6 +158,41 @@ describe("pi contract baseline fixtures", () => {
     );
     expect(recorded).toHaveLength(20);
     expect(recorded.every((probe) => probe.outcome === "replied" && !probe.error)).toBe(true);
+    // Every one of its probes is also in the default list: the batch target is a
+    // subset of the app's inventory, not a parallel inventory.
+    const defaults = new Set(
+      Object.entries(probesFile).flatMap(([channel, methods]) =>
+        methods.map((method) => `${channel}.${method}`),
+      ),
+    );
+    for (const probe of recorded) {
+      expect(defaults.has(`${probe.channel}.${probe.method}`)).toBe(true);
+    }
+  });
+
+  it("were recorded on an isolated machine profile", () => {
+    // Captures run with HOME pointed at an empty directory: the fork's hooks
+    // extension would otherwise read (and run) the capturing user's hooks, and
+    // rules/skills names from the machine would end up committed in the shapes.
+    for (const [summary, hooksLoaded] of [
+      [forkFull, true],
+      [forkRealNames, true],
+      [forkBare, false],
+      [upstream, false],
+    ] as const) {
+      const text = JSON.stringify(summary);
+      expect(text).not.toMatch(/\/Users\//);
+      expect(text).not.toMatch(/\.claude\/hooks/);
+      const hooksConfig = summary.channels?.probes?.find(
+        (probe) => probe.channel === "hooks" && probe.method === "hooks.getConfig",
+      );
+      if (hooksLoaded) expect(hooksConfig?.dataShape).toContain("events:[]");
+      if (hooksConfig?.dataShape) expect(hooksConfig.dataShape).not.toContain("command:");
+    }
+    const rules = forkFull.channels?.probes?.find(
+      (probe) => probe.channel === "rules-engine" && probe.method === "getSnapshot",
+    );
+    expect(rules?.dataShape).toContain("rules:[]");
   });
 
   it("pin the commands that exist on only one runtime", () => {

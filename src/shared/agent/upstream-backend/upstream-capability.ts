@@ -15,14 +15,30 @@ import { CHANNEL_EXTENSION_REQUIREMENTS } from "../ion-backend/capability";
 import type { BackendCapabilities, ChannelCapability } from "../ion-backend/capability";
 import { RESERVED_BRIDGE_CHANNELS } from "./upstream-ui";
 
+/**
+ * ion 的表里留着 app 侧的旧 channel 别名（ion 后端按它映射方法面）；上游的
+ * 扩展按真实名字注册（extensions/bash-ext 注册 "bash"，见 contract.ts 的
+ * BASH_CHANNEL_NAME）。upstream 能力表只认真实名，否则会永远挂一条
+ * "未注册"的假条目。
+ */
+const UPSTREAM_CHANNEL_ALIASES: Readonly<Record<string, string>> = { "bash-ext": "bash" };
+
+/** upstream 后端的 channel → 提供它的扩展（同一 UI 门控面，真实 channel 名）。 */
+export const UPSTREAM_CHANNEL_REQUIREMENTS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(CHANNEL_EXTENSION_REQUIREMENTS).map(([channel, extension]) => [
+    UPSTREAM_CHANNEL_ALIASES[channel] ?? channel,
+    extension,
+  ]),
+);
+
 /** upstream 后端无桥时的能力表：无任何 channel（extension-not-loaded 是事实描述）。 */
 export function upstreamCapabilities(): BackendCapabilities {
   const channels: Record<string, ChannelCapability> = {};
-  for (const name of Object.keys(CHANNEL_EXTENSION_REQUIREMENTS)) {
+  for (const name of Object.keys(UPSTREAM_CHANNEL_REQUIREMENTS)) {
     channels[name] = {
       available: false,
       mappedMethods: 0,
-      requiresExtension: CHANNEL_EXTENSION_REQUIREMENTS[name],
+      requiresExtension: UPSTREAM_CHANNEL_REQUIREMENTS[name],
       extensionLoaded: false,
       reason: "extension-not-loaded",
     };
@@ -35,20 +51,22 @@ export function upstreamCapabilities(): BackendCapabilities {
  * registeredChannels 之外的 app 已知 channel 全部不可用；桥注册了 app 静态
  * 清单之外的 channel（如探针扩展的 probe）时按 available: true 附加进表。
  */
-export function upstreamBridgeCapabilities(registeredChannels: readonly string[]): BackendCapabilities {
+export function upstreamBridgeCapabilities(
+  registeredChannels: readonly string[],
+): BackendCapabilities {
   // 保留 channel（__ui 等，见 upstream-ui.ts）是 app ↔ 兼容层的内部通道，
   // 不是插件能力：从 hello 集合里剔除，不出现在能力表。
   const registered = new Set(
     registeredChannels.filter((name) => !RESERVED_BRIDGE_CHANNELS.has(name)),
   );
   const channels: Record<string, ChannelCapability> = {};
-  for (const name of Object.keys(CHANNEL_EXTENSION_REQUIREMENTS)) {
+  for (const name of Object.keys(UPSTREAM_CHANNEL_REQUIREMENTS)) {
     const isRegistered = registered.has(name);
     registered.delete(name);
     channels[name] = {
       available: isRegistered,
       mappedMethods: 0,
-      requiresExtension: CHANNEL_EXTENSION_REQUIREMENTS[name],
+      requiresExtension: UPSTREAM_CHANNEL_REQUIREMENTS[name],
       extensionLoaded: isRegistered,
       reason: isRegistered
         ? "registered via bridge (method count unknown over hello)"

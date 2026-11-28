@@ -40,7 +40,7 @@ export const FILE_SNAPSHOT_METHODS = {
   ENFORCE_LIMIT: "snapshot.enforceLimit",
 } as const;
 
-// ---- bash-ext channel ----
+// ---- bash channel (registered by the bash-ext extension) ----
 export const BASH_METHODS = {
   LIST: "list",
   KILL: "kill",
@@ -51,7 +51,7 @@ export const BASH_METHODS = {
   WRITE_STDIN: "write_stdin",
 } as const;
 
-// ---- hooks-engine channel ----
+// ---- hooks channel (registered by the pi-hooks extension) ----
 export const HOOKS_METHODS = {
   GET_LOG: "hooks.getLog",
   GET_CONFIG: "hooks.getConfig",
@@ -155,12 +155,17 @@ export const ALL_CHANNEL_METHODS: ReadonlySet<string> = new Set([
   "getConfig",
 ]);
 
-/** Channel name → valid methods mapping */
+/**
+ * Channel name → valid methods mapping
+ *
+ * 键是扩展在运行时注册的 channel 名。bash-ext / pi-hooks 两个扩展注册的是
+ * "bash" / "hooks"（目录名才是扩展名）；ion 后端沿用自己那张带旧别名的表
+ * （ion-backend/capability.ts），不要把旧别名加回这里。
+ */
 export const CHANNEL_METHOD_MAP: Readonly<Record<string, ReadonlySet<string>>> = {
   "file-review": new Set(Object.values(FILE_REVIEW_METHODS)),
   "file-snapshot": new Set(Object.values(FILE_SNAPSHOT_METHODS)),
-  "bash-ext": new Set(Object.values(BASH_METHODS)),
-  "hooks-engine": new Set(Object.values(HOOKS_METHODS)),
+  bash: new Set(Object.values(BASH_METHODS)),
   hooks: new Set(Object.values(HOOKS_METHODS)),
   lsp: new Set(Object.values(LSP_METHODS)),
   memory: new Set(Object.values(MEMORY_METHODS)),
