@@ -175,7 +175,9 @@ fork 自带以下有界结构，迁移后保持原样：`observations` 截尾 25
   - `verification.test.ts`：fork 同名 ~17 例（DENIED_EXECUTABLES/npm/git 只读/
     file_contains/file_exists/command_exit）；
   - `browser-check.test.ts`：fork 同名 ~17 例（URL 校验 + live xbrowser runner
-    按本机安装情况启用 + 视觉判定 mock）。
+    - 视觉判定 mock）。live xbrowser 用例**默认跳过**（显示为 skipped）：它们会在
+      本机真实驱动浏览器（UI 自动化 + 截图），只有显式 `PI_RUN_XBROWSER_TESTS=1`
+      且本机装有 xbrowser 时才跑；fork 原版是"装了就跑"。
 - `test/integration/extensions/upstream-ext-b5d-live.test.ts`：真实上游 CLI
   live 测试（goal channel 能力表 / 空会话与 setup 后只读形状对账 fork 录制 /
   真实 turn 的 state.json + appendEntry + events.jsonl 落盘形状 / 隔离子会话

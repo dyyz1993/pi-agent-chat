@@ -3,7 +3,12 @@
  *
  * browser_check 测试（fork test/suite/goal-vendor-browser-check.test.ts 全量
  * 迁移）：URL 校验（file:// 必须在 workspace 内、http 仅限 localhost）与
- * xbrowser live runner（无 xbrowser 时跳过——CI 没有浏览器）。
+ * xbrowser live runner。
+ *
+ * live 用例默认跳过（显示为 skipped，不是"静默通过"）：它们会在这台机器上真实
+ * 驱动浏览器（UI 自动化 + 截图），而这台机器同时是用户的远程桌面和 CI 机——
+ * 只有显式设置 `PI_RUN_XBROWSER_TESTS=1` 且本机装有 xbrowser 时才跑。CI 没有
+ * 浏览器，自然跳过。
  */
 import { execSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -36,6 +41,9 @@ function xbrowserAvailable(): boolean {
     return false;
   }
 }
+
+/** live 浏览器用例的开关：显式 opt-in 且本机有 xbrowser。 */
+const xbrowserLiveEnabled = process.env.PI_RUN_XBROWSER_TESTS === "1" && xbrowserAvailable();
 
 describe("goal-vendor browser_check validation（fork browser-check 迁移）", () => {
   let workspace: string;
@@ -75,7 +83,9 @@ describe("goal-vendor browser_check validation（fork browser-check 迁移）", 
   });
 });
 
-describe("goal-vendor browser_check live runner (xbrowser required; fork browser-check 迁移)", () => {
+describe.skipIf(!xbrowserLiveEnabled)(
+  "goal-vendor browser_check live runner (xbrowser required; fork browser-check 迁移)",
+  () => {
   let workspace: string;
 
   beforeEach(() => {
@@ -87,7 +97,6 @@ describe("goal-vendor browser_check live runner (xbrowser required; fork browser
   });
 
   it("passes on a clean fixture page (live xbrowser)", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(path.join(workspace, "index.html"), "<h1>PI_GOAL_BC_OK</h1>");
     const check = makeBrowserCheck(`file://${workspace}/index.html`);
     const result = await runVerificationCheck(check, workspace, undefined, [workspace]);
@@ -97,7 +106,6 @@ describe("goal-vendor browser_check live runner (xbrowser required; fork browser
   }, 90_000);
 
   it("fails when the page throws console errors beyond the budget (live xbrowser)", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(
       path.join(workspace, "index.html"),
       "<h1>PI_GOAL_BC_OK</h1><script>undefinedFnThatDoesNotExist()</script>",
@@ -108,7 +116,6 @@ describe("goal-vendor browser_check live runner (xbrowser required; fork browser
   }, 90_000);
 
   it("fails when expectTextContains is missing from the page (live xbrowser)", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(path.join(workspace, "index.html"), "<h1>something else entirely</h1>");
     const check = makeBrowserCheck(`file://${workspace}/index.html`, {
       expectTextContains: "PI_GOAL_BC_OK",
@@ -147,7 +154,9 @@ describe("goal-vendor browser_check expectVisual validation（fork browser-check
   });
 });
 
-describe("goal-vendor browser_check expectVisual runner (xbrowser + mocked judge; fork browser-check 迁移)", () => {
+describe.skipIf(!xbrowserLiveEnabled)(
+  "goal-vendor browser_check expectVisual runner (xbrowser + mocked judge; fork browser-check 迁移)",
+  () => {
   let workspace: string;
 
   beforeEach(() => {
@@ -159,7 +168,6 @@ describe("goal-vendor browser_check expectVisual runner (xbrowser + mocked judge
   });
 
   it("passes when mechanical probe and visual judge both pass", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(path.join(workspace, "index.html"), "<h1>PI_GOAL_BC_OK</h1>");
     const judgeCalls: string[] = [];
     const check = makeBrowserCheck(`file://${workspace}/index.html`, {
@@ -180,7 +188,6 @@ describe("goal-vendor browser_check expectVisual runner (xbrowser + mocked judge
   }, 90_000);
 
   it("fails when the visual judge rejects the screenshot", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(path.join(workspace, "index.html"), "<h1>PI_GOAL_BC_OK</h1>");
     const check = makeBrowserCheck(`file://${workspace}/index.html`, {
       expectVisual: "a playable snake grid",
@@ -194,7 +201,6 @@ describe("goal-vendor browser_check expectVisual runner (xbrowser + mocked judge
   }, 90_000);
 
   it("fails with an actionable message when the judge throws (e.g. model rejects images)", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(path.join(workspace, "index.html"), "<h1>PI_GOAL_BC_OK</h1>");
     const check = makeBrowserCheck(`file://${workspace}/index.html`, { expectVisual: "anything" });
     const result = await runVerificationCheck(check, workspace, undefined, [workspace], {
@@ -208,7 +214,6 @@ describe("goal-vendor browser_check expectVisual runner (xbrowser + mocked judge
   }, 90_000);
 
   it("fails when expectVisual is set but no judge is injected", async () => {
-    if (!xbrowserAvailable()) return expect(true, "xbrowser not installed").toBe(true);
     writeFileSync(path.join(workspace, "index.html"), "<h1>PI_GOAL_BC_OK</h1>");
     const check = makeBrowserCheck(`file://${workspace}/index.html`, { expectVisual: "anything" });
     const result = await runVerificationCheck(check, workspace, undefined, [workspace]);
