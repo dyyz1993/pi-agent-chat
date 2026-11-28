@@ -9,7 +9,8 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - **升级运行时**：改 `package.json` 里三个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/` 的契约捕获做 diff（`capture-rpc.mjs` 对上游 CLI 以 `--mode rpc` 回放，`diff-captures.mjs` 对比新旧 summary），确认 RPC 形状变化后再改适配层。
 - **引用边界**：app 代码只能通过 `src/shared/agent/protocol/**` 引用上游类型；运行时适配在 `src/shared/agent/upstream-backend/`（详见下方 "Upstream backend" 一节）。
 - **CLI 路径**：`PI_CLI_PATH` 环境变量优先，缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）；部署/安装脚本把它当作可选覆盖，不再是必填项。
-- **扩展**：app 自带扩展放在仓库根 `extensions/`（迁移进行中），由 spawn 参数 `-ne -e <path>` 加载；用户扩展在 `~/.pi/agent/extensions/`。不要往 `node_modules` 里写任何东西。
+- **扩展**：fork 时代的 22 个产品扩展 + 权限运行时已全部迁到仓库根 `extensions/`（每个扩展目录带一份 `MIGRATION.md`：入口改动 / 非机械改动 / 与 fork 的行为差异 / 放弃的测试及原因），app 以 `-ne -e extensions/<name>/index.ts` 加载；用户扩展在 `~/.pi/agent/extensions/`。下划线目录是内部模块：`_compat/` 是扩展共享的兼容层（不是扩展，不能当扩展加载），`_multi-compaction` 和 `_host` 是内置扩展、经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行。app 与扩展之间的三样东西——**fd 3 桥**（宿主↔扩展带返回值的调用）、**保留 channel**（`__ui` / `__app` / `__host`，不进能力表）、**兼容层**（fork 私有 API 的等价物）——的协议与规则见 `extensions/_compat/README.md`。不要往 `node_modules` 里写任何东西。
+- **扩展开发的运行时事实**（上游 1.6.1，踩过的坑）：每个 `-e` 入口由独立的 jiti 实例加载，`_compat` 模块会被复制多份——跨扩展必须唯一的状态挂 `globalThis`；扩展工厂会在 reload / 会话切换时重跑，"只能装一次"的处理器按工厂运行计数而不是进程级 once；回合结束后做事挂 `agent_settled` 而不是 `agent_end`（后者发出时会话仍算活跃）；桥上 `registerChannel` 是"同名替换"，多个扩展共享一个 channel 用 `extensions/coordinator/shared-channel.ts`。
 
 ### Session Context / Compaction Flow
 
@@ -421,29 +422,55 @@ src/
           └─ extension/Skill 加载（-ne -e 注入的扩展入口）
 ```
 
-### Channel 通信机制（fork-era，上游后端当前不可用）
+### Channel 通信机制（fd 3 桥）
 
-fork 时代 App Server 通过 `callChannel()` 与 CLI 进程内的 extension 通信（`channel_data` JSONL，`file-review`/`bash`/`git` 等场景）。上游后端没有这套 channel：`agent.getChannelCapabilities` 返回全关能力表，壳模式隐藏插件面板；恢复 channel 能力靠扩展桥接层（见 `docs/plans/2026-11-28-upstream-pi-rebuild.md` 下一步）。Channel 名称仍定义在 `src/shared/constants/channel-methods.ts`，历史会话里的 `channel_data` 条目仍可被 JSONL fallback 读取。
+App Server 通过 `callChannel()` 与 CLI 进程内的 extension 通信（`file-review` / `bash` / `hooks` / `lsp` / `coordinator` / `goal` / `learning` / `rules-engine` / `loop-scheduler` 等场景）。上游原装 pi 没有 channel 机制，这套能力由 app 自建：
 
-**Channel vs 直接 RPC 的选择**（fork-era 设计原则，扩展桥接层落地后继续适用）：
+```
+App Server (handler)
+  │
+  ├─ manager.callChannel(sessionId, channelName, method, params)
+  │     │
+  │     ▼
+  ├─ UpstreamBridge：写一行 JSON 到 CLI 子进程的 fd 3        # src/shared/agent/upstream-backend/upstream-bridge.ts
+  │     │     帧：{ t:"call", id, channel, data:{ __call: method, invokeId, ...params } }
+  │     ▼
+  └─ CLI 进程内 extensions/_compat/bridge.ts（扩展侧桥，globalThis 单例）
+        └─ 按 channel 名分发给扩展的 ServerChannel handler
+              └─ 回包写回 fd 3：{ t:"reply", channel, data:{ ...result, invokeId } }；主动推送 { t:"push", channel, data }
+```
+
+**关键点**：
+
+- spawn CLI 时 `stdio` 是 `["pipe","pipe","pipe","pipe"]`（第 4 根 = 子进程 fd 3，双工）；没有第 4 根管道时 channel 维持"不可用"桩。
+- 扩展经 `api.registerChannel(name)`（兼容层）注册，桥向 app 发 `hello` 通告"已注册集合"；`agent.getChannelCapabilities` 以这个集合为准（有则 available、无则不可用），面板"有则显示、无则消失"。
+- hello 在 CLI ready 之后陆续到达：能力表是异步长出来的，测试里要轮询（`wait-for-condition.ts`），不要在 `agent.start` 之后只读一次。
+- 保留 channel（`__ui` / `__app` / `__host` / `__bridge`）是 app ↔ 扩展的内部通道，不是插件能力，不进能力表；名字的唯一来源是 `src/shared/agent/upstream-backend/bridge-channels.ts`。
+- Channel 调用是同步的（fd 3 排队），Agent streaming 时 channel 调用会排队等待。
+- Channel 名称与方法的静态清单在 `src/shared/constants/channel-methods.ts`（键是扩展真实注册的名字；`bash-ext` / `hooks-engine` 是 ion 后端自己的别名，不要加回这张表）。
+- 桥上 `registerChannel` 是"同名替换"语义：两个扩展共用一个 channel 时用 `extensions/coordinator/shared-channel.ts`。
+- 历史会话里的 `channel_data` 条目（fork 时代走 stdout）仍可被 JSONL fallback 读取；上游后端不再产生这种条目。
+
+**Channel vs 直接 RPC 的选择**：
 
 - 简单 CRUD（不依赖 CLI 状态）→ 直接 handler 处理
 - 需要 CLI 内部数据（快照、文件树、extension 状态）→ channel 调用
+- 上游没有的 fork-only RPC（设置、面板资源、树导航……）→ `extensions/_host` 的 `__host` 通道
 - Agent 不在时可用 JSONL fallback（从 session 文件读取持久化记录）
 
 ### Session JSONL 数据格式
 
-Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目。上游 CLI 写标准 v3 会话文件；下表含 fork-era extension 写入的历史条目类型（历史会话中仍存在，对应插件待迁移）：
+Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目。上游 CLI 写标准 v3 会话文件；下表含 fork 时代 core / extension 写入的历史条目类型（历史会话中仍存在；`leaf_pointer` / `step-snapshot` 由 fork core 写入，上游 core 不再产生）：
 
 | 条目类型     | `type` 字段                                   | 用途                                                                                                                                              | 写入方                |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | 消息         | `"message"`                                   | 用户/助手消息                                                                                                                                     | CLI Agent             |
-| 叶子指针     | `"leaf_pointer"`                              | 分支末端标记（fork-era；上游用 fork 模型导航，历史文件中的旧指针只作兼容读取）                                                                    | CLI Agent             |
-| 步骤快照     | `"step-snapshot"`                             | 每轮操作的文件树快照 hash（fork-era）                                                                                                             | CLI Agent             |
+| 叶子指针     | `"leaf_pointer"`                              | 分支末端标记（fork-era core；上游用 fork 模型导航，历史文件中的旧指针只作兼容读取，切换到上游前用 `scripts/migrate-sessions.mjs` 处理）           | fork CLI Agent        |
+| 步骤快照     | `"step-snapshot"`                             | 每轮操作的文件树快照 hash（fork-era core）                                                                                                        | fork CLI Agent        |
 | 模型切换     | `"model_change"`                              | 模型切换记录（`previousProvider/previousModelId` 记来源模型；`source` 为 `set`/`cycle`/`init`，`init` 是新会话初始模型记录，UI 不渲染为切换通知） | CLI Agent             |
-| 文件变更记录 | `"custom"` + `customType: "file-review-turn"` | 一轮操作改了哪些文件（fork-era extension）                                                                                                        | file-review extension |
-| 审批记录     | `"custom"` + `customType: "file-approval"`    | 文件审批/驳回记录（fork-era extension）                                                                                                           | file-review extension |
-| 通道数据     | `"channel_data"`                              | App Server ↔ CLI 通信（fork-era；上游后端不产生）                                                                                                 | 双向                  |
+| 文件变更记录 | `"custom"` + `customType: "file-review-turn"` | 一轮操作改了哪些文件                                                                                                                              | file-review extension |
+| 审批记录     | `"custom"` + `customType: "file-approval"`    | 文件审批/驳回记录                                                                                                                                 | file-review extension |
+| 通道数据     | `"channel_data"`                              | App Server ↔ CLI 通信（fork-era；上游后端走 fd 3 桥，不落这种条目）                                                                               | fork CLI              |
 
 **JSONL 读取工具**：
 
@@ -455,7 +482,7 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 1. **`src/shared/modules/agent.ts`** — 添加 RPC 类型定义（params + result）
 2. **`src/shared/handlers/agent.ts`** — 注册 handler（前端侧逻辑）
 3. 如果需要持久化 → **`src/shared/lib/project-config.ts`**（config.json 读写）
-4. 如果需要 CLI 侧逻辑 → 上游 CLI 已支持的命令走 `src/shared/agent/upstream-backend/` 的映射；上游没有的命令要么在 app 侧实现，要么等扩展桥接层（`extensions/`），**没有 fork 源码可改**
+4. 如果需要 CLI 侧逻辑 → 上游 CLI 已支持的命令走 `src/shared/agent/upstream-backend/` 的映射；上游没有的命令在 `extensions/_host/index.ts` 加一个 `__host` 方法（返回形状照 fork 的 rpc-mode，错误文案也照搬），app 侧在 `upstream-rpc-client.ts` 经 `callHost` 调用，**没有 fork 源码可改**。上游确实做不到的（没有等价 API）保持显式 not implemented 并在方法注释里写清原因，不要伪造假成功。
 
 ## 数据持久化
 
@@ -725,6 +752,8 @@ branch   = permission-runtime
 | **粒度**          | 按项目                                                           | 全局                           | 按会话                  |
 | **乐观更新+回滚** | 有                                                               | 无                             | 无                      |
 
+> upstream 后端的现状：扩展开关（`agent.setSettings` + `agent.reload`，经 `extensions/_host` 的 `__host` 通道）可用；MCP 的连接归上游内置的 MCP 扩展管，`agent.toggleMcpServer` / `restartMcpServer` 在上游后端是显式 not implemented（列表 `getMcpServers` 可用，是按已注册的 `mcp__<server>__<tool>` 工具 + 设置里的 `mcp.servers` 合成的近似实现）。
+
 ### 权限运行时是一个扩展（upstream 后端）
 
 - fork core 的权限运行时已迁为扩展：纯逻辑在 `extensions/_compat/permissions/`
@@ -741,7 +770,9 @@ branch   = permission-runtime
 - "记住"规则写 `<PROJECT_SHARED_DIR>/settings.json` 的 `permissions.rules`
   （fork 同文件同格式，老数据直接可用；untrusted 项目降级 session 内存规则）。
   跨扩展的权限提供方注册用 `_compat/permissions/provider-registry.ts`（
-  globalThis 单例）；`pi-hooks` 扩展迁移时按该 README 的注册接口接入。
+  globalThis 单例）。Claude 兼容的 `PermissionRequest` 钩子（`pi-hooks` 扩展）
+  经 `_compat/permissions/permission-request-registry.ts` 在弹审批卡之前表态：
+  钩子 exit 2 = 否决，exit 0 只是不否决、审批卡照常弹出（fork 同款）。
 
 ## Ion 后端（PI_BACKEND=ion）
 
@@ -754,13 +785,14 @@ branch   = permission-runtime
 
 ## Upstream backend（默认后端）
 
-- **默认后端是上游原装 pi 后端**（`@earendil-works/pi-coding-agent`，锁精确版本 1.6.1，零产品插件）；`PI_BACKEND` 联合只有 `"upstream" | "ion"`，非法值（包括历史值 `"pi"`）启动即抛错，只有 `PI_BACKEND=ion` 才走 ion。fork 运行时（`@dyyz1993/pi-*`）已卸载、`.yalc` 已删除；ESLint `no-restricted-imports` 与 `test/unit/utils/no-fork-dependency.test.ts` 双护栏防止 fork 依赖回归。
-- CLI 路径：`PI_CLI_PATH` 优先，默认 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`，不再回退 PATH 查找）；spawn `node <cli> --mode rpc -ne -e <path>...`，扩展入口经 `UpstreamRpcClientOptions.extraArgs`（扩展发现唯一实现在 `agent-runtime-config.ts`：用户目录 `~/.pi/agent/extensions` + app 自带 `<app 根>/extensions`，存在才扫）。缺失路径在 `UpstreamRpcClient.start` 显式报错。
-- 代码：`src/shared/agent/upstream-backend/`（`upstream-rpc-client` 传输：`\n` 切帧、按 id 关联响应、`get_state` 就绪探测（上游无 `ready`）；`upstream-event-map` 事件归一化：上游 `message_update` 只发增量，这里维护累积 AssistantMessage 发 fork 形状、丢弃 system 消息事件、`tool_execution_*` 补 timestamp；`upstream-commands` 纯函数形状适配：嵌套 `get_tree` → 平铺 entries+leafId、`get_entries` → get_full_messages 形状、`get_session_stats.contextUsage` → getContextUsage；`upstream-capability` 全关能力表）。
-- 边界定则（与 ion 同构）：**只做传输适配 + 声明式映射，不做业务 shim**。fork-only 命令（tier、权限模式、树导航/回滚、快照 diff、extension 面板、queue RPC 等）调用即抛 `upstream backend: <method> not implemented`；channel 全部不可用，`getChannelCapabilities` 返回 backend=upstream + 全关 channel，由壳模式隐藏插件面板。历史读取走 app 直读 JSONL（`SessionMessageReader`，上游写标准 v3 会话文件，app `session.create` 的 `--session` 路径直接挂载）；client 侧 `getFullMessages`/`getMessageNavPage`/`getFullMessagesAround` 基于 `get_entries`+`get_tree` 的映射仅作备用（近似点：排除上游 system 条目、无 fork 的 segment_summary 注入）。契约依据：`test/fixtures/pi-contract/diff-fork-bare-vs-upstream-161.md`（实测差异）。
-- 接缝类型由编译器把关：`UpstreamRpcClient implements RpcClientAPI`，不做强转；漏实现接口方法或返回形状不符会在 `tsc` 报错。`rawSend` 是原始命令出口（返回完整响应，未知命令返回 `success:false`），`waitForIdle` / `collectEvents` / `promptAndWait` 是测试辅助。CLI 固定用 PATH 上的 `node` 启动、环境原样继承（与 fork 的 RpcClient 一致；app server 本身可能跑在 bun 上）。
-- 测试：单元 `test/unit/utils/upstream-backend.test.ts`（真实帧夹具在 `test/fixtures/pi-contract/raw/`）+ 配置选择 `test/unit/utils/upstream-backend-config.test.ts` + 集成 `test/integration/agent/upstream-backend-live.test.ts`（真实 CLI + mock 模型，上游包不可达自动 skip）。
-- E2E 一键复跑（零 token，全隔离，不碰正式 dev 栈与 ~/.pi）：`node scripts/pi-contract/e2e-app-upstream.mjs`（WS 层 16 项：session.create → agent.start → agent.send → agent.event 流式帧 → agent.getFullMessages → agent.stop + upstream 能力表）。
+- **默认后端是上游原装 pi 后端**（`@earendil-works/pi-coding-agent`，锁精确版本 1.6.1，核心零补丁；产品功能全部来自仓库根 `extensions/`）；`PI_BACKEND` 联合只有 `"upstream" | "ion"`，非法值（包括历史值 `"pi"`）启动即抛错，只有 `PI_BACKEND=ion` 才走 ion。fork 运行时（`@dyyz1993/pi-*`）已卸载、`.yalc` 已删除；ESLint `no-restricted-imports` 与 `test/unit/utils/no-fork-dependency.test.ts` 双护栏防止 fork 依赖回归。
+- CLI 路径：`PI_CLI_PATH` 优先，默认 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`，不再回退 PATH 查找）；spawn `node <cli> --mode rpc -ne -e <path>...`，`stdio` 多开第 4 根管道（子进程 fd 3）承载 app↔扩展的桥；扩展入口经 `UpstreamRpcClientOptions.extraArgs`（扩展发现唯一实现在 `agent-runtime-config.ts`：用户目录 `~/.pi/agent/extensions` + app 自带 `<app 根>/extensions`，存在才扫；下划线目录只有 `BUILTIN_INTERNAL_EXTENSION_NAMES` 里的两个放行）。缺失路径在 `UpstreamRpcClient.start` 显式报错。
+- 代码：`src/shared/agent/upstream-backend/`（`upstream-rpc-client` 传输：`\n` 切帧、按 id 关联响应、`get_state` 就绪探测（上游无 `ready`）；`upstream-bridge` fd 3 桥的 app 侧；`upstream-ui` fork 私有 UI 请求（askUserQuestion / respondUI）走桥，上游原生 select/confirm/notify 走 stdout；`bridge-channels` 保留 channel 名的唯一来源；`upstream-event-map` 事件归一化：上游 `message_update` 只发增量，这里维护累积 AssistantMessage 发 fork 形状、丢弃 system 消息事件、`tool_execution_*` 补 timestamp；`upstream-commands` 纯函数形状适配：嵌套 `get_tree` → 平铺 entries+leafId、`get_entries` → get_full_messages 形状、`get_session_stats.contextUsage` → getContextUsage；`upstream-capability` 能力表：以扩展经桥 hello 通告的"已注册集合"为准，有则 available、无则不可用）。
+- 边界定则（与 ion 同构）：**只做传输适配 + 声明式映射，不做业务 shim**。上游没有的 fork-only RPC（设置、面板资源、工具启停、树导航/回滚、快照 diff、队列、系统事件、Agent 发现……共 27 个）由 `extensions/_host` 经保留 channel `__host` 重新提供，返回形状与 fork 一致；上游确实做不到的保持显式 `not implemented`（清单见下方 WebSocket RPC 一节的注意事项）。历史读取走 app 直读 JSONL（`SessionMessageReader`，上游写标准 v3 会话文件，app `session.create` 的 `--session` 路径直接挂载）；client 侧 `getFullMessages`/`getMessageNavPage`/`getFullMessagesAround` 基于 `get_entries`+`get_tree` 的映射仅作备用（近似点：排除上游 system 条目、无 fork 的 segment_summary 注入）。契约依据：`test/fixtures/pi-contract/`（fork 与上游各一份 summary + diff 报告，全部在隔离 HOME 下录制；迁移批次的只读 channel 对账目标是 `fork-realnames.summary.json`，fork 20/20 回复）。
+- 进会话速度（本机实测，负载约 40）：冷启动（新 CLI 进程 + 加载全部扩展）3–5 s；预热池收养待命进程约 1 s（`node scripts/pi-contract/e2e-app-upstream.mjs --warm-pool` 可复测）。上游自身的 `switch_session` 只要 11–15 ms，1 s 花在新进程的首次切换（各扩展的惰性初始化）；fork 时代靠核心补丁做到过 13–66 ms，这里不做核心补丁。
+- 接缝类型由编译器把关：`UpstreamRpcClient implements RuntimeClientAPI`，不做强转；漏实现接口方法或返回形状不符会在 `tsc` 报错。`rawSend` 是原始命令出口（返回完整响应，未知命令返回 `success:false`），`waitForIdle` / `collectEvents` / `promptAndWait` 是测试辅助。CLI 固定用 PATH 上的 `node` 启动、环境原样继承（与 fork 的 RpcClient 一致；app server 本身可能跑在 bun 上）。
+- 测试：单元 `test/unit/utils/upstream-backend.test.ts`（真实帧夹具在 `test/fixtures/pi-contract/raw/`）+ 配置选择 `test/unit/utils/upstream-backend-config.test.ts` + 集成 `test/integration/agent/upstream-backend-live.test.ts`、`test/integration/agent/upstream-bridge-live.test.ts`（真实 CLI + mock 模型，上游包不可达自动 skip）；每个扩展的单测在 `test/unit/extensions/<name>/`，真实 CLI 集成测试在 `test/integration/extensions/**`（隔离目录、假模型、按 PID 清理）。
+- E2E 一键复跑（零 token，全隔离，不碰正式 dev 栈与 ~/.pi）：`node scripts/pi-contract/e2e-app-upstream.mjs`（WS 层 18 项：session.create → agent.start → agent.send → agent.event 流式帧 → agent.getFullMessages → 插件通知 → agent.stop + 能力表；加 `--warm-pool` 追加 8 项预热池收养验证）。
 
 ## Testing
 
@@ -809,10 +841,29 @@ test/
     hooks/                #   Hooks 引擎
     helpers.ts            #   E2E 辅助
   helpers/                # 测试辅助工具 (event-fixtures/mock-llm/harness)
+    extensions/          #   真实运行时测试的共享助手：isolated-runtime-env（隔离环境）、wait-for-condition（轮询）、fork-ext-mocks
   setup.ts                # vitest 全局 setup (localStorage + jest-dom)
 
 e2e/                      # Playwright 浏览器 E2E (17 文件, 独立运行)
 ```
+
+扩展与运行时的测试（两层分类之外的固定位置）：
+
+```
+test/unit/extensions/<扩展名>/        # 每个扩展的单测（fork 测试的逐用例迁移 + 新写），用 extensions/_compat/testing 工具包
+test/integration/extensions/<扩展名>/ # 真实上游 CLI 集成测试：隔离目录 + 假模型 + fd3 桥 + 按 PID 清理
+test/regression/agent/                # 护栏：pi-contract-baseline（契约夹具）、isolated-runtime-in-tests（隔离）、no-fork-dependency 在 test/unit/utils
+```
+
+### 真实运行时测试的隔离（硬规则）
+
+任何起真实 CLI（`new UpstreamRpcClient(...)`、`spawn … --mode rpc`）或真实 app server（`spawn bun src/server.ts`）的测试、脚本，**`HOME` 和 `PI_CODING_AGENT_DIR` 必须指到一次性目录**（app server 再加 `PI_APP_CONFIG_DIR`）。原因：hooks / 规则 / LSP / 记忆类扩展会读 HOME 下的用户配置，hooks 扩展还会执行用户真实的 `~/.claude` hooks；node 在 HOME 未设置时回退到系统用户目录，所以"只给 PI_CODING_AGENT_DIR"不等于隔离。一条没隔离的 app server 测试曾在用户的真实 `~/.pi/agent/sessions` 里留空会话、重写真实的 `~/.pi/chat/config.json`。
+
+- 环境用 `test/helpers/extensions/isolated-runtime-env.ts` 构造（`isolatedCliEnv` / `isolatedServerEnvOverrides`），不要手拼 env；轮询用 `wait-for-condition.ts`（它真的会 await async 谓词）。
+- `test/regression/agent/isolated-runtime-in-tests.test.ts` 静态扫描 `test/` 和 `scripts/`：文件里出现起真实运行时的特征却没有隔离证据就红。
+- 进程清理只核对测试自己记下的 PID（spawn 返回值、channel 事件里的 pid）；禁止 `ps | grep … | kill` 或按进程名 kill——这台机器上同时有别的任务在跑。
+- 默认不在本机做 UI 自动化 / 抓屏：需要真实浏览器的测试必须显式 opt-in（例如 `PI_RUN_XBROWSER_TESTS=1`），默认显示为 skipped。
+- 契约捕获（`scripts/pi-contract/capture-rpc.mjs`、`probe-session-compat.mjs`、`e2e-app-upstream.mjs`）默认强制隔离 HOME；夹具里不得出现本机路径、用户的 hooks 命令 / 规则名 / 技能名（`pi-contract-baseline.test.ts` 会检查）。
 
 ### 测试类型识别规则
 
@@ -901,7 +952,7 @@ bunx playwright test        # e2e/*.spec.ts
 
 **核心 RPC 方法**：
 
-> 注意：`agent.navigateTree` / 树导航是 fork-era 命令，上游后端尚未实现（调用会抛 `not implemented`）；下表保留作为回滚能力迁移后的验收参考。裸聊天链路（create/start/send/getFullMessages/stop）当前全部可用。
+> 注意：`agent.navigateTree` / `previewRollback` 在上游后端经 `extensions/_host` 的 `__host` 通道重新提供（对话回滚 + 文件回滚仍是一个动作，`skipFiles` 只回滚对话）。上游没有等价 API、仍会抛 `not implemented` 的 fork-era 命令：`deleteEntries` / `summarizeEntries`（上游 SessionManager 没有 deletion / segment_summary 条目类型）、`switchAgent`（没有系统提示词覆盖 API）、`setCwd`、`continue`、`promoteQueuedFollowUp`、带 item 的 `clearQueue`、`toggleMcpServer` / `restartMcpServer`。裸聊天链路（create/start/send/getFullMessages/stop）全部可用。
 
 | 方法                    | 参数                                      | 用途                                          |
 | ----------------------- | ----------------------------------------- | --------------------------------------------- |
@@ -1064,56 +1115,8 @@ main().catch(console.error);
 - **避免循环依赖**：`session-initial-state.ts` 不能 import `use-session-store`（会被 use-session-store import），需要时通过 `get().sessionsByProject` 获取数据
 - **Store 职责单一**：每个 store 管理一个领域（status、chat、session、settings 等），跨 store 调用用 `xxxStore.getState().method()`
 
-## Branch & Worktree Inventory
+## Reference: the former fork repository
 
-As of 2026-07-09, after cleanup removing 81 stale branches and 2 orphaned worktrees across both repos.
+The app no longer depends on `pi-momo-fork`. The repository at `/Users/xuyingzhou/Project/temporary/pi-momo-fork` (tag `fork-final-0.78.14`) is kept **read-only as the semantic reference** for what the 22 migrated extensions used to do: when a migrated extension behaves unexpectedly, compare against its source there (`extensions/<name>/`, `src/core/`, `src/modes/rpc/rpc-mode.ts`) before changing the migrated code. Never edit it, never link it back in, and ignore whitespace when diffing (extension sources in this repo follow the repo prettier style).
 
-### pi-agent-chat (8 branches, 3 worktrees)
-
-```
-master (cherry-picked)                                    ← 主干（已含部署改动）
-├── codex/show-provider-error-history    [worktree]       ← 当前分支，PR #159 待合并
-├── feat-empty-input-MsBgZ0             [worktree]       ← .trae-cn/worktrees/
-├── app-android                         [worktree]       ← .codenomad/worktrees/
-│
-├── fix/issue-39-delegate-reply-card-truncate [游离]     ← DelegateReplyCard 高度上限+展开（22行）
-├── fix/issue-5-delegate-permission-entry      [游离]     ← 子会话权限提示父会话可见（132行+测试）
-├── codex/fix-streaming-markdown-import        [游离]     ← 流式 markdown + agent 修复（混合）
-└── sandbox                                     [游离]     ← 沙箱多用户隔离（163文件，6月暂停）
-```
-
-### pi-momo-fork (18 branches, 4 worktrees)
-
-```
-main                                                     ← 主干
-├── codex/delegate-reply-tool-rebase       [worktree]     ← 当前分支
-├── codex/delegate-system-reply-tool       [worktree]     ← fork-system-prompt
-├── codex/issue-151-subagent-timeout       [worktree]     ← fork-issue151
-├── publish/remote-child-ssh               [worktree]     ← fork-publish
-│
-├── codex/issue-14-ui-request-timeout       [游离]        ← Extension UI 超时 ★推荐合并
-├── codex/issue-19-delegate-status-detail   [游离]        ← Delegate 状态详情 ★推荐合并
-├── codex/issue-batch-coordinator-learning  [游离]        ← 批量 coordinator + learning
-├── codex/system-prompt-model-context       [游离]        ← system prompt 含模型上下文 ★推荐合并
-├── feat/cli-rpc-channel-subscribe          [游离]        ← CLI RPC 通道订阅（7/9最新）★推荐合并
-│
-├── codex/issue-10-readonly-permission      [游离]        ← Read-only 路径检查
-├── codex/issue-28-goal-checklist           [游离]        ← Supervisor checklist
-├── codex/issue-4-autopilot-no-prompts      [游离]        ← Autopilot 非阻塞权限
-├── issue-10-readonly-permission            [游离]        ← 保护 cwd 外凭据（不同实现）
-├── issue-28-goal-checklist                [游离]        ← 验证 checklist evidence（不同实现）
-│
-├── pr/estimate-context-after-compaction    [游离]        ← 上游 PR（6/8）
-├── pr/require-bash-descriptions            [游离]        ← 上游 PR
-└── pr/reuse-services-same-cwd             [游离]        ← 上游 PR
-```
-
-### Cleanup Log
-
-| Batch     | Repo          | Branches Deleted    | Worktrees Removed       |
-| --------- | ------------- | ------------------- | ----------------------- |
-| 1         | pi-agent-chat | 20 merged/stale     | 2 (`.codex/worktrees/`) |
-| 2         | pi-agent-chat | 4 uncertain         | 0                       |
-| 3         | pi-momo-fork  | 28 merged into main | 0                       |
-| 4         | pi-momo-fork  | 4 stale/empty       | 0                       |
-| **Total** | Both          | **56**              | **2**                   |
+The branch and worktree inventory that used to live here was a point-in-time snapshot from 2026-07-09 and had rotted; list branches with `git branch` / `git worktree list` instead of maintaining it by hand.
