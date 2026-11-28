@@ -1,5 +1,12 @@
 # Asset Store and Vision Inputs
 
+> 状态（2026-11-28）：本文的 `FileResolver` / `AssetStore` / `AssetRef` 分层是 fork
+> 运行时（`@dyyz1993/pi-coding-agent`）时代的设计；上游原装 1.6.1 没有这两层，本仓也没有
+> 对应实现（fork 仓库 `/Users/xuyingzhou/Project/temporary/pi-momo-fork`，标签
+> `fork-final-0.78.14`，只读参考）。本文保留为目标分层契约：将来把 pdf/csv/video/OCR/OSS
+> 等文件处理插件化时按这个边界做（扩展 / provider / 桥），不要把类型逻辑硬编码进 `read`
+> 或 CLI `@file`；上游 `read` / `@file` 自身行为在落地该分层之前适用。
+
 This project treats file reading, asset storage, model input conversion, and visual understanding as separate layers.
 
 ## Current Boundary

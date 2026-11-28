@@ -1,6 +1,12 @@
 # Agent Switching 功能 Spec
 
-> 状态：Draft | 目标仓库：`pi-mono-fork/packages/coding-agent` | 前端：`pi-agent-chat`
+> 状态（2026-11-28）：这是一份写作时目标仓库为 `pi-mono-fork/packages/coding-agent` 的 Draft spec，
+> 描述的是 fork 核心的 Agent 切换运行时。fork 已卸载、运行时换为上游原装 npm 依赖后，Agent
+> **切换**运行时（系统提示词重建、`agent_change` 条目）没有上游等价物，app 侧 `switchAgent`
+> 保持显式 not implemented；只有 Agent **发现**（`get_agents` 等）经 `extensions/_host` 仍可用。
+> 本文保留为设计参考与将来向上游提案的素材，不要按当前可用能力来引用。
+
+> 状态：Draft | 目标仓库：`pi-mono-fork/packages/coding-agent`（已卸载，只读参考） | 前端：`pi-agent-chat`
 
 ---
 

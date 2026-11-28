@@ -11,11 +11,11 @@ This project keeps Pi-specific operational knowledge in `.pi/skills` and `.pi/ru
 - `pi-validation-packet`: produce merge-ready evidence for automated tests, manual acceptance, edge cases, and residual risk.
 - `pi-worktree-dev`: operate isolated app worktrees, ports, and validation without guessing state.
 - `pi-session-context`: protect unified history and compaction semantics.
-- `pi-asset-preview`: keep file preview and visual input work behind AssetStore/FileResolver boundaries.
+- `pi-asset-preview`: keep file preview and visual input work behind layered resolver/store boundaries (target layering; the fork-era `FileResolver`/`AssetStore` runtime layer is not present in the upstream runtime today).
 
 ## Rules
 
-- `pi-source-boundaries`: edit fork source, not generated package output; keep dirty worktree state separate.
+- `pi-source-boundaries`: the runtime is the upstream npm dependency (`@earendil-works/pi-coding-agent`, exact pin); never edit `node_modules` and never import fork packages — change behavior in `src/shared/agent/**` or repo-root `extensions/`; keep dirty worktree state separate.
 - `pi-validation-order`: validate core/RPC paths before UI automation and produce evidence.
 - `pi-git-safety`: block accidental destructive git, merge, publish, deletion, and unrelated commits.
 - `pi-mobile-sidenav`: mobile/tablet chat SideNav is required; performance fixes must preserve it.

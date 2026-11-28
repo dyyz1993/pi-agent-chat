@@ -1,8 +1,15 @@
 # Apple Container Paired Worktree Sandbox
 
 > 状态（2026-11-28）：历史方案。它描述 app worktree + pi-momo-fork paired worktree + yalc 的容器隔离开发栈；
-> fork 与 yalc 已随运行时切换到上游 npm 依赖（`@earendil-works/pi-coding-agent`）而删除，本方案整体休眠。
-> 保留作为将来做容器隔离开发栈时的设计参考；当前本机 worktree 开发用 `local-paired-worktree-stack.md` 描述的 app-only stack。
+> fork 与 yalc 已随运行时切换到上游 npm 依赖（`@earendil-works/pi-coding-agent`，精确版本）而删除，本方案整体休眠。
+>
+> **已不成立的部分**：paired fork worktree、"consumes isolated yalc package"、fork 包 build/publish 循环、
+> `PI_CLI_PATH` 指向 fork dist 的派生——全部随 fork 卸载消失；运行时现在是 app 的普通 npm 依赖，改运行时
+> 行为改 app 适配层（`src/shared/agent/**`）或仓库根 `extensions/`。
+>
+> **仍然适用的部分**：Apple 容器里跑隔离 Web dev server 的机制、每 worker 独立 IP/端口的并行思路、
+> "隔离验证不碰主工作副本"的原则。将来做容器化隔离开发栈时以此为基础，把"配对 fork"一维替换成
+> "app-only worktree + 上游 npm 运行时"（对照 `local-paired-worktree-stack.md` 的 app-only stack）。
 
 Use this workflow when a feature touches both this app (`pi-agent-chat`) and the linked agent runtime (`pi-momo-fork/packages/coding-agent`) and you want to keep the main working copies and running dev server unaffected.
 

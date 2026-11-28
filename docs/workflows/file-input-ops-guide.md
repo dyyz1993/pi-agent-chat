@@ -1,6 +1,14 @@
 # File Input Ops Guide
 
-Use this guide when working on `read`, CLI `@file`, image input, large text input, or future vision-provider routing in `pi-agent-chat` and the paired `pi-coding-agent` fork.
+> 状态（2026-11-28）：本指南写作时运行时还是 fork，`FileResolver` / `AssetStore` / 图片 asset
+> metadata 这些"已实现行为"是 fork 时代的事实；上游原装运行时（`@earendil-works/pi-coding-agent`
+> 1.6.1，核心零补丁）没有这两层，本仓也没有对应实现，"read/`@file` 共享 FileResolver 管道"等
+> 描述当前不成立。仍然适用的部分：目标分层契约（见 `docs/architecture/asset-store-and-vision-inputs.md`）、
+> 大文本预算策略（AGENTS.md「Asset Store / 视觉输入规则」）、改运行时行为走 app 适配层（`src/shared/agent/**`）
+> 或 `extensions/`、不改 `node_modules`。文中端口/目录（3102/5175、具体 worktree id）是历史 stack
+> 示例，真实端口一律查 `./scripts/worktree-dev.sh list` 和 `~/.pi/chat/worktrees/registry/`。
+
+Use this guide when working on `read`, CLI `@file`, image input, large text input, or future vision-provider routing in `pi-agent-chat`.
 
 Related docs:
 
