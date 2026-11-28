@@ -39,6 +39,12 @@ import type {
 
 import { getSharedBridge, type RawChannel } from "./bridge";
 import { createTypedChannel, type ChannelContract, type TypedChannel } from "./channel";
+import type { FileSnapshotManager } from "./file-store/file-snapshot-manager";
+import type { FileSystemCapability } from "./file-store/filesystem-capability";
+import {
+  createLocalFileSystemCapability,
+  getSessionFileSnapshotManager,
+} from "./file-store/index";
 import {
   getCwdDataDir,
   getGlobalDataDir,
@@ -112,6 +118,10 @@ export interface ForkExtras {
   readonly projectDataDir: string;
   readonly sessionDataDir: string;
   readonly globalDataDir: string;
+  /** fork ctx.fileSnapshotManager：按（session id + cwd）缓存，驱动点对照见 ./file-store/registry。 */
+  readonly fileSnapshotManager: FileSnapshotManager;
+  /** fork ctx.fs：上游没有 workspace provider，恒为本地实现（fork 的缺省分支语义）。 */
+  readonly fs: FileSystemCapability;
   /** fork pi.callLLM：无工具单轮调用返回文本；带 tools 未支持（显式抛错）。 */
   callLLM(options: CallLLMOptions): Promise<string>;
   /** fork pi.callLLMSafe：上游没有 ctx 过期概念，行为与 callLLM 一致（名字保留）。 */
@@ -183,6 +193,9 @@ function toCallLlmMessages(messages: CallLLMOptions["messages"], model: Model<Ap
 
 /** 模块级 warn-once 集合（跨扩展工厂重复执行共享，见 createCompatApi 注释）。 */
 let setSharedWarnedForkEvents: Set<string> | null = null;
+
+/** ctx.fs 的本地实现单例（无状态，跨扩展共享）。 */
+let localWorkspaceFs: FileSystemCapability | null = null;
 
 /** 测试用：清空 warn-once 记录。 */
 export function resetCompatWarnStateForTests(): void {
@@ -268,6 +281,14 @@ export function createCompatApi(
     get globalDataDir(): string {
       return getGlobalDataDir(extensionName);
     },
+    get fileSnapshotManager(): FileSnapshotManager {
+      return getSessionFileSnapshotManager(requireContext());
+    },
+    get fs(): FileSystemCapability {
+      // fork runner.ts:1110 ctx.fs = toolOperationsProvider?.fs ?? local；上游没有
+      // workspace provider，恒走缺省分支。单例：文件能力无状态，避免每次访问重建。
+      return localWorkspaceFs ?? (localWorkspaceFs = createLocalFileSystemCapability());
+    },
     callLLM(options: CallLLMOptions): Promise<string> {
       return callLLMImpl(options);
     },
@@ -298,9 +319,12 @@ export function createCompatApi(
         }
         return () => {};
       }
-      const upstreamHandler = (upstreamEvent: never, seen: ExtensionContext): void => {
+      const upstreamHandler = (upstreamEvent: never, seen: ExtensionContext): unknown => {
         noteContext(seen);
-        (handler as (e: unknown, c: ExtensionContext) => unknown)(upstreamEvent, seen);
+        // 透传 handler 返回值：上游 runner.emit 会 await 处理器返回的 promise
+        // （file-store 的 turn_end 快照提交驱动依赖这一点），session_before_*
+        // 事件的 cancel/override 结果也依赖它不被吞掉。
+        return (handler as (e: unknown, c: ExtensionContext) => unknown)(upstreamEvent, seen);
       };
       // 上游 on() 按事件名字面量重载（41 个）；映射表保证 upstream 是合法上游
       // 事件名、upstreamHandler 运行时形状就是该事件的 handler。bind 保持

@@ -396,17 +396,46 @@ function fdEndpoints(fd: number): BridgeEndpoints {
 /** 模块级单例：整个 CLI 进程只开一个 fd 3 读取器。 */
 let sharedBridge: ExtensionBridge | null = null;
 
+/**
+ * 跨 jiti 实例的共享槽：上游 CLI 对每个 `-e` 入口用独立 jiti 实例加载扩展，
+ * 本模块会被复制成多份，模块级变量不共享 —— fd3 读取器和 channel 注册表必须
+ * 全进程唯一（每个 hello 是全量替换 app 侧已注册集合，两个实例各自通告会造成
+ * 集合只剩最后一个 channel；两个 fd3 读流互相抢帧会丢 reply）。同一进程内
+ * globalThis 是唯一可靠的跨实例共享点。
+ */
+const SHARED_BRIDGE_GLOBAL_KEY = "__pi_agent_chat_compat_shared_bridge__";
+const globalBridgeStore = globalThis as typeof globalThis & {
+  [SHARED_BRIDGE_GLOBAL_KEY]?: ExtensionBridge | null;
+};
+
+function loadSharedBridgeGlobal(): ExtensionBridge | null {
+  return globalBridgeStore[SHARED_BRIDGE_GLOBAL_KEY] ?? null;
+}
+
+function saveSharedBridgeGlobal(bridge: ExtensionBridge | null): void {
+  globalBridgeStore[SHARED_BRIDGE_GLOBAL_KEY] = bridge;
+}
+
 export function getSharedBridge(): ExtensionBridge {
-  sharedBridge ??= new ExtensionBridge();
-  return sharedBridge;
+  const shared = sharedBridge ?? loadSharedBridgeGlobal();
+  if (shared) {
+    sharedBridge = shared;
+    return shared;
+  }
+  const created = new ExtensionBridge();
+  sharedBridge = created;
+  saveSharedBridgeGlobal(created);
+  return created;
 }
 
 /** 测试用：重置单例。 */
 export function resetSharedBridgeForTests(): void {
   sharedBridge = null;
+  saveSharedBridgeGlobal(null);
 }
 
 /** 测试用：注入内存端点的共享单例（vitest worker 自己也有 fd，不能真碰 fd 3）。 */
 export function setSharedBridgeForTests(bridge: ExtensionBridge | null): void {
   sharedBridge = bridge;
+  saveSharedBridgeGlobal(bridge);
 }

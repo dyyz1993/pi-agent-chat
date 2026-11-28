@@ -65,3 +65,25 @@ export {
   type CompatApi,
   type ForkExtras,
 } from "./compat";
+export {
+  appendEntryReturningId,
+  computeProjectHash,
+  createLocalFileSystemCapability,
+  FileSnapshotManager,
+  getSessionFileSnapshotManager,
+  installFileSnapshotDrivers,
+  InternalGit,
+  resetFileSnapshotRegistryForTests,
+  setSessionFileSnapshotManagerForTests,
+} from "./file-store/index";
+export type {
+  BatchDiffResult,
+  FileDiffInfo,
+  FileHistoryEntry,
+  FileSystemCapability,
+  GCResult,
+  LiveChange,
+  ModifiedFileInfo,
+  RestoreResult,
+  StepSnapshotData,
+} from "./file-store/index";

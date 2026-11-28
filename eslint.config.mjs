@@ -218,6 +218,14 @@ export default tseslint.config(
           ],
         },
       ],
+      // 与 src/** 一致：fork 搬运的扩展/测试大量使用语义化空 catch（忽略预期的
+      // IO 失败），逐个加注释会污染与 fork 逐字节对齐的搬运代码。
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      // 与 src/** 一致：下划线前缀 = 有意不用（fork 搬运代码的既有命名习惯）。
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
     },
   },
   {
