@@ -282,6 +282,11 @@ export const config = {
   remoteChildBinaryName: process.env.REMOTE_CHILD_BINARY_NAME ?? "pi",
   /** 是否自动上传本地 remote child 二进制 */
   remoteChildAutoUpload: process.env.REMOTE_CHILD_AUTO_UPLOAD !== "false",
+  /**
+   * Remote child 远端扩展目录（上游包 bootstrap 未发生、即 auto upload 关闭时
+   * 的预配置路径，例如 REMOTE_CHILD_REMOTE_RUNTIME_DIR/<version>/extensions）。
+   */
+  remoteChildRemoteExtensionsDir: process.env.REMOTE_CHILD_REMOTE_EXTENSIONS_DIR ?? "",
   /** Standard SSH 启动前是否同步本地低风险资源（skills/agents/rules）到远端 managed agent dir */
   remoteResourceSyncEnabled: process.env.REMOTE_RESOURCE_SYNC !== "false",
   /** 本地资源同步源，默认使用 PI_CODING_AGENT_DIR 或 ~/.pi/agent */

@@ -33,6 +33,7 @@ import {
   setGlobalTierModelDefaults,
 } from "./tier-model-store";
 import { registerAgentChannels } from "./agent-channel-registration";
+import { buildSshCommandRuntimeEnv } from "./runtime-resource-env";
 import {
   getAvailableModelsOperation,
   setModelOperation,
@@ -365,14 +366,27 @@ async function createRpcClient(
     return { client, timings };
   }
 
-  // fork spawn 分支已删除。remote-agent-child / ssh-command 这些远程 runtime
-  // 原来由 fork RpcClient 的 remoteSsh 传输承载；上游适配器（UpstreamRpcClient）
-  // 目前只有本地 stdio 传输，这里显式报错，不静默回退成本地 spawn。
-  if (runtime.kind !== "local") {
-    throw new Error(
-      `upstream backend: runtime kind "${runtime.kind}" is not supported yet — ` +
-        `remote SSH / ssh-command runtimes previously relied on the fork runtime's remote transport.`,
-    );
+  // remote-agent-child：上游 CLI 跑在远端主机（ssh 启动命令模板 + -R 桥转发 +
+  // 远端 bootstrap + 会话镜像），装配集中在 upstream-remote-child.ts。
+  // ssh-command：CLI 在本机，工具执行经 remote-ssh 扩展代理到远程（runtime env
+  // 由 buildSshCommandRuntimeEnv 注入，见下方 childEnv）。
+  if (runtime.kind === "remote-agent-child") {
+    const remoteModule = await import("./upstream-remote-child");
+    const remoteChild = await remoteModule.createUpstreamRemoteChildClient({
+      cwd,
+      sessionPath,
+      excludeLsp,
+      runtime,
+    });
+    const tRemote = performance.now();
+    return {
+      client: remoteChild.client,
+      timings: {
+        dynamicImport: Math.round(tRemote - t0),
+        construct: Math.round(tRemote - t0),
+      },
+      pid: remoteChild.pid,
+    };
   }
 
   // upstream 后端（默认）：上游原装 pi，spawn `node <cli> --mode rpc -ne -e <ext>...`，
@@ -381,11 +395,16 @@ async function createRpcClient(
   const upstreamModule = await import("./upstream-backend");
   const t1 = performance.now();
 
-  const extensionArgs = getExtensionArgs(excludeLsp, true);
+  // ssh-command 沿用 fork 语义：仅 app 自带扩展（includeUser=false），
+  // 本机扫描到的用户 skill/memory/plugin 路径不进入临时远程执行 runtime。
+  const extensionArgs = getExtensionArgs(excludeLsp, runtime.kind !== "ssh-command");
   // 子代理进程（forceNewProcess → excludeLsp）跳过 MCP 连接，避免多进程竞争同一个 stdio MCP server
   const childEnv: Record<string, string> = {
     ...applyExecutionSandboxEnv(process.env, readProjectExecutionSandbox(cwd).mode),
     NODE_OPTIONS: "--max-old-space-size=8192",
+    ...(runtime.kind === "ssh-command"
+      ? buildSshCommandRuntimeEnv(runtime.remoteProject)
+      : {}),
     ...(extraEnv ?? {}),
   };
   if (excludeLsp) {

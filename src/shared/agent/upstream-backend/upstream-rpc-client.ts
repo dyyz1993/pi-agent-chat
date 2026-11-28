@@ -61,6 +61,7 @@ import { createUpstreamEventMapper, type UpstreamEventMapper } from "./upstream-
 import { UpstreamBridge, type BridgeTransport } from "./upstream-bridge";
 import { startTcpBridgeListener, type TcpBridgeListener } from "./upstream-bridge-listener";
 import {
+  buildBridgeEndpointEnv,
   buildRemoteSshCommandArgs,
   type UpstreamRemoteSshOptions,
 } from "./upstream-remote-launch";
@@ -110,6 +111,12 @@ export interface UpstreamRpcClientOptions {
   nodePath?: string;
   /** app 会话文件；存在则 --session 挂载，缺省/不存在则 --no-session */
   sessionPath?: string;
+  /**
+   * remote-agent-child：远端会话目录 + 会话 id（--session-dir/--session-id）。
+   * 设置后优先于 sessionPath（远端会话文件的路径由远端 runtime 决定）。
+   */
+  sessionDir?: string;
+  sessionId?: string;
   /** 附加 CLI 参数（如 -e <extension.ts>，供后续扩展包用） */
   extraArgs?: string[];
   /** 叠加在 process.env 上的子进程环境（PI_CODING_AGENT_DIR 等由调用方透传） */
@@ -280,6 +287,14 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
 
   private buildArgs(): string[] {
     const args = ["--mode", "rpc", ...(this.clientOptions.extraArgs ?? [])];
+    if (this.clientOptions.sessionId) {
+      // remote-agent-child：远端会话文件由远端 runtime 在 sessionDir 下管理
+      if (this.clientOptions.sessionDir) {
+        args.push("--session-dir", this.clientOptions.sessionDir);
+      }
+      args.push("--session-id", this.clientOptions.sessionId);
+      return args;
+    }
     if (this.clientOptions.sessionPath && existsSync(this.clientOptions.sessionPath)) {
       args.push("--session", this.clientOptions.sessionPath);
     } else {
@@ -297,13 +312,17 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     let bridgeListener: TcpBridgeListener | null = null;
     if (remote) {
       // 远程：先起本机桥监听（随机回环端口），ssh 命令带 -R 反向转发；
-      // 远端 CLI 的扩展侧桥按 PI_AGENT_CHAT_BRIDGE 连回这个端口。
+      // 远端 CLI 的扩展侧桥按 PI_AGENT_CHAT_BRIDGE 连回这个端口（同一端口）。
       bridgeListener = await startTcpBridgeListener();
       this.bridgeListener = bridgeListener;
       spawnArgv = buildRemoteSshCommandArgs({
         ...remote,
         bridgePort: bridgeListener.port,
         args: this.buildArgs(),
+        env: {
+          ...remote.env,
+          PI_AGENT_CHAT_BRIDGE: buildBridgeEndpointEnv(bridgeListener.port),
+        },
       });
     } else {
       if (!this.clientOptions.cliPath || !existsSync(this.clientOptions.cliPath)) {

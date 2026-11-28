@@ -41,9 +41,12 @@ export interface UpstreamRemoteLaunchOptions extends UpstreamRemoteSshOptions {
   args: string[];
 }
 
-/** ssh -R 反向转发参数：远端回环端口 → 本机桥监听端口（同一个端口号）。 */
-export function buildBridgeReverseForwardArg(bridgePort: number): string {
-  return `-R 127.0.0.1:${bridgePort}:127.0.0.1:${bridgePort}`;
+/**
+ * ssh -R 反向转发参数（两个 argv 元素：flag + 规格），远端回环端口 → 本机桥监听
+ * 端口（同一个端口号）。fork 的 model-proxy sshArgs 同形（"-R", "<spec>"）。
+ */
+export function buildBridgeReverseForwardArgs(bridgePort: number): string[] {
+  return ["-R", `127.0.0.1:${bridgePort}:127.0.0.1:${bridgePort}`];
 }
 
 /** 远程启动专用的 ssh 选项：-R 转发 + 现有 buildSshArgs 的稳定选项。 */
@@ -65,7 +68,7 @@ export function buildRemoteLaunchSshArgs(options: {
   if (base[base.length - 1] !== options.target) {
     throw new Error("buildSshArgs contract changed: target must be the last argument");
   }
-  return [...withoutTarget, buildBridgeReverseForwardArg(options.bridgePort), options.target];
+  return [...withoutTarget, ...buildBridgeReverseForwardArgs(options.bridgePort), options.target];
 }
 
 /** 环境变量 export 前缀（`export K='v';`），值经单引号转义。 */
