@@ -204,7 +204,7 @@ xargs -n1 launchctl remove < "$W/.worktree-dev.labels"
 2. **真实模型**：全部验证用假模型。真实 provider 下的流式分片、thinking 块、图片输入没有测。
 3. **浏览器层**：没有跑 Playwright。渲染端对上游事件的容忍度只靠 WS 层推断。
 4. **旧会话**：用上游后端打开 fork 写的旧会话没有测，已知有 4 类坑（见上）。验收步骤特意避开。
-5. **`extension_ui_request`**（上游的扩展 UI 子协议）：没有映射，`respondUI` 只打日志。零插件时不会触发；接扩展包时必须补。
+5. **`extension_ui_request`**（上游的扩展 UI 子协议）：没有映射，`respondUI` 只打日志。零插件时不会触发；接扩展包时必须补。（2026-11-28 更新处置：交互类 `askUserQuestion`/`confirm`/`select`/`input`/`editor` 前端弹卡片；`notify` 由服务端转 `agent.notify` 广播进 app 通知 store，前端 `extensionNotifyGate` 做同内容 2s 去重 + 每会话每秒限频；`setStatus`/`setWidget`/`setTitle`/`set_editor_text` 是终端专用，app 无展示位，服务端显式忽略并打 debug。）
 6. **打包发布**：上游 CLI 路径默认相对 app 根的 `node_modules`，桌面端和 Docker 镜像里的布局没有验证。
 7. **历史分页映射**：client 侧 `getFullMessages` 三件套是基于 `get_entries` 的最小映射，app 在 pi 路径下不调用它们（走直读 JSONL）；只有集成测试覆盖，没有在长会话上验证过分页语义。
 8. **性能**：没有做新旧对照。当天负载太高，耗时数字不可用。

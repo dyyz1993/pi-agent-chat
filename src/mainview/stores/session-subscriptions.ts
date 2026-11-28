@@ -28,6 +28,7 @@ import {
   cleanupEventHandlerMaps,
 } from "../lib/agent-event-handler";
 import { notificationGateway } from "../lib/notification-gateway";
+import { extensionNotifyGate } from "../lib/notify-dedupe";
 import { useAppStore } from "./use-app-store";
 import { useHooksStore } from "./use-hooks-store";
 import { useSnapshotStore } from "./use-snapshot-store";
@@ -747,6 +748,12 @@ export function setupSubscriptions(
           notifyType: "info" | "warning" | "error";
         }) => {
           if (payload.sessionId !== id) return;
+
+          // 服务端把 extension ui notify（ctx.ui.notify）转成 agent.notify，
+          // 这里是它到达前端的 live 入口。过一道限频门：同会话同内容 2s
+          // 去重 + 每会话每秒上限，防扩展循环调用刷屏；与 agent-event-handler
+          // 的 notify 防御分支共享同一实例，两条路径不会双显。
+          if (!extensionNotifyGate.shouldShow(payload.sessionId, payload.message)) return;
 
           notificationGateway.emit({
             type: "agent_notify",

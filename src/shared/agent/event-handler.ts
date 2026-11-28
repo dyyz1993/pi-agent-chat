@@ -174,6 +174,10 @@ export class AgentEventHandler {
         });
       }
       if (action.type === "notify") {
+        // ctx.ui.notify（fire-and-forget）：转成 agent.notify 广播给前端通知
+        // 系统（session-subscriptions 的订阅入口接通知 store），原始事件不再
+        // 作为 agent.event 透传（前端 agent-event-handler 里另有防御分支）。
+        // 限频/去重在前端 extensionNotifyGate 做，服务端不拦。
         this.deps
           .broadcastEvent(
             "agent.notify",
@@ -191,7 +195,17 @@ export class AgentEventHandler {
           });
         return;
       }
-      if (action.type === "ignore") return;
+      if (action.type === "ignore") {
+        // setStatus / setWidget / setTitle / set_editor_text（以及未知 method）
+        // 是终端界面专用（页脚状态、widget、终端标题、输入框预填），app 没有
+        // 对应展示位：显式忽略并打一条 debug，便于诊断"扩展调了 ui.xxx 为什么
+        // 界面没反应"；不用 warn（正常运行会刷屏）。
+        log.debug("extension ui request ignored (terminal-only method)", {
+          sessionId,
+          method: ui.method,
+        });
+        return;
+      }
     }
 
     // Notify user when a plugin/extension triggers an automatic continue

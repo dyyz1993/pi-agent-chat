@@ -24,6 +24,8 @@ import { useMemoryStore } from "../stores/use-memory-store";
 import { useStatusStore, type MCPServerInfo } from "../stores/use-status-store";
 import { useRetryStore } from "../stores/use-retry-store";
 import { useUIDialogStore } from "../stores/use-ui-dialog-store";
+import { useNotificationStore, type NotificationLevel } from "../stores/use-notification-store";
+import { extensionNotifyGate } from "./notify-dedupe";
 import { useChangeReviewStore } from "../stores/use-change-review-store";
 import { useCompactionStore } from "../stores/use-compaction-store";
 import { notificationGateway } from "./notification-gateway";
@@ -1209,8 +1211,39 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
         level: "warning",
         data: { requestId: id },
       });
+      return;
     }
 
+    if (method === "notify") {
+      // 上游 ctx.ui.notify（fire-and-forget）：级别取 notifyType（缺省 info），
+      // 内容取 message，带来源会话写入通知 store。
+      // 注意：当前 live 链路里服务端（src/shared/agent/event-handler.ts）会把
+      // notify 转成 agent.notify 广播并提前 return，前端 agent.event 流通常
+      // 收不到该 method；本分支是防御路径（若服务端将来改为透传，通知也不
+      // 会丢）。与 session-subscriptions 的 agent.notify 入口共享同一个
+      // extensionNotifyGate —— 两条路径即使同时到达也只显示一次（2s 同内容
+      // 去重 + 每会话每秒上限，防扩展循环调用刷屏）。
+      const message = typeof event.message === "string" ? event.message : "";
+      if (!message) {
+        log.debug("extension notify without message dropped", { sessionId });
+        return;
+      }
+      const level: NotificationLevel =
+        event.notifyType === "warning" || event.notifyType === "error"
+          ? event.notifyType
+          : "info";
+      if (extensionNotifyGate.shouldShow(sessionId, message)) {
+        useNotificationStore.getState().push({ message, level, sessionId });
+      }
+      return;
+    }
+
+    // setStatus / setWidget / setTitle / set_editor_text 是终端界面专用
+    // （页脚状态条、编辑器上方 widget、终端标题、输入框预填），app 没有对应
+    // 展示位，本轮显式忽略：debug 一条便于诊断"扩展调了 ui.xxx 为什么界面
+    // 没反应"；不用 warn（正常运行会刷屏）。当前 live 链路里这些 method 在
+    // 服务端 classifyExtensionUiRequest 已被 ignore，通常到不了这里。
+    log.debug("extension ui request ignored (terminal-only method)", { sessionId, method });
     return;
   }
 

@@ -357,6 +357,43 @@ async function main() {
       assistantText.slice(0, 80),
     );
 
+    // 插件通知：file-time-guard 的 /file-time-status 命令经 ctx.ui.notify 发
+    // fire-and-forget 通知。上游 RPC 以 extension_ui_request{method:"notify"} 上行，
+    // 服务端转 agent.notify 广播（filter 为空 = 不按会话过滤），订阅方必须收到。
+    ws.send(
+      JSON.stringify({
+        type: "subscribe",
+        id: "sub-agent-notify",
+        eventType: "agent.notify",
+        filter: {},
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 200));
+    const notifyDeadline = Date.now() + PROMPT_TIMEOUT_MS;
+    const agentNotify = () =>
+      eventFrames
+        .filter((f) => f.eventType === "agent.notify")
+        .map((f) => f.payload)
+        .find((p) => p?.sessionId === sessionId && String(p?.message).includes("文件时间戳检查"));
+    await rpc(ws, "agent.send", { sessionId, content: "/file-time-status" });
+    while (!agentNotify() && Date.now() < notifyDeadline) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const notifyPayload = agentNotify();
+    ok(
+      "extension ctx.ui.notify reaches clients as agent.notify",
+      Boolean(notifyPayload) && notifyPayload.notifyType === "info",
+      JSON.stringify(notifyPayload ?? [...new Set(eventFrames.map((f) => f.eventType))]),
+    );
+    // 命令只发通知，不应触发模型调用，也不应把 /file-time-status 当聊天消息
+    const afterCommand = await rpc(ws, "agent.getFullMessages", { sessionId, sessionPath });
+    ok(
+      "slash command did not add chat messages",
+      (afterCommand.result?.messages?.length ?? -1) === messages.length,
+      `${messages.length} -> ${afterCommand.result?.messages?.length}`,
+    );
+    await new Promise((r) => setTimeout(r, 500));
+
     const state = await rpc(ws, "agent.getState", { sessionId });
     ok(
       "agent.getState idle + no permissionMode",
