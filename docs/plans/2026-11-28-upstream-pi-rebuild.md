@@ -48,7 +48,37 @@
 | `system_event` / `deletion` 条目 | 少量                              | 被丢弃出上下文               |
 | v1 格式                          | 1201 个（全是无消息的元数据文件） | 打开即迁移改写               |
 
-结论：切换前必须备份 `~/.pi/agent/sessions`，并跑一次性迁移（尚未实现）。
+结论：切换前必须备份 `~/.pi/agent/sessions`，并跑一次性迁移（工具见下节"旧会话迁移"，已实现）。
+
+### 旧会话迁移
+
+工具：`scripts/migrate-sessions.mjs`（纯 Node、无依赖、逐文件流式，支持 100MB+ 会话）。
+
+```bash
+# 1. 体检（默认 dry-run，只读，不创建任何文件）
+node scripts/migrate-sessions.mjs --sessions ~/.pi/agent/sessions \
+  --json /tmp/zc-migrate-dryrun.json
+
+# 2. 真正迁移（必须显式 --write；写前自动完整备份到
+#    <sessions 目录>.pre-upstream-backup-<时间戳>/，校验字节数 + sha256 后才动原文件）
+node scripts/migrate-sessions.mjs --sessions ~/.pi/agent/sessions --write
+```
+
+- **会修（最小改动，消息条目逐字节不变；原子写 = 临时文件 → 校验 → rename）**：
+  首个可解析行不是会话头（613 个）→ 把头挪到第一行；完全没有头（34 个）→ 合成最小 v3 头
+  （cwd 尽量从同桶兄弟文件推定）；末尾的 fork `leaf_pointer`（121 个）→ 移除并把叶子目标
+  记进侧车文件 `<sessionId>.migration.json`，供 app 以后"回到原位置/从这里 fork"；
+  末尾的 `delegate_info`（9 个）→ 原文移进同一个侧车文件。
+- **不修，只报告**：v1 格式（1201 个，上游打开时自己迁移改写）、重复非头条目 id（上游
+  get_tree 会重复挂子树，需人工判断）、cwd 已不存在（可 mkdir 恢复或用"继续/fork"打开）、
+  解析不了的行（上游会跳过）、中间的 `delegate_info` / `leaf_pointer`、`system_event` /
+  `deletion` 等上游会忽略的类型（语义有损但不影响打开）。
+- 幂等：迁移过的文件再跑报告 clean、零改动；单文件失败不影响其它文件（失败清单单列）。
+- 真实库 dry-run 汇总（2026-11-28，13.8k 个文件 / 856MB）：可迁移 749 个；其余问题全部
+  report-only。数量会随新会话产生漂移，以实际 dry-run 输出为准。
+- 测试：`test/unit/scripts/migrate-sessions.test.ts`（23 用例，含 SIGKILL 崩溃安全）、
+  `test/integration/scripts/migrate-sessions-upstream-cli.test.ts`（真实上游 CLI：迁移前
+  拒绝加载/上下文为空 → 迁移后正常打开、消息条数正确）。
 
 ### 现有测试基线
 
