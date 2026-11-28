@@ -20,7 +20,8 @@ npx esbuild "${PROJECT_ROOT}/src/server.ts" \
   --banner:js="${BANNER}" \
   --external:@modelcontextprotocol/sdk \
   --external:@dyyz1993/rpc-core \
-  --external:ws
+  --external:ws \
+  --external:@earendil-works/pi-coding-agent
 
 echo "🔧 Building sandbox-agent..."
 npx esbuild "${PROJECT_ROOT}/src/sandbox/sandbox-agent.ts" \

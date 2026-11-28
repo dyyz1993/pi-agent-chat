@@ -1,8 +1,6 @@
 # Keep the build context small and avoid leaking local state into image layers.
 .git
 .github
-.yalc
-yalc.lock
 node_modules
 dist
 dist-server

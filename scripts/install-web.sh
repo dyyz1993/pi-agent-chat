@@ -305,8 +305,9 @@ elif [ "$OS" = "Linux" ] && [ -f "$SYSTEMD_SERVICE" ]; then
 fi
 stop_server
 
-# 清理旧文件(保留 .env 和 logs)
-rm -rf "$INSTALL_DIR/server.js" "$INSTALL_DIR/sandbox-agent.js" "$INSTALL_DIR/dist" "$INSTALL_DIR/node_modules"
+# 清理旧文件(保留 .env 和 logs)。extensions/ 是随包发行的自带扩展(TS 源码),
+# 旧版本的扩展文件不能留到新版本里
+rm -rf "$INSTALL_DIR/server.js" "$INSTALL_DIR/sandbox-agent.js" "$INSTALL_DIR/dist" "$INSTALL_DIR/node_modules" "$INSTALL_DIR/extensions"
 
 tar xzf "$TARBALL" -C "$(dirname "$INSTALL_DIR")"
 # tar 解出 pi-chat-web/,需要移动内容

@@ -36,12 +36,18 @@ jobs:
       - name: Build server bundle (bun build --target=bun)
         run: |
           mkdir -p dist-server
+          # The upstream agent package stays external: the server loads
+          # ModelRuntime / ModelRegistry from it at runtime (model listing), and
+          # inlining its CJS deps into an ESM bundle breaks under node.
+          # Keep the --external list in sync with scripts/build-server.sh and
+          # SERVER_BUNDLE_EXTERNALS in scripts/release/web-deps.mjs (a test checks it).
           bun build src/server.ts \
             --target=bun \
             --outfile=dist-server/server.js \
             --external:@modelcontextprotocol/sdk \
             --external:@dyyz1993/rpc-core \
-            --external:ws
+            --external:ws \
+            --external:@earendil-works/pi-coding-agent
 
           # sandbox-agent (same as build-server.sh, but esbuild for this one)
           npx esbuild src/sandbox/sandbox-agent.ts \
@@ -54,26 +60,30 @@ jobs:
       - name: Build Vite frontend
         run: bun run build
 
-      - name: Install CLI runtime deps (pi-coding-agent + ws + strip-ansi)
+      # node 22, same major as the Docker image; the upstream CLI's undici@8 needs it
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Gate the artifact on the shape it will run in: server bundle + extensions/ +
+      # the minimal node_modules from packaging/web-deps.package.json, started with
+      # node. The frontend was just built above, so the smoke skips its own copy.
+      - name: Release-shape smoke
+        run: node scripts/release/smoke-release-shape.mjs --skip-frontend
+
+      - name: Install CLI runtime deps (minimal node_modules shipped in the tarball)
         run: |
-          # Create an isolated dir with a minimal package.json that pulls in the
-          # CLI and its transitive deps for the platform-independent runtime
-          # node_modules shipped in pi-chat-web.tar.gz. The version below must
-          # stay in sync with @earendil-works/pi-coding-agent in the app's
-          # package.json (exact pin, no range).
-          mkdir -p /tmp/web-deps && cd /tmp/web-deps
-          cat > package.json << 'PKGJSON'
-          {
-            "name": "pi-chat-web-deps",
-            "private": true,
-            "dependencies": {
-              "@earendil-works/pi-coding-agent": "1.6.1",
-              "@dyyz1993/rpc-core": "^2.2.0",
-              "ws": "^8.18.0",
-              "strip-ansi": "^7.0.0"
-            }
-          }
-          PKGJSON
+          # The runtime node_modules of pi-chat-web.tar.gz is an isolated install
+          # of packaging/web-deps.package.json: the upstream CLI, the server
+          # bundle's externals, and every npm package the repo-root extensions/
+          # import at runtime (they are TS sources loaded by the CLI through jiti
+          # and resolve from <app root>/node_modules). The manifest is derived
+          # from the app's package.json by scripts/release/web-deps.mjs — the
+          # check below fails the build when it has drifted.
+          node scripts/release/web-deps.mjs
+          mkdir -p /tmp/web-deps
+          cp packaging/web-deps.package.json /tmp/web-deps/package.json
+          cd /tmp/web-deps
           bun install
 
       - name: Assemble pi-chat-web directory
@@ -87,6 +97,11 @@ jobs:
 
           # Frontend static files
           cp -R dist "$STAGE/dist"
+
+          # Bundled extensions: the product features live in the repo-root
+          # extensions/ directory (loaded by the app from <app root>/extensions,
+          # i.e. the install directory — the server runs with cwd = install dir)
+          cp -R extensions "$STAGE/extensions"
 
           # CLI runtime deps (platform-independent pure JS)
           cp -R /tmp/web-deps/node_modules "$STAGE/node_modules"

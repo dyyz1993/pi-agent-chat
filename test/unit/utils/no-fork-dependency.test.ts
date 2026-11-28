@@ -11,8 +11,12 @@
  *  2. `src/**`、`test/**` 的 .ts/.tsx 里没有 fork 包的 import；
  *  3. `src/**` 里 import 上游三个包的文件只有协议模块（src/shared/agent/protocol/**）；
  *  4. 仓库里不存在 `.yalc/` 目录和 `yalc.lock`；
- *  5. CI workflow 和 scripts/（代码类文件）里没有 fork 包名、yalc 链接/push、
- *     已删除的 `ci-hydrate-yalc` hydration 步骤。
+ *  5. CI workflow、scripts/（代码类文件）、Dockerfile、.dockerignore、packaging/ 里没有
+ *     fork 包名、yalc 链接/push、已删除的 `ci-hydrate-yalc` hydration 步骤。
+ *
+ * 发版产物必须带上仓库根 `extensions/` 和扩展的运行时依赖——那一半的护栏在
+ * `test/unit/utils/web-deps-manifest.test.ts`，产物形态的实跑冒烟是
+ * `scripts/release/smoke-release-shape.mjs`。
  *
  * ESLint 侧的 no-restricted-imports（eslint.config.mjs）负责开发期拦截；
  * 本测试负责 CI 与本地全量测试的兜底。
@@ -138,9 +142,31 @@ describe("no fork dependency guard", () => {
     expect(existsSync(path.join(repoRoot, "yalc.lock"))).toBe(false);
   });
 
-  it("workflows and scripts contain no fork package names, yalc wiring, or ci-hydrate-yalc steps", () => {
-    const SCAN_EXTENSIONS = new Set([".sh", ".mjs", ".cjs", ".js", ".ts", ".json", ".yml", ".yaml"]);
+  it("workflows, scripts, the Dockerfile and packaging/ contain no fork package names, yalc wiring, or ci-hydrate-yalc steps", () => {
+    const SCAN_EXTENSIONS = new Set([
+      ".sh",
+      ".mjs",
+      ".cjs",
+      ".js",
+      ".ts",
+      ".json",
+      ".yml",
+      ".yaml",
+    ]);
     const files: string[] = [];
+
+    // 发版打包文件。Dockerfile 原先不在这份扫描里：运行时换成上游之后它还在装
+    // @dyyz1993/pi-coding-agent、还在 COPY 已经删掉的 ci-hydrate-yalc.mjs，全量测试照样绿
+    for (const relative of ["Dockerfile", ".dockerignore"]) {
+      const file = path.join(repoRoot, relative);
+      if (existsSync(file)) files.push(file);
+    }
+    const packagingDir = path.join(repoRoot, "packaging");
+    if (existsSync(packagingDir)) {
+      for (const entry of readdirSync(packagingDir)) {
+        if (SCAN_EXTENSIONS.has(path.extname(entry))) files.push(path.join(packagingDir, entry));
+      }
+    }
 
     const workflowsDir = path.join(repoRoot, ".github", "workflows");
     if (existsSync(workflowsDir)) {
@@ -186,7 +212,7 @@ describe("no fork dependency guard", () => {
     }
     expect(
       offenders,
-      `CI workflows and scripts must not reference the removed fork runtime; offenders: ${offenders.join("; ")}`,
+      `CI workflows, scripts, the Dockerfile and packaging/ must not reference the removed fork runtime; offenders: ${offenders.join("; ")}`,
     ).toEqual([]);
   });
 });

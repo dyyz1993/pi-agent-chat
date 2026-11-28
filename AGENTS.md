@@ -801,6 +801,13 @@ branch   = permission-runtime
 - 扩展列表（`agent.getExtensions`）：扩展侧按"工具/命令在哪个文件注册"分组（`extensions/_host/extension-inventory.ts`），app 侧按 spawn 的 `-e` 清单合并（`mergeExtensionList`）。`sourceInfo.source` 说的是"资源怎么被加载的"（`-e` 拉起的是 `cli`、自动发现 `auto`、settings 里写的 `local`），上游把它原样贴到扩展注册的每个工具和命令上，不能拿它判断"这条注册是不是扩展的"；斜杠命令的判别字段是条目自己的 `source`（`extension` / `prompt` / `skill`）。单测 `test/unit/extensions/host/extension-inventory.test.ts` 按上游的真实取值构造。
 - E2E 一键复跑（零 token，全隔离，不碰正式 dev 栈与 ~/.pi）：`node scripts/pi-contract/e2e-app-upstream.mjs`（自带 app server + 假模型：session.create → agent.start → agent.send → agent.event 流式帧 → agent.getFullMessages → 插件通知 → 面板类 RPC（扩展列表必须带工具、工具/技能/Agent/设置/MCP/命令）→ 回滚预览与树导航 → 新一轮对话 → agent.stop）。加 `--warm-pool` 追加预热池收养验证：断言的是日志里的收养记录和"收养耗时 < 冷启动耗时"，并带反向对照（冷启动的第一个会话没有收养记录）；不能用"日志里没有新的 CLI ready"来判——收养之后池子会按设计立刻在后台补一个待命进程。`--warm-pool` 变体（缺省变体的超集）已包进全量测试：`test/integration/agent/upstream-app-e2e.test.ts` 起这个脚本、退出码非 0 即红——脚本只靠手工跑的时候，`bun run test` 全绿并不覆盖它（2026-11-28 扩展列表的工具被滤空，全量照样绿，只有这个脚本红）。
 
+### 发版打包（产物必须带上 extensions/ 和它的运行时依赖）
+
+- `bun run dev:web` 和 `bun run test` 直接跑源码，看不出打包漏了什么。2026-11-28 换成上游运行时之后，`release.yml` / `Dockerfile` 一度既没把仓库根 `extensions/` 打进产物，也没装扩展 import 的 npm 包（`yaml` 等），`Dockerfile` 还在装 fork 包；服务端 bundle 把上游 CLI 整个内联进去，在 node 下启动即抛 `Dynamic require of "child_process" is not supported`。这几样现在都有护栏。
+- 产物的运行时 `node_modules` 只按 **`packaging/web-deps.package.json`** 安装：由 `scripts/release/web-deps.mjs` 从 app 的 `package.json` 派生（服务端 bundle 的 external + 上游 CLI + `extensions/**` 运行时 import 的 npm 包），版本与 app 一致。改了依赖或给扩展加了新的 npm import → `node scripts/release/web-deps.mjs --write`；`test/unit/utils/web-deps-manifest.test.ts` 在清单漂移、external 列表不同步、打包步骤漏掉 `extensions/` 时会红。不要在 workflow / Dockerfile 里手写依赖清单。
+- 上游 CLI 包 `@earendil-works/pi-coding-agent` 必须留在服务端 bundle 的 `--external` 里（服务端进程内用它列模型）：`scripts/build-server.sh`、`release.yml`、`web-deps.mjs` 的 `SERVER_BUNDLE_EXTERNALS` 三处一致。
+- 产物形态的实跑冒烟：`node scripts/release/smoke-release-shape.mjs`（按 `release.yml` 的方式在临时目录组装 `pi-chat-web/`，用 node 起它，过一遍会话启动 / 13 个桥通道 / 扩展列表；`--skip-frontend` 跳过 vite build）。需要联网（装 web-deps），不进全量测试；`ci.yml` 的 `release-shape` job 和 `release.yml` 打包前各跑一次。Docker 镜像和 release 包本身仍只能在 CI 上构建（本机不跑 Docker）。
+
 ## Testing
 
 - Unit/Integration/Regression/Smoke: `vitest` + `@testing-library/react` (happy-dom)
