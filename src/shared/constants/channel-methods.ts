@@ -168,8 +168,10 @@ export const CHANNEL_METHOD_MAP: Readonly<Record<string, ReadonlySet<string>>> =
   bash: new Set(Object.values(BASH_METHODS)),
   hooks: new Set(Object.values(HOOKS_METHODS)),
   lsp: new Set(Object.values(LSP_METHODS)),
-  memory: new Set(Object.values(MEMORY_METHODS)),
-  learning: new Set(Object.values(LEARNING_METHODS)),
+  // learning 扩展在同一个 channel 上同时处理 learning.* 和 learning.memory.*
+  // （MEMORY_METHODS）；fork 里从来没有名为 "memory" 的 channel，app 的 memory
+  // handler 也是 callChannel(…, "learning", …)。
+  learning: new Set([...Object.values(LEARNING_METHODS), ...Object.values(MEMORY_METHODS)]),
   goal: new Set(Object.values(GOAL_METHODS)),
   "rules-engine": new Set(Object.values(RULES_METHODS)),
   coordinator: new Set(Object.values(COORDINATOR_METHODS)),

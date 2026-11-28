@@ -11,15 +11,13 @@
   "bash": ["list"],
   "hooks": ["hooks.getLog", "hooks.getConfig", "hooks.getStatus", "hooks.getSkippedRules"],
   "lsp": ["getStatus", "getActiveLanguages"],
-  "memory": ["learning.memory.list", "learning.memory.getStatus"],
-  "learning": ["learning.getSnapshot", "learning.listCandidates"],
-  "goal": [
-    "getStatus",
-    "getPendingContract",
-    "getTaskReport",
-    "getTriggerHistory",
-    "checkToolStatus"
+  "learning": [
+    "learning.getSnapshot",
+    "learning.listCandidates",
+    "learning.memory.list",
+    "learning.memory.getStatus"
   ],
+  "goal": ["getStatus", "getPendingContract", "getTaskReport", "getTriggerHistory"],
   "rules-engine": ["getSnapshot"],
   "coordinator": ["session_delegate_list"],
   "remote-ssh": ["getStatus"],

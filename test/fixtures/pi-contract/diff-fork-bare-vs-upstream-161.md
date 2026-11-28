@@ -188,15 +188,14 @@
 | `hooks.hooks.getSkippedRules` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `lsp.getStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `lsp.getActiveLanguages` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
-| `memory.learning.memory.list` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
-| `memory.learning.memory.getStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `learning.learning.getSnapshot` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `learning.learning.listCandidates` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
+| `learning.learning.memory.list` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
+| `learning.learning.memory.getStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getPendingContract` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getTaskReport` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getTriggerHistory` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
-| `goal.checkToolStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `rules-engine.getSnapshot` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `coordinator.session_delegate_list` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `remote-ssh.getStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |

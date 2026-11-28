@@ -78,7 +78,7 @@
 
 **`get_tree`**
 
-- fork: `{command:"get_tree",data:{entries:[{id:string,parentId:null,type:"model_change"}|{id:string,parentId:string,type:"system_event"}|{id:string,parentId:string,type:"thinking_level_change"}|{id:string,parentId:string,type:"model_change"}|{id:string,parentId:string,type:"session_info"}|{id:string,label:string,parentId:string,type:"custom"}|{id:string,label:string,parentId:string,type:"message"}]},id:string,success:boolean,type:"response"}`
+- fork: `{command:"get_tree",data:{entries:[{id:string,parentId:null,type:"model_change"}|{id:string,parentId:string,type:"system_event"}|{id:string,parentId:string,type:"thinking_level_change"}|{id:string,label:string,parentId:string,type:"custom"}|{id:string,parentId:string,type:"model_change"}|{id:string,parentId:string,type:"session_info"}|{id:string,label:string,parentId:string,type:"message"}]},id:string,success:boolean,type:"response"}`
 - upstream: `{command:"get_tree",data:{leafId:string,tree:[{children:[{children:[{children:[{..}],entry:{..}}],entry:{id:string,parentId:string,thinkingLevel:string,timestamp:string,type:"thinking_level_change"}}],entry:{id:string,modelId:string,parentId:null,provider:"mock",timestamp:string,type:"model_change"}}]},id:string,success:boolean,type:"response"}`
 
 **`prompt`**
@@ -195,15 +195,14 @@
 | `hooks.hooks.getSkippedRules` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `lsp.getStatus` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `lsp.getActiveLanguages` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
-| `memory.learning.memory.list` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
-| `memory.learning.memory.getStatus` | no reply (no channel reply within 1500ms) | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `learning.learning.getSnapshot` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `learning.learning.listCandidates` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
+| `learning.learning.memory.list` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
+| `learning.learning.memory.getStatus` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getStatus` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getPendingContract` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getTaskReport` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `goal.getTriggerHistory` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
-| `goal.checkToolStatus` | error: channelName or toolName is required | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `rules-engine.getSnapshot` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `coordinator.session_delegate_list` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
 | `remote-ssh.getStatus` | replied | no reply (not registered by any loaded extension (bridge hello)) | - |
@@ -214,16 +213,15 @@
 
 | step | fork | upstream |
 |---|---|---|
-| boot | channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data ready | - |
+| boot | channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data ready channel_data×2 custom_entry channel_data | - |
 | set_model | custom_entry | - |
 | session_name | session_info_changed | session_info_changed |
-| text_turn | custom_entry extension_ui_request custom_entry channel_data agent_start turn_start message_start message_end channel_data×3 custom_entry channel_data message_start message_update×6 message_end turn_end channel_data extension_ui_request agent_end | agent_start turn_start message_start message_end message_start message_end message_start message_update×6 message_end turn_end agent_end agent_settled |
+| text_turn | custom_entry extension_ui_request custom_entry channel_data agent_start turn_start message_start message_end channel_data message_start message_update×6 message_end turn_end agent_end channel_data extension_ui_request | agent_start turn_start message_start message_end message_start message_end message_start message_update×6 message_end turn_end agent_end agent_settled |
 | tool_turn | custom_entry extension_ui_request custom_entry channel_data agent_start turn_start message_start message_end message_start message_update×3 message_end tool_execution_start tool_execution_end message_start message_end turn_end turn_start message_start message_update×10 message_end turn_end agent_end channel_data extension_ui_request | agent_start turn_start message_start message_end message_start message_update×3 message_end tool_execution_start tool_execution_update×2 tool_execution_end message_start message_end turn_end turn_start message_start message_update×10 message_end turn_end agent_end agent_settled |
 | follow_up_while_streaming | custom_entry extension_ui_request custom_entry channel_data agent_start turn_start message_start message_end message_start message_update×2 queue_update message_update×60 message_end turn_end turn_start queue_update message_start message_end message_start message_update×6 message_end turn_end agent_end channel_data extension_ui_request | agent_start turn_start message_start message_end message_start message_update×2 queue_update message_update×60 message_end turn_end turn_start queue_update message_start message_end message_start message_update×6 message_end turn_end agent_end agent_settled |
 | steer_while_streaming | custom_entry extension_ui_request custom_entry channel_data agent_start turn_start message_start message_end message_start message_update×2 queue_update message_update×60 message_end turn_end turn_start queue_update message_start message_end message_start message_update×6 message_end turn_end agent_end channel_data extension_ui_request | agent_start turn_start message_start message_end message_start message_update×2 queue_update message_update×60 message_end turn_end turn_start queue_update message_start message_end message_start message_update×6 message_end turn_end agent_end agent_settled |
 | abort_while_streaming | custom_entry extension_ui_request custom_entry channel_data agent_start turn_start message_start message_end message_start message_update×3 message_end turn_end agent_end channel_data extension_ui_request | agent_start turn_start message_start message_end message_start message_update×3 message_end turn_end agent_end agent_settled |
-| session_switching | channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data×2 extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data×2 extension_ui_request channel_data extension_ui_request×2 channel_data×2 extension_ui_request channel_data extension_ui_request channel_data extension_ui_request×2 channel_data×2 extension_ui_request channel_data extension_ui_request×2 channel_data | - |
-| state_after | channel_data×2 custom_entry channel_data | - |
+| session_switching | channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data×2 extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data extension_ui_request channel_data×2 extension_ui_request channel_data extension_ui_request×2 channel_data×2 extension_ui_request channel_data extension_ui_request channel_data extension_ui_request×2 channel_data×4 custom_entry channel_data extension_ui_request channel_data extension_ui_request×2 channel_data | - |
 | channels | channel_data×2 custom_entry channel_data×3 custom_entry channel_data×3 custom_entry channel_data×2 extension_ui_request | - |
 | direct_bash | - | bash_execution_update |
 

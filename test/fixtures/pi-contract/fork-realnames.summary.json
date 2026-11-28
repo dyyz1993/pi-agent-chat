@@ -4,7 +4,7 @@
     "name": "@dyyz1993/pi-coding-agent",
     "version": "0.78.14"
   },
-  "startedAt": "2026-11-28T06:14:56.120Z",
+  "startedAt": "2026-11-28T09:10:53.903Z",
   "channelInventory": {
     "file-review": [
       "review.approvals",
@@ -54,18 +54,16 @@
       "getStatus",
       "lsp.setMode"
     ],
-    "memory": [
+    "learning": [
+      "learning.approveCandidate",
+      "learning.getSnapshot",
+      "learning.listCandidates",
       "learning.memory.addRule",
       "learning.memory.getStatus",
       "learning.memory.list",
       "learning.memory.markIrrelevant",
       "learning.memory.removeRule",
-      "learning.memory.userRemember"
-    ],
-    "learning": [
-      "learning.approveCandidate",
-      "learning.getSnapshot",
-      "learning.listCandidates",
+      "learning.memory.userRemember",
       "learning.rejectCandidate",
       "learning.runCurator",
       "learning.setConfig"
@@ -125,14 +123,14 @@
       "channel": "file-review",
       "method": "review.live",
       "outcome": "replied",
-      "durationMs": 2,
+      "durationMs": 6,
       "dataShape": "{changes:[],turnIndex:number}"
     },
     {
       "channel": "file-review",
       "method": "review.history",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{result:[]}"
     },
     {
@@ -146,7 +144,7 @@
       "channel": "file-review",
       "method": "review.fileHistory",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{result:[]}"
     },
     {
@@ -167,35 +165,35 @@
       "channel": "file-snapshot",
       "method": "snapshot.list",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-snapshot",
       "method": "snapshot.get",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{}"
     },
     {
       "channel": "file-snapshot",
       "method": "snapshot.stats",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{fileObjects:number,totalBytes:number,totalObjects:number,treeObjects:number}"
     },
     {
       "channel": "bash",
       "method": "list",
       "outcome": "replied",
-      "durationMs": 1,
+      "durationMs": 0,
       "dataShape": "{processes:[],timestamp:number,type:\"list\"}"
     },
     {
       "channel": "hooks",
       "method": "hooks.getLog",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{configSnapshot:{events:[],runtimeEnabled:boolean,skippedRules:[],sources:[{disabled:boolean,exists:boolean,path:string,scope:string}]},entries:[],ruleStats:[],totalExecutions:number}"
     },
     {
@@ -209,7 +207,7 @@
       "channel": "hooks",
       "method": "hooks.getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{enabled:boolean}"
     },
     {
@@ -223,7 +221,7 @@
       "channel": "lsp",
       "method": "getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{mode:\"edit_write\",servers:[],state:string}"
     },
     {
@@ -237,28 +235,28 @@
       "channel": "rules-engine",
       "method": "getSnapshot",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{cacheTTL:number,conditionalCount:number,injectedRuleNames:[],lifecycleLog:[],loadedAt:number,matchHistory:[],rules:[],totalRules:number,type:\"snapshot\",unconditionalCount:number}"
     },
     {
       "channel": "coordinator",
       "method": "session_delegate_list",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{tasks:[]}"
     },
     {
       "channel": "loop-scheduler",
       "method": "list",
       "outcome": "replied",
-      "durationMs": 1,
+      "durationMs": 0,
       "dataShape": "{isScheduler:boolean,loops:[]}"
     },
     {
       "channel": "loop-scheduler",
       "method": "getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{loops:[],type:\"status\"}"
     }
   ],
@@ -284,7 +282,7 @@
       "step": "set_model",
       "type": "set_model",
       "success": true,
-      "durationMs": 3,
+      "durationMs": 4,
       "dataShape": "{command:\"set_model\",data:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -292,14 +290,14 @@
       "type": "get_available_thinking_levels",
       "success": false,
       "error": "Unknown command: get_available_thinking_levels",
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{command:\"get_available_thinking_levels\",error:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_name",
       "type": "set_session_name",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"set_session_name\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -313,7 +311,7 @@
       "step": "get_messages",
       "type": "get_messages",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{command:\"get_messages\",data:{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}]},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -328,7 +326,7 @@
       "type": "get_entries",
       "success": false,
       "error": "Unknown command: get_entries",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_entries\",error:string,success:boolean,type:\"response\"}"
     },
     {
@@ -349,63 +347,63 @@
       "step": "get_last_assistant_text",
       "type": "get_last_assistant_text",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_last_assistant_text\",data:{text:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_stats",
       "type": "get_session_stats",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 7,
       "dataShape": "{command:\"get_session_stats\",data:{assistantMessages:number,contextUsage:{breakdown:[{estimated:boolean,id:string,label:string,source:\"core\",tokens:number}|{estimated:boolean,id:string,label:string,source:\"extension\",tokens:number}],contextWindow:number,percent:number,providerRequest:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"pi_goal_submit_contract\",tokens:number}|{chars:number,name:\"subagent\",tokens:number}|{chars:number,name:\"session_delegate\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"get_background_process\",tokens:number}|{chars:number,name:\"pi_goal_request_authority_amendment\",tokens:number}|{chars:number,name:\"ask-user-question\",tokens:number}|{chars:number,name:\"lsp\",tokens:number}|{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"session_delegate_fork\",tokens:number}|{chars:number,name:\"save_memory\",tokens:number}|{chars:number,name:\"loop_manage\",tokens:number}|{chars:number,name:\"todo\",tokens:number}|{chars:number,name:\"session_delegate_send\",tokens:number}|{chars:number,name:\"subagent_resume\",tokens:number}|{chars:number,name:\"pi_goal_update_plan\",tokens:number}|{chars:number,name:\"pi_goal_request_interrupt\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"create_bookmark\",tokens:number}|{chars:number,name:\"pi_goal_record_evidence\",tokens:number}|{chars:number,name:\"pi_goal_apply_steering\",tokens:number}|{chars:number,name:\"session_delegate_status\",tokens:number}|{chars:number,name:\"pdf_read\",tokens:number}|{chars:number,name:\"write\",tokens:number}|{chars:number,name:\"ask-notify\",tokens:number}|{chars:number,name:\"preview\",tokens:number}|{chars:number,name:\"session_delegate_remove\",tokens:number}|{chars:number,name:\"pi_goal_submit_completion_candidate\",tokens:number}|{chars:number,name:\"pi_goal_run_check\",tokens:number}|{chars:number,name:\"rules_match\",tokens:number}|{chars:number,name:\"rules_show\",tokens:number}|{chars:number,name:\"session_delegate_stop\",tokens:number}|{chars:number,name:\"session_delegate_clear_stopped\",tokens:number}|{chars:number,name:\"pi_goal_status\",tokens:number}|{chars:number,name:\"rules_list\",tokens:number}|{chars:number,name:\"lsp_health\",tokens:number}|{chars:number,name:\"rules_reload\",tokens:number}],topLevelKeys:[string],version:number},tokens:number},cost:number,sessionFile:string,sessionId:string,tokens:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},toolCalls:number,toolResults:number,totalMessages:number,userMessages:number},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "context_usage",
       "type": "get_context_usage",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 5,
       "dataShape": "{command:\"get_context_usage\",data:{breakdown:[{estimated:boolean,id:string,label:string,source:\"core\",tokens:number}|{estimated:boolean,id:string,label:string,source:\"extension\",tokens:number}],contextWindow:number,percent:number,providerRequest:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"pi_goal_submit_contract\",tokens:number}|{chars:number,name:\"subagent\",tokens:number}|{chars:number,name:\"session_delegate\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"get_background_process\",tokens:number}|{chars:number,name:\"pi_goal_request_authority_amendment\",tokens:number}|{chars:number,name:\"ask-user-question\",tokens:number}|{chars:number,name:\"lsp\",tokens:number}|{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"session_delegate_fork\",tokens:number}|{chars:number,name:\"save_memory\",tokens:number}|{chars:number,name:\"loop_manage\",tokens:number}|{chars:number,name:\"todo\",tokens:number}|{chars:number,name:\"session_delegate_send\",tokens:number}|{chars:number,name:\"subagent_resume\",tokens:number}|{chars:number,name:\"pi_goal_update_plan\",tokens:number}|{chars:number,name:\"pi_goal_request_interrupt\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"create_bookmark\",tokens:number}|{chars:number,name:\"pi_goal_record_evidence\",tokens:number}|{chars:number,name:\"pi_goal_apply_steering\",tokens:number}|{chars:number,name:\"session_delegate_status\",tokens:number}|{chars:number,name:\"pdf_read\",tokens:number}|{chars:number,name:\"write\",tokens:number}|{chars:number,name:\"ask-notify\",tokens:number}|{chars:number,name:\"preview\",tokens:number}|{chars:number,name:\"session_delegate_remove\",tokens:number}|{chars:number,name:\"pi_goal_submit_completion_candidate\",tokens:number}|{chars:number,name:\"pi_goal_run_check\",tokens:number}|{chars:number,name:\"rules_match\",tokens:number}|{chars:number,name:\"rules_show\",tokens:number}|{chars:number,name:\"session_delegate_stop\",tokens:number}|{chars:number,name:\"session_delegate_clear_stopped\",tokens:number}|{chars:number,name:\"pi_goal_status\",tokens:number}|{chars:number,name:\"rules_list\",tokens:number}|{chars:number,name:\"lsp_health\",tokens:number}|{chars:number,name:\"rules_reload\",tokens:number}],topLevelKeys:[string],version:number},tokens:number},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "system_prompt",
       "type": "get_system_prompt",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 9,
       "dataShape": "{command:\"get_system_prompt\",data:{appendSystemPrompt:[],systemPrompt:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "tools",
       "type": "get_tools",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{command:\"get_tools\",data:{tools:[{description:string,label:string,name:\"ask-user-question\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"ask-notify\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"bash\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"get_background_process\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate_send\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate_status\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate_fork\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate_stop\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate_remove\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"session_delegate_clear_stopped\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_submit_contract\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_update_plan\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_request_authority_amendment\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_record_evidence\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_apply_steering\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_request_interrupt\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_submit_completion_candidate\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_run_check\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pi_goal_status\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"create_bookmark\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"save_memory\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"loop_manage\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"lsp\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"lsp_health\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"pdf_read\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"preview\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"rules_list\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"rules_match\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"rules_reload\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"rules_show\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"subagent\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"subagent_resume\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,label:string,name:\"todo\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "active_tools",
       "type": "get_active_tools",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_active_tools\",data:{toolNames:[string]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "commands",
       "type": "get_commands",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_commands\",data:{commands:[{description:string,name:\"file-time-status\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"goal\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"learning\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"loops\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"lsp-status\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"lsp\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"rules\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}|{description:string,name:\"todos\",source:\"extension\",sourceInfo:{origin:string,path:string,scope:string,source:\"cli\"}}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "tool_turn",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "tool_turn",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 18,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -419,28 +417,28 @@
       "step": "follow_up_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 14,
+      "durationMs": 16,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "follow_up_while_streaming",
       "type": "follow_up",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{command:\"follow_up\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 32,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -454,42 +452,42 @@
       "step": "abort_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 8,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 5,
+      "durationMs": 4,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "queue",
       "type": "get_queue",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 9,
       "dataShape": "{command:\"get_queue\",data:{followUp:[],steering:[]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steering_mode",
       "type": "set_steering_mode",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 6,
       "dataShape": "{command:\"set_steering_mode\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "follow_up_mode",
       "type": "set_follow_up_mode",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 4,
       "dataShape": "{command:\"set_follow_up_mode\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -503,7 +501,7 @@
       "step": "auto_retry",
       "type": "set_auto_retry",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"set_auto_retry\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -517,14 +515,14 @@
       "step": "permission_mode",
       "type": "set_permission_mode",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{command:\"set_permission_mode\",data:{mode:\"normal\"},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "direct_bash",
       "type": "bash",
       "success": true,
-      "durationMs": 5,
+      "durationMs": 15,
       "dataShape": "{command:\"bash\",data:{cancelled:boolean,exitCode:number,output:string,truncated:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -532,49 +530,49 @@
       "type": "fork",
       "success": false,
       "error": "Invalid entry ID for forking",
-      "durationMs": 0,
+      "durationMs": 9,
       "dataShape": "{command:\"fork\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "get_fork_messages",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 4,
       "dataShape": "{command:\"get_fork_messages\",data:{messages:[{entryId:string,text:string}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "clone",
       "success": true,
-      "durationMs": 87,
+      "durationMs": 238,
       "dataShape": "{command:\"clone\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "new_session",
       "success": true,
-      "durationMs": 45,
+      "durationMs": 315,
       "dataShape": "{command:\"new_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "switch_session",
       "success": true,
-      "durationMs": 12,
+      "durationMs": 22,
       "dataShape": "{command:\"switch_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "get_messages",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 16,
       "dataShape": "{command:\"get_messages\",data:{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{cancelled:boolean,command:\"echo bash-ran\",excludeFromContext:boolean,exitCode:number,output:string,role:\"bashExecution\",timestamp:number,truncated:boolean}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "state_after",
       "type": "get_state",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 14,
       "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,pendingUIRequests:[],permissionMode:string,sessionFile:string,sessionId:string,sessionName:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
     }
   ],
@@ -882,6 +880,11 @@
       "extension_ui_request",
       "channel_data",
       "channel_data",
+      "extension_ui_request",
+      "channel_data",
+      "extension_ui_request",
+      "extension_ui_request",
+      "channel_data",
       "channel_data",
       "channel_data",
       "custom_entry",
@@ -889,11 +892,6 @@
       "channel_data",
       "channel_data",
       "custom_entry",
-      "channel_data",
-      "extension_ui_request",
-      "channel_data",
-      "extension_ui_request",
-      "extension_ui_request",
       "channel_data",
       "channel_data",
       "channel_data",
@@ -1067,14 +1065,17 @@
         "extension_ui_request",
         "channel_data",
         "extension_ui_request×2",
-        "channel_data×4",
-        "custom_entry",
-        "channel_data×3",
-        "custom_entry",
-        "channel_data",
+        "channel_data×2",
         "extension_ui_request",
         "channel_data",
         "extension_ui_request×2",
+        "channel_data"
+      ],
+      "state_after": [
+        "channel_data×2",
+        "custom_entry",
+        "channel_data×3",
+        "custom_entry",
         "channel_data"
       ],
       "channels": [
@@ -1173,21 +1174,21 @@
       ]
     },
     "firstSeenMs": {
-      "channel_data": 1610,
-      "extension_ui_request": 1612,
-      "ready": 1615,
-      "custom_entry": 1623,
-      "session_info_changed": 1625,
-      "agent_start": 1630,
-      "turn_start": 1630,
-      "message_start": 1630,
-      "message_end": 1631,
-      "message_update": 1697,
-      "turn_end": 1699,
-      "agent_end": 1706,
-      "tool_execution_start": 2722,
-      "tool_execution_end": 2724,
-      "queue_update": 4251
+      "channel_data": 1630,
+      "extension_ui_request": 1642,
+      "ready": 1650,
+      "custom_entry": 1660,
+      "session_info_changed": 1664,
+      "agent_start": 1669,
+      "turn_start": 1670,
+      "message_start": 1670,
+      "message_end": 1670,
+      "message_update": 1739,
+      "turn_end": 1742,
+      "agent_end": 1747,
+      "tool_execution_start": 2830,
+      "tool_execution_end": 2839,
+      "queue_update": 4333
     }
   },
   "modelCalls": [
@@ -1197,6 +1198,9 @@
       "stream": true,
       "messageCount": 2,
       "toolCount": 37,
+      "userTexts": [
+        "hello"
+      ],
       "route": "text"
     },
     {
@@ -1205,6 +1209,10 @@
       "stream": true,
       "messageCount": 4,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
       "route": "toolcall"
     },
     {
@@ -1213,6 +1221,10 @@
       "stream": true,
       "messageCount": 6,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
       "route": "tool-result"
     },
     {
@@ -1221,6 +1233,11 @@
       "stream": true,
       "messageCount": 8,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60"
+      ],
       "route": "slow"
     },
     {
@@ -1229,6 +1246,12 @@
       "stream": true,
       "messageCount": 10,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up"
+      ],
       "route": "text"
     },
     {
@@ -1237,6 +1260,13 @@
       "stream": true,
       "messageCount": 12,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60"
+      ],
       "route": "slow"
     },
     {
@@ -1245,6 +1275,14 @@
       "stream": true,
       "messageCount": 14,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan"
+      ],
       "route": "text"
     },
     {
@@ -1253,6 +1291,15 @@
       "stream": true,
       "messageCount": 16,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan",
+        "SLOW:400"
+      ],
       "route": "slow"
     }
   ],
@@ -1306,18 +1353,16 @@
         "getStatus",
         "lsp.setMode"
       ],
-      "memory": [
+      "learning": [
+        "learning.approveCandidate",
+        "learning.getSnapshot",
+        "learning.listCandidates",
         "learning.memory.addRule",
         "learning.memory.getStatus",
         "learning.memory.list",
         "learning.memory.markIrrelevant",
         "learning.memory.removeRule",
-        "learning.memory.userRemember"
-      ],
-      "learning": [
-        "learning.approveCandidate",
-        "learning.getSnapshot",
-        "learning.listCandidates",
+        "learning.memory.userRemember",
         "learning.rejectCandidate",
         "learning.runCurator",
         "learning.setConfig"
@@ -1377,14 +1422,14 @@
         "channel": "file-review",
         "method": "review.live",
         "outcome": "replied",
-        "durationMs": 2,
+        "durationMs": 6,
         "dataShape": "{changes:[],turnIndex:number}"
       },
       {
         "channel": "file-review",
         "method": "review.history",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{result:[]}"
       },
       {
@@ -1398,7 +1443,7 @@
         "channel": "file-review",
         "method": "review.fileHistory",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{result:[]}"
       },
       {
@@ -1419,35 +1464,35 @@
         "channel": "file-snapshot",
         "method": "snapshot.list",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-snapshot",
         "method": "snapshot.get",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{}"
       },
       {
         "channel": "file-snapshot",
         "method": "snapshot.stats",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{fileObjects:number,totalBytes:number,totalObjects:number,treeObjects:number}"
       },
       {
         "channel": "bash",
         "method": "list",
         "outcome": "replied",
-        "durationMs": 1,
+        "durationMs": 0,
         "dataShape": "{processes:[],timestamp:number,type:\"list\"}"
       },
       {
         "channel": "hooks",
         "method": "hooks.getLog",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{configSnapshot:{events:[],runtimeEnabled:boolean,skippedRules:[],sources:[{disabled:boolean,exists:boolean,path:string,scope:string}]},entries:[],ruleStats:[],totalExecutions:number}"
       },
       {
@@ -1461,7 +1506,7 @@
         "channel": "hooks",
         "method": "hooks.getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{enabled:boolean}"
       },
       {
@@ -1475,7 +1520,7 @@
         "channel": "lsp",
         "method": "getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{mode:\"edit_write\",servers:[],state:string}"
       },
       {
@@ -1489,28 +1534,28 @@
         "channel": "rules-engine",
         "method": "getSnapshot",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{cacheTTL:number,conditionalCount:number,injectedRuleNames:[],lifecycleLog:[],loadedAt:number,matchHistory:[],rules:[],totalRules:number,type:\"snapshot\",unconditionalCount:number}"
       },
       {
         "channel": "coordinator",
         "method": "session_delegate_list",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{tasks:[]}"
       },
       {
         "channel": "loop-scheduler",
         "method": "list",
         "outcome": "replied",
-        "durationMs": 1,
+        "durationMs": 0,
         "dataShape": "{isScheduler:boolean,loops:[]}"
       },
       {
         "channel": "loop-scheduler",
         "method": "getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{loops:[],type:\"status\"}"
       }
     ]

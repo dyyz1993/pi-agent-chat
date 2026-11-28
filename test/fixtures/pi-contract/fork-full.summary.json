@@ -4,7 +4,7 @@
     "name": "@dyyz1993/pi-coding-agent",
     "version": "0.78.14"
   },
-  "startedAt": "2026-11-28T06:11:51.718Z",
+  "startedAt": "2026-11-28T09:10:30.237Z",
   "channelInventory": {
     "file-review": [
       "review.approvals",
@@ -54,18 +54,16 @@
       "getStatus",
       "lsp.setMode"
     ],
-    "memory": [
+    "learning": [
+      "learning.approveCandidate",
+      "learning.getSnapshot",
+      "learning.listCandidates",
       "learning.memory.addRule",
       "learning.memory.getStatus",
       "learning.memory.list",
       "learning.memory.markIrrelevant",
       "learning.memory.removeRule",
-      "learning.memory.userRemember"
-    ],
-    "learning": [
-      "learning.approveCandidate",
-      "learning.getSnapshot",
-      "learning.listCandidates",
+      "learning.memory.userRemember",
       "learning.rejectCandidate",
       "learning.runCurator",
       "learning.setConfig"
@@ -125,77 +123,77 @@
       "channel": "file-review",
       "method": "review.live",
       "outcome": "replied",
-      "durationMs": 2,
+      "durationMs": 13,
       "dataShape": "{changes:[],turnIndex:number}"
     },
     {
       "channel": "file-review",
       "method": "review.history",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-review",
       "method": "review.summary",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-review",
       "method": "review.fileHistory",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-review",
       "method": "review.pending",
       "outcome": "replied",
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-review",
       "method": "review.approvals",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-snapshot",
       "method": "snapshot.list",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 5,
       "dataShape": "{result:[]}"
     },
     {
       "channel": "file-snapshot",
       "method": "snapshot.get",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{}"
     },
     {
       "channel": "file-snapshot",
       "method": "snapshot.stats",
       "outcome": "replied",
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{fileObjects:number,totalBytes:number,totalObjects:number,treeObjects:number}"
     },
     {
       "channel": "bash",
       "method": "list",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{processes:[],timestamp:number,type:\"list\"}"
     },
     {
       "channel": "hooks",
       "method": "hooks.getLog",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 5,
       "dataShape": "{configSnapshot:{events:[],runtimeEnabled:boolean,skippedRules:[],sources:[{disabled:boolean,exists:boolean,path:string,scope:string}]},entries:[],ruleStats:[],totalExecutions:number}"
     },
     {
@@ -209,7 +207,7 @@
       "channel": "hooks",
       "method": "hooks.getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{enabled:boolean}"
     },
     {
@@ -223,43 +221,43 @@
       "channel": "lsp",
       "method": "getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{mode:\"edit_write\",servers:[],state:string}"
     },
     {
       "channel": "lsp",
       "method": "getActiveLanguages",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{languages:[]}"
-    },
-    {
-      "channel": "memory",
-      "method": "learning.memory.list",
-      "outcome": "unanswered",
-      "error": "no channel reply within 1500ms",
-      "durationMs": 1501
-    },
-    {
-      "channel": "memory",
-      "method": "learning.memory.getStatus",
-      "outcome": "unanswered",
-      "error": "no channel reply within 1500ms",
-      "durationMs": 1503
     },
     {
       "channel": "learning",
       "method": "learning.getSnapshot",
       "outcome": "replied",
-      "durationMs": 3,
+      "durationMs": 14,
       "dataShape": "{candidates:[],config:{enabled:boolean,memory:{curatorMode:string,curatorSchedule:{enabled:boolean,intervalMinutes:number},extractMode:string,recallEnabled:boolean},skills:{curatorMode:string,curatorSchedule:{enabled:boolean,intervalMinutes:number},distillMode:string},version:number},dirs:{learningDir:string,memoryDir:string,skillsDir:string},memory:{diagnostics:[],entrypoint:{exists:boolean,kind:\"memory-index\",label:string,mtimeMs:number,path:string,size:number},files:[]},overview:{activeSkills:number,archivedSkills:number,disabledSkills:number,lastRunAt:null,memoryFiles:number,pendingCandidates:number,warnings:number},projectRoot:string,runs:[],skills:{diagnostics:[],items:[]},version:number}"
     },
     {
       "channel": "learning",
       "method": "learning.listCandidates",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{candidates:[]}"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.memory.list",
+      "outcome": "replied",
+      "durationMs": 9,
+      "dataShape": "{entrypointContent:string,files:[],memoryDir:string,type:\"list_result\"}"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.memory.getStatus",
+      "outcome": "replied",
+      "durationMs": 2,
+      "dataShape": "{dream:{lastRunAt:number},excludeKeywords:[],guardRules:{builtin:[{mode:\"contains\",pattern:string}|{mode:\"prefix\",pattern:string}],custom:[]},recentQueries:[],skipRules:{builtin:[{mode:\"exact\",pattern:string}|{mode:\"prefix\",pattern:string}],custom:[]}}"
     },
     {
       "channel": "goal",
@@ -272,50 +270,42 @@
       "channel": "goal",
       "method": "getPendingContract",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{hasPending:boolean}"
     },
     {
       "channel": "goal",
       "method": "getTaskReport",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{tasks:[]}"
     },
     {
       "channel": "goal",
       "method": "getTriggerHistory",
       "outcome": "replied",
-      "durationMs": 0,
-      "dataShape": "{triggers:[]}"
-    },
-    {
-      "channel": "goal",
-      "method": "checkToolStatus",
-      "outcome": "replied",
-      "error": "channelName or toolName is required",
       "durationMs": 1,
-      "dataShape": "{error:string,reachable:boolean}"
+      "dataShape": "{triggers:[]}"
     },
     {
       "channel": "rules-engine",
       "method": "getSnapshot",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{cacheTTL:number,conditionalCount:number,injectedRuleNames:[],lifecycleLog:[],loadedAt:number,matchHistory:[],rules:[],totalRules:number,type:\"snapshot\",unconditionalCount:number}"
     },
     {
       "channel": "coordinator",
       "method": "session_delegate_list",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{tasks:[]}"
     },
     {
       "channel": "remote-ssh",
       "method": "getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{configured:boolean,enabled:boolean}"
     },
     {
@@ -329,7 +319,7 @@
       "channel": "loop-scheduler",
       "method": "getStatus",
       "outcome": "replied",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{loops:[],type:\"status\"}"
     }
   ],
@@ -341,21 +331,21 @@
       "step": "state",
       "type": "get_state",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 5,
       "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,pendingUIRequests:[],permissionMode:string,sessionFile:string,sessionId:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "models",
       "type": "get_available_models",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 11,
       "dataShape": "{command:\"get_available_models\",data:{models:[{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "set_model",
       "type": "set_model",
       "success": true,
-      "durationMs": 3,
+      "durationMs": 17,
       "dataShape": "{command:\"set_model\",data:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -363,64 +353,64 @@
       "type": "get_available_thinking_levels",
       "success": false,
       "error": "Unknown command: get_available_thinking_levels",
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{command:\"get_available_thinking_levels\",error:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_name",
       "type": "set_session_name",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"set_session_name\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "text_turn",
       "type": "prompt",
       "success": true,
-      "durationMs": 4,
+      "durationMs": 5,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_messages",
       "type": "get_messages",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{command:\"get_messages\",data:{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_full_messages",
       "type": "get_full_messages",
       "success": true,
-      "durationMs": 2,
-      "dataShape": "{command:\"get_full_messages\",data:{compactionEntries:[],customEntries:[{customType:\"memory_prefetch\",data:{availableFiles:number,occurredAt:number,operationId:string,phase:string,phaseOrder:number,query:string,source:\"learning\"},id:string,timestamp:number}|{customType:\"memory_prefetch_result\",data:{availableFiles:number,durationMs:number,guardHits:[],injectedBytes:number,layer:string,occurredAt:number,operationId:string,phase:string,phaseOrder:number,selectedFiles:[],skipHits:[],snippet:string,source:\"learning\",summary:string},id:string,timestamp:number}|{customType:\"provider_request_context_usage\",data:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"pi_goal_submit_contract\",tokens:number}|{chars:number,name:\"subagent\",tokens:number}|{chars:number,name:\"session_delegate\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"get_background_process\",tokens:number}|{chars:number,name:\"pi_goal_request_authority_amendment\",tokens:number}|{chars:number,name:\"ask-user-question\",tokens:number}|{chars:number,name:\"lsp\",tokens:number}|{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"session_delegate_fork\",tokens:number}|{chars:number,name:\"save_memory\",tokens:number}|{chars:number,name:\"loop_manage\",tokens:number}|{chars:number,name:\"todo\",tokens:number}|{chars:number,name:\"session_delegate_send\",tokens:number}|{chars:number,name:\"subagent_resume\",tokens:number}|{chars:number,name:\"pi_goal_update_plan\",tokens:number}|{chars:number,name:\"pi_goal_request_interrupt\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"create_bookmark\",tokens:number}|{chars:number,name:\"pi_goal_record_evidence\",tokens:number}|{chars:number,name:\"pi_goal_apply_steering\",tokens:number}|{chars:number,name:\"session_delegate_status\",tokens:number}|{chars:number,name:\"pdf_read\",tokens:number}|{chars:number,name:\"write\",tokens:number}|{chars:number,name:\"ask-notify\",tokens:number}|{chars:number,name:\"preview\",tokens:number}|{chars:number,name:\"session_delegate_remove\",tokens:number}|{chars:number,name:\"pi_goal_submit_completion_candidate\",tokens:number}|{chars:number,name:\"pi_goal_run_check\",tokens:number}|{chars:number,name:\"rules_match\",tokens:number}|{chars:number,name:\"rules_show\",tokens:number}|{chars:number,name:\"session_delegate_stop\",tokens:number}|{chars:number,name:\"session_delegate_clear_stopped\",tokens:number}|{chars:number,name:\"pi_goal_status\",tokens:number}|{chars:number,name:\"rules_list\",tokens:number}|{chars:number,name:\"lsp_health\",tokens:number}|{chars:number,name:\"rules_reload\",tokens:number}],topLevelKeys:[string],version:number},id:string,timestamp:number}|{customType:\"lsp\",data:{event:string,servers:[],state:string,timestamp:number},id:string,timestamp:number}],hasMore:boolean,messages:[{content:[{text:string,type:\"text\"}],entryId:string,role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],entryId:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],nextCursor:null,totalCount:number,tree:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"custom\"}|{id:string,label:string,parentId:string,type:\"message\"}],leafId:string}},id:string,success:boolean,type:\"response\"}"
+      "durationMs": 3,
+      "dataShape": "{command:\"get_full_messages\",data:{compactionEntries:[],customEntries:[{customType:\"lsp\",data:{event:string,servers:[],state:string,timestamp:number},id:string,timestamp:number}|{customType:\"memory_prefetch\",data:{availableFiles:number,occurredAt:number,operationId:string,phase:string,phaseOrder:number,query:string,source:\"learning\"},id:string,timestamp:number}|{customType:\"memory_prefetch_result\",data:{availableFiles:number,durationMs:number,guardHits:[],injectedBytes:number,layer:string,occurredAt:number,operationId:string,phase:string,phaseOrder:number,selectedFiles:[],skipHits:[],snippet:string,source:\"learning\",summary:string},id:string,timestamp:number}|{customType:\"provider_request_context_usage\",data:{api:\"openai-completions\",modelId:string,payloadChars:number,payloadTokens:number,provider:\"mock\",sections:[{chars:number,id:string,label:string,tokens:number}|{chars:number,count:number,id:string,label:string,tokens:number}],timestamp:string,toolDefinitions:[{chars:number,name:\"pi_goal_submit_contract\",tokens:number}|{chars:number,name:\"subagent\",tokens:number}|{chars:number,name:\"session_delegate\",tokens:number}|{chars:number,name:\"bash\",tokens:number}|{chars:number,name:\"get_background_process\",tokens:number}|{chars:number,name:\"pi_goal_request_authority_amendment\",tokens:number}|{chars:number,name:\"ask-user-question\",tokens:number}|{chars:number,name:\"lsp\",tokens:number}|{chars:number,name:\"edit\",tokens:number}|{chars:number,name:\"session_delegate_fork\",tokens:number}|{chars:number,name:\"save_memory\",tokens:number}|{chars:number,name:\"loop_manage\",tokens:number}|{chars:number,name:\"todo\",tokens:number}|{chars:number,name:\"session_delegate_send\",tokens:number}|{chars:number,name:\"subagent_resume\",tokens:number}|{chars:number,name:\"pi_goal_update_plan\",tokens:number}|{chars:number,name:\"pi_goal_request_interrupt\",tokens:number}|{chars:number,name:\"read\",tokens:number}|{chars:number,name:\"create_bookmark\",tokens:number}|{chars:number,name:\"pi_goal_record_evidence\",tokens:number}|{chars:number,name:\"pi_goal_apply_steering\",tokens:number}|{chars:number,name:\"session_delegate_status\",tokens:number}|{chars:number,name:\"pdf_read\",tokens:number}|{chars:number,name:\"write\",tokens:number}|{chars:number,name:\"ask-notify\",tokens:number}|{chars:number,name:\"preview\",tokens:number}|{chars:number,name:\"session_delegate_remove\",tokens:number}|{chars:number,name:\"pi_goal_submit_completion_candidate\",tokens:number}|{chars:number,name:\"pi_goal_run_check\",tokens:number}|{chars:number,name:\"rules_match\",tokens:number}|{chars:number,name:\"rules_show\",tokens:number}|{chars:number,name:\"session_delegate_stop\",tokens:number}|{chars:number,name:\"session_delegate_clear_stopped\",tokens:number}|{chars:number,name:\"pi_goal_status\",tokens:number}|{chars:number,name:\"rules_list\",tokens:number}|{chars:number,name:\"lsp_health\",tokens:number}|{chars:number,name:\"rules_reload\",tokens:number}],topLevelKeys:[string],version:number},id:string,timestamp:number}],hasMore:boolean,messages:[{content:[{text:string,type:\"text\"}],entryId:string,role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],entryId:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],nextCursor:null,totalCount:number,tree:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,label:string,parentId:string,type:\"custom\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"message\"}],leafId:string}},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_entries",
       "type": "get_entries",
       "success": false,
       "error": "Unknown command: get_entries",
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{command:\"get_entries\",error:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_tree",
       "type": "get_tree",
       "success": true,
-      "durationMs": 1,
-      "dataShape": "{command:\"get_tree\",data:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"custom\"}|{id:string,label:string,parentId:string,type:\"message\"}]},id:string,success:boolean,type:\"response\"}"
+      "durationMs": 2,
+      "dataShape": "{command:\"get_tree\",data:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,label:string,parentId:string,type:\"custom\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"message\"}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_tree_with_leaf",
       "type": "get_tree_with_leaf",
       "success": true,
       "durationMs": 1,
-      "dataShape": "{command:\"get_tree_with_leaf\",data:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"custom\"}|{id:string,label:string,parentId:string,type:\"message\"}],leafId:string},id:string,success:boolean,type:\"response\"}"
+      "dataShape": "{command:\"get_tree_with_leaf\",data:{entries:[{id:string,parentId:null,type:\"model_change\"}|{id:string,parentId:string,type:\"system_event\"}|{id:string,parentId:string,type:\"thinking_level_change\"}|{id:string,label:string,parentId:string,type:\"custom\"}|{id:string,parentId:string,type:\"model_change\"}|{id:string,parentId:string,type:\"session_info\"}|{id:string,label:string,parentId:string,type:\"message\"}],leafId:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_last_assistant_text",
       "type": "get_last_assistant_text",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{command:\"get_last_assistant_text\",data:{text:string},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -441,7 +431,7 @@
       "step": "system_prompt",
       "type": "get_system_prompt",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 3,
       "dataShape": "{command:\"get_system_prompt\",data:{appendSystemPrompt:[],systemPrompt:string},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -455,7 +445,7 @@
       "step": "active_tools",
       "type": "get_active_tools",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_active_tools\",data:{toolNames:[string]},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -476,84 +466,84 @@
       "step": "tool_turn",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 15,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "follow_up_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "follow_up_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 7,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "follow_up_while_streaming",
       "type": "follow_up",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"follow_up\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 16,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "steer",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{command:\"steer\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 5,
+      "durationMs": 7,
       "dataShape": "{command:\"prompt\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 5,
+      "durationMs": 13,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "queue",
       "type": "get_queue",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_queue\",data:{followUp:[],steering:[]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steering_mode",
       "type": "set_steering_mode",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 5,
       "dataShape": "{command:\"set_steering_mode\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -567,7 +557,7 @@
       "step": "auto_compaction",
       "type": "set_auto_compaction",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{command:\"set_auto_compaction\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -588,14 +578,14 @@
       "step": "permission_mode",
       "type": "set_permission_mode",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 5,
       "dataShape": "{command:\"set_permission_mode\",data:{mode:\"normal\"},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "direct_bash",
       "type": "bash",
       "success": true,
-      "durationMs": 6,
+      "durationMs": 27,
       "dataShape": "{command:\"bash\",data:{cancelled:boolean,exitCode:number,output:string,truncated:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -603,49 +593,49 @@
       "type": "fork",
       "success": false,
       "error": "Invalid entry ID for forking",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"fork\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "get_fork_messages",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 0,
       "dataShape": "{command:\"get_fork_messages\",data:{messages:[{entryId:string,text:string}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "clone",
       "success": true,
-      "durationMs": 124,
+      "durationMs": 253,
       "dataShape": "{command:\"clone\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "new_session",
       "success": true,
-      "durationMs": 40,
+      "durationMs": 126,
       "dataShape": "{command:\"new_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "switch_session",
       "success": true,
-      "durationMs": 6,
+      "durationMs": 51,
       "dataShape": "{command:\"switch_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "get_messages",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 4,
       "dataShape": "{command:\"get_messages\",data:{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"stop\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"toolUse\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{content:[{text:string,type:\"text\"}],details:{},isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{cancelled:boolean,command:\"echo bash-ran\",excludeFromContext:boolean,exitCode:number,output:string,role:\"bashExecution\",timestamp:number,truncated:boolean}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "state_after",
       "type": "get_state",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,pendingUIRequests:[],permissionMode:string,sessionFile:string,sessionId:string,sessionName:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
     }
   ],
@@ -661,6 +651,10 @@
       "extension_ui_request",
       "channel_data",
       "ready",
+      "channel_data",
+      "channel_data",
+      "custom_entry",
+      "channel_data",
       "custom_entry",
       "session_info_changed",
       "custom_entry",
@@ -672,10 +666,6 @@
       "message_start",
       "message_end",
       "channel_data",
-      "channel_data",
-      "channel_data",
-      "custom_entry",
-      "channel_data",
       "message_start",
       "message_update",
       "message_update",
@@ -685,9 +675,9 @@
       "message_update",
       "message_end",
       "turn_end",
+      "agent_end",
       "channel_data",
       "extension_ui_request",
-      "agent_end",
       "custom_entry",
       "extension_ui_request",
       "custom_entry",
@@ -953,14 +943,14 @@
       "extension_ui_request",
       "channel_data",
       "channel_data",
-      "extension_ui_request",
-      "channel_data",
-      "extension_ui_request",
-      "extension_ui_request",
-      "channel_data",
       "channel_data",
       "channel_data",
       "custom_entry",
+      "channel_data",
+      "extension_ui_request",
+      "channel_data",
+      "extension_ui_request",
+      "extension_ui_request",
       "channel_data",
       "channel_data",
       "channel_data",
@@ -986,7 +976,10 @@
         "channel_data",
         "extension_ui_request",
         "channel_data",
-        "ready"
+        "ready",
+        "channel_data×2",
+        "custom_entry",
+        "channel_data"
       ],
       "set_model": [
         "custom_entry"
@@ -1003,16 +996,14 @@
         "turn_start",
         "message_start",
         "message_end",
-        "channel_data×3",
-        "custom_entry",
         "channel_data",
         "message_start",
         "message_update×6",
         "message_end",
         "turn_end",
+        "agent_end",
         "channel_data",
-        "extension_ui_request",
-        "agent_end"
+        "extension_ui_request"
       ],
       "tool_turn": [
         "custom_entry",
@@ -1138,15 +1129,12 @@
         "extension_ui_request",
         "channel_data",
         "extension_ui_request×2",
-        "channel_data×2",
+        "channel_data×4",
+        "custom_entry",
+        "channel_data",
         "extension_ui_request",
         "channel_data",
         "extension_ui_request×2",
-        "channel_data"
-      ],
-      "state_after": [
-        "channel_data×2",
-        "custom_entry",
         "channel_data"
       ],
       "channels": [
@@ -1193,10 +1181,10 @@
         "{type:\"ready\"}"
       ],
       "custom_entry": [
+        "{customType:\"lsp\",data:{event:string,servers:[],state:string,timestamp:number},id:string,type:\"custom_entry\"}",
         "{customType:\"model_changed\",data:{modelId:string,previousModelId:string,previousProvider:string,provider:\"mock\",source:\"set\"},id:string,type:\"custom_entry\"}",
         "{customType:\"memory_prefetch\",data:{availableFiles:number,occurredAt:number,operationId:string,phase:string,phaseOrder:number,query:string,source:\"learning\"},id:string,type:\"custom_entry\"}",
-        "{customType:\"memory_prefetch_result\",data:{availableFiles:number,durationMs:number,guardHits:[],injectedBytes:number,layer:string,occurredAt:number,operationId:string,phase:string,phaseOrder:number,selectedFiles:[],skipHits:[],snippet:string,source:\"learning\",summary:string},id:string,type:\"custom_entry\"}",
-        "{customType:\"lsp\",data:{event:string,servers:[],state:string,timestamp:number},id:string,type:\"custom_entry\"}"
+        "{customType:\"memory_prefetch_result\",data:{availableFiles:number,durationMs:number,guardHits:[],injectedBytes:number,layer:string,occurredAt:number,operationId:string,phase:string,phaseOrder:number,selectedFiles:[],skipHits:[],snippet:string,source:\"learning\",summary:string},id:string,type:\"custom_entry\"}"
       ],
       "session_info_changed": [
         "{name:\"contract capture\",type:\"session_info_changed\"}"
@@ -1247,21 +1235,21 @@
       ]
     },
     "firstSeenMs": {
-      "channel_data": 3541,
-      "extension_ui_request": 3551,
-      "ready": 3553,
-      "custom_entry": 3560,
-      "session_info_changed": 3561,
-      "agent_start": 3565,
-      "turn_start": 3565,
-      "message_start": 3565,
-      "message_end": 3566,
-      "message_update": 3652,
-      "turn_end": 3654,
-      "agent_end": 3659,
-      "tool_execution_start": 4684,
-      "tool_execution_end": 4686,
-      "queue_update": 6143
+      "channel_data": 4760,
+      "extension_ui_request": 4761,
+      "ready": 4766,
+      "custom_entry": 4824,
+      "session_info_changed": 4862,
+      "agent_start": 4867,
+      "turn_start": 4867,
+      "message_start": 4867,
+      "message_end": 4867,
+      "message_update": 5017,
+      "turn_end": 5029,
+      "agent_end": 5043,
+      "tool_execution_start": 6515,
+      "tool_execution_end": 6520,
+      "queue_update": 8062
     }
   },
   "modelCalls": [
@@ -1271,6 +1259,9 @@
       "stream": true,
       "messageCount": 2,
       "toolCount": 37,
+      "userTexts": [
+        "hello"
+      ],
       "route": "text"
     },
     {
@@ -1279,6 +1270,10 @@
       "stream": true,
       "messageCount": 4,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
       "route": "toolcall"
     },
     {
@@ -1287,6 +1282,10 @@
       "stream": true,
       "messageCount": 6,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
       "route": "tool-result"
     },
     {
@@ -1295,6 +1294,11 @@
       "stream": true,
       "messageCount": 8,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60"
+      ],
       "route": "slow"
     },
     {
@@ -1303,6 +1307,12 @@
       "stream": true,
       "messageCount": 10,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up"
+      ],
       "route": "text"
     },
     {
@@ -1311,6 +1321,13 @@
       "stream": true,
       "messageCount": 12,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60"
+      ],
       "route": "slow"
     },
     {
@@ -1319,6 +1336,14 @@
       "stream": true,
       "messageCount": 14,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan"
+      ],
       "route": "text"
     },
     {
@@ -1327,6 +1352,15 @@
       "stream": true,
       "messageCount": 16,
       "toolCount": 37,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan",
+        "SLOW:400"
+      ],
       "route": "slow"
     }
   ],
@@ -1380,18 +1414,16 @@
         "getStatus",
         "lsp.setMode"
       ],
-      "memory": [
+      "learning": [
+        "learning.approveCandidate",
+        "learning.getSnapshot",
+        "learning.listCandidates",
         "learning.memory.addRule",
         "learning.memory.getStatus",
         "learning.memory.list",
         "learning.memory.markIrrelevant",
         "learning.memory.removeRule",
-        "learning.memory.userRemember"
-      ],
-      "learning": [
-        "learning.approveCandidate",
-        "learning.getSnapshot",
-        "learning.listCandidates",
+        "learning.memory.userRemember",
         "learning.rejectCandidate",
         "learning.runCurator",
         "learning.setConfig"
@@ -1451,77 +1483,77 @@
         "channel": "file-review",
         "method": "review.live",
         "outcome": "replied",
-        "durationMs": 2,
+        "durationMs": 13,
         "dataShape": "{changes:[],turnIndex:number}"
       },
       {
         "channel": "file-review",
         "method": "review.history",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 3,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-review",
         "method": "review.summary",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 4,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-review",
         "method": "review.fileHistory",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 3,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-review",
         "method": "review.pending",
         "outcome": "replied",
-        "durationMs": 1,
+        "durationMs": 2,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-review",
         "method": "review.approvals",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 2,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-snapshot",
         "method": "snapshot.list",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 5,
         "dataShape": "{result:[]}"
       },
       {
         "channel": "file-snapshot",
         "method": "snapshot.get",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 3,
         "dataShape": "{}"
       },
       {
         "channel": "file-snapshot",
         "method": "snapshot.stats",
         "outcome": "replied",
-        "durationMs": 1,
+        "durationMs": 2,
         "dataShape": "{fileObjects:number,totalBytes:number,totalObjects:number,treeObjects:number}"
       },
       {
         "channel": "bash",
         "method": "list",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{processes:[],timestamp:number,type:\"list\"}"
       },
       {
         "channel": "hooks",
         "method": "hooks.getLog",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 5,
         "dataShape": "{configSnapshot:{events:[],runtimeEnabled:boolean,skippedRules:[],sources:[{disabled:boolean,exists:boolean,path:string,scope:string}]},entries:[],ruleStats:[],totalExecutions:number}"
       },
       {
@@ -1535,7 +1567,7 @@
         "channel": "hooks",
         "method": "hooks.getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 2,
         "dataShape": "{enabled:boolean}"
       },
       {
@@ -1549,43 +1581,43 @@
         "channel": "lsp",
         "method": "getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{mode:\"edit_write\",servers:[],state:string}"
       },
       {
         "channel": "lsp",
         "method": "getActiveLanguages",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 2,
         "dataShape": "{languages:[]}"
-      },
-      {
-        "channel": "memory",
-        "method": "learning.memory.list",
-        "outcome": "unanswered",
-        "error": "no channel reply within 1500ms",
-        "durationMs": 1501
-      },
-      {
-        "channel": "memory",
-        "method": "learning.memory.getStatus",
-        "outcome": "unanswered",
-        "error": "no channel reply within 1500ms",
-        "durationMs": 1503
       },
       {
         "channel": "learning",
         "method": "learning.getSnapshot",
         "outcome": "replied",
-        "durationMs": 3,
+        "durationMs": 14,
         "dataShape": "{candidates:[],config:{enabled:boolean,memory:{curatorMode:string,curatorSchedule:{enabled:boolean,intervalMinutes:number},extractMode:string,recallEnabled:boolean},skills:{curatorMode:string,curatorSchedule:{enabled:boolean,intervalMinutes:number},distillMode:string},version:number},dirs:{learningDir:string,memoryDir:string,skillsDir:string},memory:{diagnostics:[],entrypoint:{exists:boolean,kind:\"memory-index\",label:string,mtimeMs:number,path:string,size:number},files:[]},overview:{activeSkills:number,archivedSkills:number,disabledSkills:number,lastRunAt:null,memoryFiles:number,pendingCandidates:number,warnings:number},projectRoot:string,runs:[],skills:{diagnostics:[],items:[]},version:number}"
       },
       {
         "channel": "learning",
         "method": "learning.listCandidates",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 3,
         "dataShape": "{candidates:[]}"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.memory.list",
+        "outcome": "replied",
+        "durationMs": 9,
+        "dataShape": "{entrypointContent:string,files:[],memoryDir:string,type:\"list_result\"}"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.memory.getStatus",
+        "outcome": "replied",
+        "durationMs": 2,
+        "dataShape": "{dream:{lastRunAt:number},excludeKeywords:[],guardRules:{builtin:[{mode:\"contains\",pattern:string}|{mode:\"prefix\",pattern:string}],custom:[]},recentQueries:[],skipRules:{builtin:[{mode:\"exact\",pattern:string}|{mode:\"prefix\",pattern:string}],custom:[]}}"
       },
       {
         "channel": "goal",
@@ -1598,50 +1630,42 @@
         "channel": "goal",
         "method": "getPendingContract",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 2,
         "dataShape": "{hasPending:boolean}"
       },
       {
         "channel": "goal",
         "method": "getTaskReport",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{tasks:[]}"
       },
       {
         "channel": "goal",
         "method": "getTriggerHistory",
         "outcome": "replied",
-        "durationMs": 0,
-        "dataShape": "{triggers:[]}"
-      },
-      {
-        "channel": "goal",
-        "method": "checkToolStatus",
-        "outcome": "replied",
-        "error": "channelName or toolName is required",
         "durationMs": 1,
-        "dataShape": "{error:string,reachable:boolean}"
+        "dataShape": "{triggers:[]}"
       },
       {
         "channel": "rules-engine",
         "method": "getSnapshot",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{cacheTTL:number,conditionalCount:number,injectedRuleNames:[],lifecycleLog:[],loadedAt:number,matchHistory:[],rules:[],totalRules:number,type:\"snapshot\",unconditionalCount:number}"
       },
       {
         "channel": "coordinator",
         "method": "session_delegate_list",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 2,
         "dataShape": "{tasks:[]}"
       },
       {
         "channel": "remote-ssh",
         "method": "getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 3,
         "dataShape": "{configured:boolean,enabled:boolean}"
       },
       {
@@ -1655,7 +1679,7 @@
         "channel": "loop-scheduler",
         "method": "getStatus",
         "outcome": "replied",
-        "durationMs": 0,
+        "durationMs": 1,
         "dataShape": "{loops:[],type:\"status\"}"
       }
     ]

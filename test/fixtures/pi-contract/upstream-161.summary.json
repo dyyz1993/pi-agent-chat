@@ -4,7 +4,7 @@
     "name": "@earendil-works/pi-coding-agent",
     "version": "1.6.1"
   },
-  "startedAt": "2026-11-28T06:12:20.975Z",
+  "startedAt": "2026-11-28T09:11:13.950Z",
   "channelInventory": {
     "file-review": [
       "review.approvals",
@@ -54,18 +54,16 @@
       "getStatus",
       "lsp.setMode"
     ],
-    "memory": [
+    "learning": [
+      "learning.approveCandidate",
+      "learning.getSnapshot",
+      "learning.listCandidates",
       "learning.memory.addRule",
       "learning.memory.getStatus",
       "learning.memory.list",
       "learning.memory.markIrrelevant",
       "learning.memory.removeRule",
-      "learning.memory.userRemember"
-    ],
-    "learning": [
-      "learning.approveCandidate",
-      "learning.getSnapshot",
-      "learning.listCandidates",
+      "learning.memory.userRemember",
       "learning.rejectCandidate",
       "learning.runCurator",
       "learning.setConfig"
@@ -220,18 +218,6 @@
       "error": "not registered by any loaded extension (bridge hello)"
     },
     {
-      "channel": "memory",
-      "method": "learning.memory.list",
-      "outcome": "not-registered",
-      "error": "not registered by any loaded extension (bridge hello)"
-    },
-    {
-      "channel": "memory",
-      "method": "learning.memory.getStatus",
-      "outcome": "not-registered",
-      "error": "not registered by any loaded extension (bridge hello)"
-    },
-    {
       "channel": "learning",
       "method": "learning.getSnapshot",
       "outcome": "not-registered",
@@ -240,6 +226,18 @@
     {
       "channel": "learning",
       "method": "learning.listCandidates",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.memory.list",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.memory.getStatus",
       "outcome": "not-registered",
       "error": "not registered by any loaded extension (bridge hello)"
     },
@@ -264,12 +262,6 @@
     {
       "channel": "goal",
       "method": "getTriggerHistory",
-      "outcome": "not-registered",
-      "error": "not registered by any loaded extension (bridge hello)"
-    },
-    {
-      "channel": "goal",
-      "method": "checkToolStatus",
       "outcome": "not-registered",
       "error": "not registered by any loaded extension (bridge hello)"
     },
@@ -351,14 +343,14 @@
       "step": "text_turn",
       "type": "prompt",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 1,
       "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "get_messages",
       "type": "get_messages",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_messages\",data:{messages:[{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{limit:{..},offset:{..},path:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{command:{..},timeout:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{edits:{..},path:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{content:{..},path:{..}},required:[string],type:\"object\"}}]}|{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}]},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -366,7 +358,7 @@
       "type": "get_full_messages",
       "success": false,
       "error": "Unknown command: get_full_messages",
-      "durationMs": 1,
+      "durationMs": 0,
       "dataShape": "{command:\"get_full_messages\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -402,7 +394,7 @@
       "step": "session_stats",
       "type": "get_session_stats",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_session_stats\",data:{assistantMessages:number,contextUsage:{contextWindow:number,percent:number,tokens:number},cost:number,sessionFile:string,sessionId:string,tokens:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},toolCalls:number,toolResults:number,totalMessages:number,userMessages:number},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -434,7 +426,7 @@
       "type": "get_active_tools",
       "success": false,
       "error": "Unknown command: get_active_tools",
-      "durationMs": 1,
+      "durationMs": 0,
       "dataShape": "{command:\"get_active_tools\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -448,14 +440,14 @@
       "step": "tool_turn",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "tool_turn",
       "type": "prompt",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 4,
       "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -469,56 +461,56 @@
       "step": "follow_up_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 2,
       "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "follow_up_while_streaming",
       "type": "follow_up",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 3,
       "dataShape": "{command:\"follow_up\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 4,
       "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steer_while_streaming",
       "type": "steer",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 12,
       "dataShape": "{command:\"steer\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "prompt",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 6,
       "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "abort_while_streaming",
       "type": "abort",
       "success": true,
-      "durationMs": 2,
+      "durationMs": 3,
       "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -526,14 +518,14 @@
       "type": "get_queue",
       "success": false,
       "error": "Unknown command: get_queue",
-      "durationMs": 0,
+      "durationMs": 2,
       "dataShape": "{command:\"get_queue\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "steering_mode",
       "type": "set_steering_mode",
       "success": true,
-      "durationMs": 1,
+      "durationMs": 3,
       "dataShape": "{command:\"set_steering_mode\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -547,7 +539,7 @@
       "step": "auto_compaction",
       "type": "set_auto_compaction",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 4,
       "dataShape": "{command:\"set_auto_compaction\",id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -562,7 +554,7 @@
       "type": "get_tier_models",
       "success": false,
       "error": "Unknown command: get_tier_models",
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_tier_models\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -577,7 +569,7 @@
       "step": "direct_bash",
       "type": "bash",
       "success": true,
-      "durationMs": 4,
+      "durationMs": 10,
       "dataShape": "{command:\"bash\",data:{cancelled:boolean,exitCode:number,output:string,truncated:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -585,35 +577,35 @@
       "type": "fork",
       "success": false,
       "error": "Invalid entry ID for forking",
-      "durationMs": 1,
+      "durationMs": 0,
       "dataShape": "{command:\"fork\",error:string,id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "get_fork_messages",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_fork_messages\",data:{messages:[{entryId:string,text:string}]},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "clone",
       "success": true,
-      "durationMs": 15,
+      "durationMs": 17,
       "dataShape": "{command:\"clone\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "new_session",
       "success": true,
-      "durationMs": 10,
+      "durationMs": 12,
       "dataShape": "{command:\"new_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
       "step": "session_switching",
       "type": "switch_session",
       "success": true,
-      "durationMs": 10,
+      "durationMs": 12,
       "dataShape": "{command:\"switch_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
     },
     {
@@ -627,7 +619,7 @@
       "step": "state_after",
       "type": "get_state",
       "success": true,
-      "durationMs": 0,
+      "durationMs": 1,
       "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,sessionFile:string,sessionId:string,sessionName:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
     }
   ],
@@ -1047,20 +1039,20 @@
       ]
     },
     "firstSeenMs": {
-      "session_info_changed": 957,
-      "agent_start": 959,
-      "turn_start": 959,
-      "message_start": 959,
-      "message_end": 959,
-      "message_update": 1081,
-      "turn_end": 1082,
-      "agent_end": 1082,
-      "agent_settled": 1082,
-      "tool_execution_start": 2494,
-      "tool_execution_update": 2496,
-      "tool_execution_end": 2501,
-      "queue_update": 3959,
-      "bash_execution_update": 16575
+      "session_info_changed": 2096,
+      "agent_start": 2098,
+      "turn_start": 2098,
+      "message_start": 2098,
+      "message_end": 2098,
+      "message_update": 2302,
+      "turn_end": 2304,
+      "agent_end": 2304,
+      "agent_settled": 2304,
+      "tool_execution_start": 3349,
+      "tool_execution_update": 3356,
+      "tool_execution_end": 3375,
+      "queue_update": 4460,
+      "bash_execution_update": 14335
     }
   },
   "modelCalls": [
@@ -1070,6 +1062,9 @@
       "stream": true,
       "messageCount": 2,
       "toolCount": 4,
+      "userTexts": [
+        "hello"
+      ],
       "route": "text"
     },
     {
@@ -1078,6 +1073,10 @@
       "stream": true,
       "messageCount": 4,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
       "route": "toolcall"
     },
     {
@@ -1086,6 +1085,10 @@
       "stream": true,
       "messageCount": 6,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
       "route": "tool-result"
     },
     {
@@ -1094,6 +1097,11 @@
       "stream": true,
       "messageCount": 8,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60"
+      ],
       "route": "slow"
     },
     {
@@ -1102,6 +1110,12 @@
       "stream": true,
       "messageCount": 10,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up"
+      ],
       "route": "text"
     },
     {
@@ -1110,6 +1124,13 @@
       "stream": true,
       "messageCount": 12,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60"
+      ],
       "route": "slow"
     },
     {
@@ -1118,6 +1139,14 @@
       "stream": true,
       "messageCount": 14,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan"
+      ],
       "route": "text"
     },
     {
@@ -1126,6 +1155,15 @@
       "stream": true,
       "messageCount": 16,
       "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan",
+        "SLOW:400"
+      ],
       "route": "slow"
     }
   ],
@@ -1179,18 +1217,16 @@
         "getStatus",
         "lsp.setMode"
       ],
-      "memory": [
+      "learning": [
+        "learning.approveCandidate",
+        "learning.getSnapshot",
+        "learning.listCandidates",
         "learning.memory.addRule",
         "learning.memory.getStatus",
         "learning.memory.list",
         "learning.memory.markIrrelevant",
         "learning.memory.removeRule",
-        "learning.memory.userRemember"
-      ],
-      "learning": [
-        "learning.approveCandidate",
-        "learning.getSnapshot",
-        "learning.listCandidates",
+        "learning.memory.userRemember",
         "learning.rejectCandidate",
         "learning.runCurator",
         "learning.setConfig"
@@ -1345,18 +1381,6 @@
         "error": "not registered by any loaded extension (bridge hello)"
       },
       {
-        "channel": "memory",
-        "method": "learning.memory.list",
-        "outcome": "not-registered",
-        "error": "not registered by any loaded extension (bridge hello)"
-      },
-      {
-        "channel": "memory",
-        "method": "learning.memory.getStatus",
-        "outcome": "not-registered",
-        "error": "not registered by any loaded extension (bridge hello)"
-      },
-      {
         "channel": "learning",
         "method": "learning.getSnapshot",
         "outcome": "not-registered",
@@ -1365,6 +1389,18 @@
       {
         "channel": "learning",
         "method": "learning.listCandidates",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.memory.list",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.memory.getStatus",
         "outcome": "not-registered",
         "error": "not registered by any loaded extension (bridge hello)"
       },
@@ -1389,12 +1425,6 @@
       {
         "channel": "goal",
         "method": "getTriggerHistory",
-        "outcome": "not-registered",
-        "error": "not registered by any loaded extension (bridge hello)"
-      },
-      {
-        "channel": "goal",
-        "method": "checkToolStatus",
         "outcome": "not-registered",
         "error": "not registered by any loaded extension (bridge hello)"
       },
