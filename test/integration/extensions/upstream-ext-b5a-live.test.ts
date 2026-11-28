@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { waitForCondition } from "../../helpers/extensions/wait-for-condition";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -287,17 +288,11 @@ async function callWhenRegistered(
 }
 
 async function waitFor<T>(
-  fn: () => T | undefined | null | false,
+  fn: () => T | undefined | null | false | Promise<T | undefined | null | false>,
   timeoutMs: number,
   label: string,
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = fn();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  return waitForCondition(fn, timeoutMs, label);
 }
 
 interface DelegateCallRecord {

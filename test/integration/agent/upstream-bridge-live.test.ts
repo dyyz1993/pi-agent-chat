@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
 import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
+import { waitForCondition } from "../../helpers/extensions/wait-for-condition";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -137,17 +138,11 @@ async function callWhenRegistered(
 
 /** 轮询直到 fn 返回真值或超时。 */
 async function waitFor<T>(
-  fn: () => T | undefined | null,
+  fn: () => T | undefined | null | Promise<T | undefined | null>,
   timeoutMs: number,
   label: string,
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = fn();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  return waitForCondition(fn, timeoutMs, label);
 }
 
 /**

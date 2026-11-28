@@ -31,6 +31,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { UpstreamRpcClient } from "../../../src/shared/agent/upstream-backend/upstream-rpc-client";
 import { isolatedCliEnv } from "../../helpers/extensions/isolated-runtime-env";
+import { waitForCondition } from "../../helpers/extensions/wait-for-condition";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UPSTREAM_CLI = path.join(
@@ -296,17 +297,11 @@ async function callWhenRegistered(
 }
 
 async function waitFor<T>(
-  fn: () => T | undefined | null | false,
+  fn: () => T | undefined | null | false | Promise<T | undefined | null | false>,
   timeoutMs: number,
   label: string,
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = fn();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  return waitForCondition(fn, timeoutMs, label);
 }
 
 describe.skipIf(!UPSTREAM_AVAILABLE)(
@@ -319,6 +314,8 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
     let sessionPath: string;
     let client: UpstreamRpcClient;
     let bashId: string;
+    /** 测试里经 bash channel 观察到的后台目标进程 PID（收尾时按 PID 核对已退出）。 */
+    const bashChildPids: number[] = [];
 
     beforeAll(async () => {
       mock = await startMockModelServer();
@@ -374,16 +371,20 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
       for (const dir of workDirs.splice(0)) {
         rmSync(dir, { recursive: true, force: true });
       }
-      // 断言无残留 bash 子进程（bash-ext 的 sleep 目标进程应已被 kill 清掉）
-      let leftover = "";
-      try {
-        leftover = execSync("ps -eo pid=,command= | grep -E 'sleep 30' | grep -v grep || true", {
-          encoding: "utf8",
-        });
-      } catch {
-        leftover = "";
-      }
-      expect(leftover.trim()).toBe("");
+      // 断言无残留 bash 子进程：只核对测试自己记下的 PID（channel 事件里的 pid）。
+      // 不能用 `ps | grep sleep 30`——那会匹配到别的会话的 `sleep 300` 之类的进程
+      // （这台机器上同时有别的任务在跑），造成假失败，也绝不能据此去 kill。
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const stillAlive = bashChildPids.filter((pid) => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      expect(stillAlive).toEqual([]);
+      expect(bashChildPids.length).toBeGreaterThan(0);
       void spawnedPids;
     }, 60_000);
 
@@ -441,6 +442,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         );
         expect(bgEntry.bashId).toMatch(/^bash-/);
         expect(typeof bgEntry.pid).toBe("number");
+        bashChildPids.push(bgEntry.pid as number);
         bashId = bgEntry.bashId;
         const target = bgEntry as typeof bgEntry & { toolCallId: string };
         expect(target.toolCallId).toBeTypeOf("string");
