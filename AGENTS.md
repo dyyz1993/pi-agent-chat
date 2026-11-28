@@ -74,7 +74,11 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 
 - 远程 Agent/SSH/server attach 相关设计先读 `docs/architecture/remote-runtime-architecture-comparison.md`。
 - 该文档明确区分 `ssh-command`、`remote-agent-child`、`remote-server` 三种 runtime 边界，并对比 Claude Code `ssh` 与 OpenCode `serve/attach` 的配置、密钥、会话、记忆归属。
-- **当前状态**：SSH 远程 runtime 依赖的 fork 传输已随 fork 卸载删除，上游后端还没有远程传输——SSH 项目现在会显式报错；`docs/workflows/ssh-remote-runtime.md` 描述的是 fork 时代的操作流程，作为重建该能力时的参考，当前不可用。
+- **当前状态（上游后端）**：两种 SSH 运行时都在上游原装 pi 上重建了，但**只在本机用模拟 ssh 传输验证过**，真实主机链路待验收（步骤见 `docs/workflows/ssh-remote-runtime.md` 的状态横幅）。
+  - `remote-agent-child`：app 在本机监听一个 TCP 端口，`ssh -R` 反向转发给远端 CLI，扩展侧桥经 `PI_AGENT_CHAT_BRIDGE=tcp://…` 改走 TCP（本机仍是 fd 3，行为不变）；启动命令模板在 `upstream-remote-launch.ts`，bootstrap 把**上游 npm 包 + 依赖闭包 + 仓库 `extensions/`** 打包上传到 `<REMOTE_CHILD_REMOTE_RUNTIME_DIR>/children/upstream-<sha>/`（`src/sandbox/upstream-remote-bootstrap.ts`），启动前校验远端 node ≥ 22.19；Remote Resource Sync 策略照旧。集成测试：`test/integration/remote/upstream-remote-child-live.test.ts`（假 `ssh` 启动器 + 独立"远端根目录"）。
+  - `ssh-command`：`extensions/remote-ssh/`（channel `remote-ssh`：getStatus / configure / disable / testConnection / smokeTest，与 fork 契约一致）；启用时用上游官方工具工厂注入 remote operations **同名覆盖** read / write / edit / ls / find（schema 与返回形状同内置），grep 是自定义 execute，bash 走 bash-ext 既有的 provider 分支；`PI_RUNTIME_KIND=ssh-command` 让本机资源加载全关。
+  - **仍不可用**：fork 的 model-proxy 反代认证（fork 核心私有协议，上游没有）——远端 agent dir 要自配 auth / models；`SANDBOX_PROVIDER=ssh` / `sandbox-box` 两个沙箱提供方（`src/sandbox/providers/`，远端的 `sandbox-agent.js` 说的还是 fork 命令集、3 根 stdio 走不了桥）没有接到上游。
+  - 预览 / 文件读取边界不变：远程路径走 gateway 的 `/file` / `/fs` 映射到 SSH 读取，不给浏览器 `file://`。
 - 涉及会话历史、memory、plugins、auth proxy 的归属时，以架构对比文档为准。
 
 ### Remote runtime 产品语义
