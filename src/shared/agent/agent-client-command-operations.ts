@@ -1,6 +1,7 @@
 import { createLogger } from "../lib/logger";
 import {
   asAgentCommandClient,
+  callTypedAgentCommand,
   getResponseData,
   getResponseError,
   normalizeAgentList,
@@ -28,6 +29,16 @@ async function resolveManagedClient<TManaged extends ManagedClientLike>(
   return managed;
 }
 
+function warnAndLog<T>(fallback: T, label: string, sessionId: string) {
+  return (err: unknown): T => {
+    log.warn(`${label} error`, {
+      sessionId,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return fallback;
+  };
+}
+
 export async function getTierModelsOperation<TManaged extends ManagedClientLike>(options: {
   sessionId: string;
   getActiveManaged: (sessionId: string) => TManaged | null;
@@ -41,15 +52,16 @@ export async function getTierModelsOperation<TManaged extends ManagedClientLike>
   }
   managed ??= await options.ensureManagedClient(options.sessionId);
   if (!managed) return { models: {} };
+  const typed = await callTypedAgentCommand<Record<string, string>>(
+    managed.client,
+    "getTierModels",
+    [],
+  ).catch(warnAndLog(null, "getTierModels", options.sessionId));
+  if (typed === null) return { models: {} };
+  if (typed.ok) return { models: typed.value ?? {} };
   const response = await asAgentCommandClient(managed.client)
     .send({ type: "get_tier_models" })
-    .catch((err: unknown) => {
-      log.warn("getTierModels error", {
-        sessionId: options.sessionId,
-        err: err instanceof Error ? err.message : String(err),
-      });
-      return null;
-    });
+    .catch(warnAndLog(null, "getTierModels", options.sessionId));
   if (!response) return { models: {} };
   const data = getResponseData<{ models: Record<string, string> }>(response);
   return { models: data?.models ?? {} };
@@ -62,14 +74,22 @@ export async function setTierModelsOperation<TManaged extends ManagedClientLike>
 }): Promise<{ ok: boolean }> {
   const managed = options.getActiveManaged(options.sessionId);
   if (!managed) return { ok: false };
+  const warn = warnAndLog(undefined, "setTierModels", options.sessionId);
+  // 与 fork 的 set_tier_models 一样：失败只记日志，调用方以运行时为准
+  let typedHandled = false;
+  try {
+    const typed = await callTypedAgentCommand<void>(managed.client, "setTierModels", [
+      options.models,
+    ]);
+    typedHandled = typed.ok;
+  } catch (err: unknown) {
+    warn(err);
+    return { ok: true };
+  }
+  if (typedHandled) return { ok: true };
   await asAgentCommandClient(managed.client)
     .send({ type: "set_tier_models", models: options.models })
-    .catch((err: unknown) => {
-      log.warn("setTierModels error", {
-        sessionId: options.sessionId,
-        err: err instanceof Error ? err.message : String(err),
-      });
-    });
+    .catch(warn);
   return { ok: true };
 }
 
@@ -81,6 +101,8 @@ export async function getAgentsOperation<TManaged extends ManagedClientLike>(opt
   const managed = await resolveManagedClient(options);
   if (!managed) return { agents: [] };
   try {
+    const typed = await callTypedAgentCommand<AgentListItem[]>(managed.client, "getAgents", []);
+    if (typed.ok) return { agents: normalizeAgentList(typed.value ?? []) };
     const response = await asAgentCommandClient(managed.client).send({ type: "get_agents" });
     const data = getResponseData<{ agents: AgentListItem[] }>(response);
     return { agents: normalizeAgentList(data?.agents) };
@@ -106,6 +128,19 @@ export async function switchAgentOperation<TManaged extends ManagedClientLike>(o
 }> {
   const managed = await resolveManagedClient(options);
   if (!managed) throw new Error("No agent process for session");
+  const typed = await callTypedAgentCommand<{
+    agentName: string;
+    tools: string[];
+    tier?: string;
+    thinkingLevel?: string;
+  }>(managed.client, "switchAgent", [options.agentName]).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`switch_agent failed: ${message}`);
+  });
+  if (typed.ok) {
+    if (!typed.value) throw new Error("switch_agent returned no data");
+    return typed.value;
+  }
   const response = await asAgentCommandClient(managed.client).send({
     type: "switch_agent",
     agentName: options.agentName,
@@ -131,6 +166,12 @@ export async function getCurrentAgentOperation<TManaged extends ManagedClientLik
   const managed = await resolveManagedClient(options);
   if (!managed) return { agentName: null };
   try {
+    const typed = await callTypedAgentCommand<{ agentName: string }>(
+      managed.client,
+      "getCurrentAgent",
+      [],
+    );
+    if (typed.ok) return { agentName: typed.value?.agentName ?? null };
     const response = await asAgentCommandClient(managed.client).send({
       type: "get_current_agent",
     });
@@ -157,6 +198,20 @@ export async function getLatestAgentChangeOperation<TManaged extends ManagedClie
   const managed = await resolveManagedClient(options);
   if (!managed) return null;
   try {
+    const typed = await callTypedAgentCommand<{
+      agentName: string;
+      agentConfig?: unknown;
+      timestamp: string;
+    } | null>(managed.client, "getLatestAgentChange", []);
+    if (typed.ok) {
+      const change = typed.value ?? null;
+      if (!change) return null;
+      return {
+        agentName: change.agentName,
+        agentConfig: isRecord(change.agentConfig) ? change.agentConfig : undefined,
+        timestamp: change.timestamp,
+      };
+    }
     const response = await asAgentCommandClient(managed.client).send({
       type: "get_latest_agent_change",
     });
@@ -173,4 +228,8 @@ export async function getLatestAgentChangeOperation<TManaged extends ManagedClie
     });
     return null;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

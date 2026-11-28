@@ -435,10 +435,89 @@ async function main() {
     );
     await new Promise((r) => setTimeout(r, 500));
 
+    // ── fork 独有 RPC 经 __host 通道的 app 层全链路（handler → 适配器 → fd3 桥 →
+    //    extensions/_host）：这些是状态面板 / 设置面板 / 工具栏依赖的只读查询。──
+    const panelRpc = async (method, params = {}, check, detailOf) => {
+      const response = await rpc(ws, method, { sessionId, ...params });
+      const passed = !response.error && check(response.result);
+      ok(
+        `${method}${passed ? "" : " FAILED"}`,
+        passed,
+        response.error ? JSON.stringify(response.error).slice(0, 300) : detailOf(response.result),
+      );
+    };
+    await panelRpc(
+      "agent.getExtensions",
+      {},
+      (result) => Array.isArray(result?.extensions) && result.extensions.length >= 20,
+      (result) => `${result.extensions.length} extensions`,
+    );
+    await panelRpc(
+      "agent.getTools",
+      {},
+      (result) =>
+        Array.isArray(result?.tools) && result.tools.every((tool) => typeof tool.name === "string"),
+      (result) => `${result.tools.length} extension tools`,
+    );
+    await panelRpc(
+      "agent.getAllTools",
+      {},
+      (result) =>
+        Array.isArray(result?.tools) &&
+        ["read", "write", "bash"].every((name) => result.tools.some((tool) => tool.name === name)),
+      (result) => `${result.tools.length} tools`,
+    );
+    await panelRpc(
+      "agent.getActiveTools",
+      {},
+      (result) => Array.isArray(result?.toolNames) && result.toolNames.includes("bash"),
+      (result) => `${result.toolNames.length} active`,
+    );
+    await panelRpc(
+      "agent.getSkills",
+      {},
+      (result) => Array.isArray(result?.skills),
+      (result) => `${result.skills.length} skills`,
+    );
+    await panelRpc(
+      "agent.getAgents",
+      {},
+      (result) =>
+        Array.isArray(result?.agents) && result.agents.some((agent) => agent.name === "build"),
+      (result) => result.agents.map((agent) => agent.name).join(","),
+    );
+    await panelRpc(
+      "agent.getSettings",
+      { scope: "global" },
+      (result) => result !== null && typeof result === "object" && !Array.isArray(result),
+      (result) => `${Object.keys(result).length} keys`,
+    );
+    await panelRpc(
+      "agent.getMcpServers",
+      {},
+      (result) => Array.isArray(result?.servers),
+      (result) => `${result.servers.length} servers`,
+    );
+    await panelRpc(
+      "agent.getModifiedFiles",
+      {},
+      (result) => Array.isArray(result?.files),
+      (result) => `${result.files.length} modified files`,
+    );
+    await panelRpc(
+      "agent.getCommands",
+      {},
+      (result) =>
+        Array.isArray(result) &&
+        result.length > 0 &&
+        !result.some((command) => command.name === "__host_bootstrap"),
+      (result) => result.map((command) => command.name).join(","),
+    );
+
     const state = await rpc(ws, "agent.getState", { sessionId });
     ok(
-      "agent.getState idle + no permissionMode",
-      state.result?.isStreaming === false,
+      "agent.getState idle + permissionMode normal（来自权限扩展的 __app 通道）",
+      state.result?.isStreaming === false && state.result?.permissionMode === "normal",
       JSON.stringify(state.result),
     );
 

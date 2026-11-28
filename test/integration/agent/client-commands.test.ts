@@ -110,3 +110,101 @@ describe("agent client command operations", () => {
     expect(send).toHaveBeenCalledWith({ type: "get_latest_agent_change" });
   });
 });
+
+/**
+ * 上游后端的 UpstreamRpcClient 只有类型化方法、没有 send(command)。这几个操作以前
+ * 只发 fork 时代的原始命令，在上游后端上以 "send is not a function" 失败并被吞成空
+ * 结果（app 层 e2e 里 agent.getAgents 恒为空）。有类型化方法时必须走它。
+ */
+describe("agent client command operations with a typed runtime client (no send)", () => {
+  function makeTypedManaged(overrides: Record<string, unknown> = {}) {
+    const client = {
+      getTierModels: vi.fn().mockResolvedValue({ fast: "p/f", pro: "p/p", max: "p/m" }),
+      setTierModels: vi.fn().mockResolvedValue(undefined),
+      getAgents: vi.fn().mockResolvedValue([
+        { name: "build", source: "builtin", filePath: "" },
+        {
+          name: "reviewer",
+          description: "reviews",
+          source: "project",
+          filePath: "/agents/reviewer.md",
+        },
+      ]),
+      switchAgent: vi
+        .fn()
+        .mockResolvedValue({ agentName: "reviewer", tools: ["read"], tier: "pro" }),
+      getCurrentAgent: vi.fn().mockResolvedValue({ agentName: "reviewer" }),
+      getLatestAgentChange: vi.fn().mockResolvedValue({
+        agentName: "reviewer",
+        agentConfig: { tier: "pro" },
+        timestamp: "2026-11-28T00:00:00.000Z",
+      }),
+      ...overrides,
+    };
+    return { client };
+  }
+  const access = (managed: { client: unknown }) => ({
+    sessionId: "sess-1",
+    getActiveManaged: () => managed,
+    ensureManagedClient: vi.fn(),
+  });
+
+  it("reads agents, the current agent and the latest change through the typed methods", async () => {
+    const managed = makeTypedManaged();
+
+    await expect(getAgentsOperation(access(managed))).resolves.toEqual({
+      agents: [
+        { name: "build", source: "builtin", filePath: "" },
+        {
+          name: "reviewer",
+          description: "reviews",
+          source: "project",
+          filePath: "/agents/reviewer.md",
+        },
+      ],
+    });
+    await expect(getCurrentAgentOperation(access(managed))).resolves.toEqual({
+      agentName: "reviewer",
+    });
+    await expect(getLatestAgentChangeOperation(access(managed))).resolves.toEqual({
+      agentName: "reviewer",
+      agentConfig: { tier: "pro" },
+      timestamp: "2026-11-28T00:00:00.000Z",
+    });
+    await expect(
+      switchAgentOperation({ ...access(managed), agentName: "reviewer" }),
+    ).resolves.toEqual({ agentName: "reviewer", tools: ["read"], tier: "pro" });
+    expect((managed.client.switchAgent as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([
+      "reviewer",
+    ]);
+  });
+
+  it("maps a typed switchAgent rejection to the switch_agent failed error", async () => {
+    const managed = makeTypedManaged({
+      switchAgent: vi
+        .fn()
+        .mockRejectedValue(new Error("upstream backend: switchAgent not implemented")),
+    });
+    await expect(
+      switchAgentOperation({ ...access(managed), agentName: "reviewer" }),
+    ).rejects.toThrow(/switch_agent failed: .*switchAgent not implemented/);
+  });
+
+  it("reads and writes tier models through the typed methods", async () => {
+    const managed = makeTypedManaged();
+    await expect(getTierModelsOperation({ ...access(managed), retryDelayMs: 0 })).resolves.toEqual({
+      models: { fast: "p/f", pro: "p/p", max: "p/m" },
+    });
+    await expect(
+      setTierModelsOperation({ ...access(managed), models: { pro: "p/other" } }),
+    ).resolves.toEqual({ ok: true });
+    expect((managed.client.setTierModels as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([
+      { pro: "p/other" },
+    ]);
+  });
+
+  it("returns a null latest change when the typed method resolves null", async () => {
+    const managed = makeTypedManaged({ getLatestAgentChange: vi.fn().mockResolvedValue(null) });
+    await expect(getLatestAgentChangeOperation(access(managed))).resolves.toBeNull();
+  });
+});
