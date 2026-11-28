@@ -338,7 +338,7 @@ ls -la "$INSTALL_DIR/" | head -10
 # ═══════════════════════════════════════════════
 info "Step 4/7: 生成配置文件..."
 
-CLI_PATH="$INSTALL_DIR/node_modules/@dyyz1993/pi-coding-agent/dist/cli.js"
+CLI_PATH="$INSTALL_DIR/node_modules/@earendil-works/pi-coding-agent/dist/cli.js"
 
 cat > "$INSTALL_DIR/.env" << EOF
 # PiAgentChat Web Server 配置（自动生成）
@@ -350,7 +350,7 @@ PORT=$PORT
 # API 认证令牌
 AUTH_TOKEN=$AUTH_TOKEN
 
-# pi CLI 路径（随包自带,无需修改）
+# pi CLI 路径（可选;随包自带,app 内置同款缺省解析,无需修改）
 PI_CLI_PATH=$CLI_PATH
 
 # Agent 配置目录（默认 ~/.pi/agent,包含 auth.json/models.json）

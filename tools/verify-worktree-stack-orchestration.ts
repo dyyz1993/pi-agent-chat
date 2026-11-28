@@ -9,7 +9,6 @@ const execFileAsync = promisify(execFile);
 
 interface Options {
   projectPath: string;
-  forkPath: string;
   apiPort: number;
   webPort: number;
   keepTemp: boolean;
@@ -52,14 +51,8 @@ function getOptions(): Options {
   const projectPath = resolve(
     typeof raw["project-path"] === "string" ? raw["project-path"] : process.cwd(),
   );
-  const forkPath = resolve(
-    typeof raw["fork-path"] === "string"
-      ? raw["fork-path"]
-      : join(projectPath, "..", "pi-momo-fork"),
-  );
   return {
     projectPath,
-    forkPath,
     apiPort: asNumber(raw["api-port"], 3102),
     webPort: asNumber(raw["web-port"], 5175),
     keepTemp: raw["keep-temp"] === true,
@@ -114,7 +107,6 @@ function createMockServer() {
 async function main(): Promise<void> {
   const options = getOptions();
   assert(existsSync(options.projectPath), `Project path does not exist: ${options.projectPath}`);
-  assert(existsSync(options.forkPath), `Fork path does not exist: ${options.forkPath}`);
 
   const tempRoot = mkdtempSync(join(tmpdir(), "pi-worktree-stack-verify-"));
   const piHome = join(tempRoot, ".pi");
@@ -140,8 +132,6 @@ async function main(): Promise<void> {
     const stackId = getWorktreeStackId(options.projectPath);
     const configDir = join(stateDir, stackId);
     const agentDir = join(configDir, "agent");
-    const agentCliPath = join(options.forkPath, "packages/coding-agent", "dist", "cli.js");
-    const forkBranch = await gitBranch(options.forkPath);
     const appBranch = await gitBranch(options.projectPath);
     const registryFile = join(registryDir, `${stackId}.env`);
     const manifestPath = join(configDir, "manifest.json");
@@ -153,7 +143,7 @@ async function main(): Promise<void> {
         "-lc",
         [
           `source ${shQuote(scriptPath)}`,
-          `wt_write_registry ${shQuote(options.projectPath)} ${options.apiPort} ${options.webPort} ${shQuote(configDir)} ${shQuote(options.forkPath)} ${shQuote(options.forkPath)} ${shQuote(forkBranch)} ${shQuote(agentCliPath)} ${shQuote(agentDir)}`,
+          `wt_write_registry ${shQuote(options.projectPath)} ${options.apiPort} ${options.webPort} ${shQuote(configDir)} ${shQuote(agentDir)}`,
         ].join("\n"),
       ],
       {
@@ -172,8 +162,7 @@ async function main(): Promise<void> {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 
     assert(registry.APP_PATH === options.projectPath, "Registry APP_PATH mismatch");
-    assert(registry.AGENT_WORKTREE_PATH === options.forkPath, "Registry AGENT_WORKTREE_PATH mismatch");
-    assert(registry.AGENT_CLI_PATH === agentCliPath, "Registry AGENT_CLI_PATH mismatch");
+    assert(registry.AGENT_DIR === agentDir, "Registry AGENT_DIR mismatch");
     assert(Number(registry.API_PORT) === options.apiPort, "Registry API_PORT mismatch");
     assert(Number(registry.VITE_PORT) === options.webPort, "Registry VITE_PORT mismatch");
     checks.push({
@@ -184,18 +173,14 @@ async function main(): Promise<void> {
     assert(manifest.id === stackId, "Manifest stack id mismatch");
     assert(manifest.appConfigDir === configDir, "Manifest appConfigDir mismatch");
     assert(manifest.agentDir === agentDir, "Manifest agentDir mismatch");
-    assert(manifest.runtime?.piCliPath === agentCliPath, "Manifest piCliPath mismatch");
+    assert(manifest.runtime?.piCliPath === "", "Manifest piCliPath should stay empty (bundled CLI default)");
     assert(manifest.repos?.[0]?.worktreePath === options.projectPath, "Manifest app repo mismatch");
-    assert(
-      manifest.repos?.find((entry: { role: string }) => entry.role === "runtime-fork")?.worktreePath ===
-        options.forkPath,
-      "Manifest runtime fork repo mismatch",
-    );
+    assert(manifest.repos?.length === 1, "Manifest should contain only the app repo");
     assert(Array.isArray(manifest.orchestration?.batches), "Manifest orchestration missing batches");
     assert(manifest.orchestration.batches.length === 0, "Manifest should start with empty batches");
     checks.push({
       name: "manifest seed shape",
-      detail: `${manifestPath} -> app ${appBranch}, fork ${forkBranch}`,
+      detail: `${manifestPath} -> app ${appBranch}`,
     });
 
     const { register } = await import("../src/shared/handlers/project");
@@ -234,10 +219,10 @@ async function main(): Promise<void> {
       upsertIssues: [
         {
           id: "issue-runtime",
-          title: "Patch paired fork flow",
+          title: "Patch app runtime adapter flow",
           status: "ready",
           priority: "high",
-          repo: "both",
+          repo: "app",
           batchId: "batch-runtime",
         },
       ],
@@ -248,7 +233,7 @@ async function main(): Promise<void> {
           status: "assigned",
           issueId: "issue-runtime",
           sessionId: "worker-session-verify",
-          repo: "both",
+          repo: "app",
           branch: appBranch,
           worktreePath: options.projectPath,
         },
@@ -344,24 +329,21 @@ async function main(): Promise<void> {
     assert(context.manifestPath === manifestPath, "Execution context manifestPath mismatch");
     assert(context.batch?.status === "done", "Batch should be done at the end");
     assert(context.issue?.status === "done", "Issue should be done at the end");
-    assert(context.issue?.repo === "both", "Issue repo should stay both");
+    assert(context.issue?.repo === "app", "Issue repo should stay app");
     assert(context.worker?.status === "done", "Worker should be done at the end");
     assert(context.worker?.sessionId === "worker-session-verify", "Worker session id mismatch");
     assert(context.appRepo?.worktreePath === options.projectPath, "Execution context app repo mismatch");
-    assert(context.runtimeForkRepo?.worktreePath === options.forkPath, "Execution context runtime fork mismatch");
+    assert(context.runtimeForkRepo === null, "Execution context should have no runtime fork repo");
     assert(context.apiService?.port === options.apiPort, "Execution context api port mismatch");
     assert(context.webService?.port === options.webPort, "Execution context web port mismatch");
-    assert(
-      context.targetRepoRoles.join(",") === "app,runtime-fork",
-      "Execution context targetRepoRoles mismatch",
-    );
+    assert(context.targetRepoRoles.join(",") === "app", "Execution context targetRepoRoles mismatch");
     assert(
       context.targetAppWorktreePath === options.projectPath,
       "Execution context target app worktree mismatch",
     );
     assert(
-      context.targetRuntimeForkWorktreePath === options.forkPath,
-      "Execution context target runtime fork worktree mismatch",
+      context.targetRuntimeForkWorktreePath === null,
+      "Execution context target runtime fork worktree should be null",
     );
     checks.push({
       name: "execution context resolution",
@@ -374,7 +356,6 @@ async function main(): Promise<void> {
         {
           tempRoot,
           projectPath: options.projectPath,
-          forkPath: options.forkPath,
           manifestPath,
           registryFile,
           checks,

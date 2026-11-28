@@ -36,7 +36,8 @@ PiAgentChat 启动脚本
 环境变量:
   PORT              Web 服务器端口（默认: 3100）
   AUTH_TOKEN        API 认证令牌（Web 模式必需）
-  PI_CLI_PATH       pi CLI 二进制路径（Web 模式必需）
+  PI_CLI_PATH       pi CLI 二进制路径（可选;缺省用 app 根
+                    node_modules/@earendil-works/pi-coding-agent/dist/cli.js）
   PI_CODING_AGENT_DIR  Agent 配置目录
 
 桌面端:

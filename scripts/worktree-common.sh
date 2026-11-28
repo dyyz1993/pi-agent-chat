@@ -11,7 +11,6 @@ PI_HOME="${PI_HOME:-${HOME}/.pi}"
 PI_CHAT_HOME="${PI_CHAT_HOME:-${PI_HOME}/chat}"
 PI_WORKTREE_STATE_DIR="${PI_WORKTREE_STATE_DIR:-${PI_CHAT_HOME}/worktrees}"
 WORKTREE_REGISTRY_ROOT="${PI_WORKTREE_REGISTRY_DIR:-${PI_WORKTREE_STATE_DIR}/registry}"
-DEFAULT_AGENT_SOURCE_ROOT="${PI_MOMO_FORK_ROOT:-/Users/xuyingzhou/Project/temporary/pi-momo-fork}"
 PI_WORKTREE_ROOT="${PI_WORKTREE_ROOT:-${HOME}/.pi/worktrees}"
 
 wt_now() {
@@ -149,11 +148,7 @@ wt_write_stack_manifest() {
   local api_port="$2"
   local vite_port="$3"
   local config_dir="$4"
-  local agent_source_root="${5:-}"
-  local agent_worktree_path="${6:-}"
-  local agent_branch="${7:-}"
-  local agent_cli_path="${8:-}"
-  local agent_dir="${9:-}"
+  local agent_dir="${5:-}"
   local id app_name app_branch app_repo_root manifest_path
   id=$(wt_id_for_path "$app_path")
   app_name=$(basename "$app_path")
@@ -162,7 +157,7 @@ wt_write_stack_manifest() {
   manifest_path="$config_dir/manifest.json"
 
   mkdir -p "$config_dir"
-  node - "$manifest_path" "$id" "$app_name" "$app_path" "$app_repo_root" "$app_branch" "$api_port" "$vite_port" "$config_dir" "$agent_dir" "$agent_source_root" "$agent_worktree_path" "$agent_branch" "$agent_cli_path" <<'NODE'
+  node - "$manifest_path" "$id" "$app_name" "$app_path" "$app_repo_root" "$app_branch" "$api_port" "$vite_port" "$config_dir" "$agent_dir" <<'NODE'
 const fs = require("fs");
 const path = require("path");
 
@@ -177,10 +172,6 @@ const [
   vitePort,
   configDir,
   agentDir,
-  agentSourceRoot,
-  agentWorktreePath,
-  agentBranch,
-  agentCliPath,
 ] = process.argv.slice(2);
 
 const now = new Date().toISOString();
@@ -193,16 +184,6 @@ const repos = [
     branch: appBranch,
   },
 ];
-
-if (agentWorktreePath) {
-  repos.push({
-    name: path.basename(agentWorktreePath),
-    role: "runtime-fork",
-    repoPath: agentSourceRoot || agentWorktreePath,
-    worktreePath: agentWorktreePath,
-    branch: agentBranch || "",
-  });
-}
 
 const services = [
   {
@@ -234,8 +215,11 @@ const manifest = {
   services,
   appConfigDir: configDir,
   agentDir,
+  // Schema field kept for the app-side manifest reader; the runtime CLI path
+  // is no longer derived per-stack (PI_CLI_PATH is an optional override that
+  // defaults to the app's bundled @earendil-works/pi-coding-agent).
   runtime: {
-    piCliPath: agentCliPath || "",
+    piCliPath: "",
   },
   orchestration: {
     leaderSessionId: null,
@@ -265,11 +249,7 @@ wt_write_registry() {
   local api_port="$2"
   local vite_port="$3"
   local config_dir="$4"
-  local agent_source_root="${5:-}"
-  local agent_worktree_path="${6:-}"
-  local agent_branch="${7:-}"
-  local agent_cli_path="${8:-}"
-  local agent_dir="${9:-}"
+  local agent_dir="${5:-}"
   local id
   id=$(wt_id_for_path "$app_path")
 
@@ -283,21 +263,16 @@ API_PORT=$api_port
 VITE_PORT=$vite_port
 CONFIG_DIR=$config_dir
 AGENT_DIR=$agent_dir
-AGENT_SOURCE_ROOT=$agent_source_root
-AGENT_WORKTREE_PATH=$agent_worktree_path
-AGENT_BRANCH=$agent_branch
-AGENT_CLI_PATH=$agent_cli_path
 UPDATED_AT=$(wt_now)
 EOF
-  wt_write_stack_manifest "$app_path" "$api_port" "$vite_port" "$config_dir" "$agent_source_root" "$agent_worktree_path" "$agent_branch" "$agent_cli_path" "$agent_dir"
+  wt_write_stack_manifest "$app_path" "$api_port" "$vite_port" "$config_dir" "$agent_dir"
 }
 
 wt_write_app_env() {
   local main_env="$1"
   local target_env="$2"
   local api_port="$3"
-  local agent_cli_path="${4:-}"
-  local agent_dir="${5:-}"
+  local agent_dir="${4:-}"
   local main_port
   main_port=$(wt_main_port "$main_env")
 
@@ -306,16 +281,28 @@ wt_write_app_env() {
   echo "# worktree: generated from $(basename "$(dirname "$main_env")") at $(wt_now)" >> "${target_env}.tmp"
   echo "# worktree: main PORT=${main_port}" >> "${target_env}.tmp"
   echo "PORT=${api_port}" >> "${target_env}.tmp"
-  if [ -n "$agent_cli_path" ]; then
-    echo "PI_CLI_PATH=${agent_cli_path}" >> "${target_env}.tmp"
-  fi
   if [ -n "$agent_dir" ]; then
     echo "PI_CODING_AGENT_DIR=${agent_dir}" >> "${target_env}.tmp"
   fi
   # .env 每次都从主仓重新生成：只对这套栈生效的运行时开关不能被冲掉，
-  # 从现有 worktree .env 里原样带回。
+  # 从现有 worktree .env 里原样带回。fork 后端已删除（默认 upstream），
+  # 旧值 PI_BACKEND=pi 现在是非法值，回带时丢弃并留注释；
+  # 旧 PI_CLI_PATH 指向已卸载的 fork dist，同样丢弃（缺省解析已内置）。
   if [ -f "$target_env" ]; then
-    grep -E '^(PI_BACKEND|PI_WARM_POOL)=' "$target_env" 2>/dev/null >> "${target_env}.tmp"
+    grep -E '^PI_WARM_POOL=' "$target_env" 2>/dev/null >> "${target_env}.tmp"
+    local inherited_backend inherited_cli
+    inherited_backend=$(grep -E '^PI_BACKEND=' "$target_env" 2>/dev/null | tail -1 | cut -d= -f2- || true)
+    if [ -n "$inherited_backend" ]; then
+      if [ "$inherited_backend" = "pi" ]; then
+        echo "# worktree: dropped legacy PI_BACKEND=pi (fork backend removed; default is upstream)" >> "${target_env}.tmp"
+      else
+        echo "PI_BACKEND=${inherited_backend}" >> "${target_env}.tmp"
+      fi
+    fi
+    inherited_cli=$(grep -E '^PI_CLI_PATH=' "$target_env" 2>/dev/null | tail -1 | cut -d= -f2- || true)
+    if [ -n "$inherited_cli" ]; then
+      echo "# worktree: dropped legacy PI_CLI_PATH=${inherited_cli} (fork CLI removed; default resolution is built in)" >> "${target_env}.tmp"
+    fi
   fi
   mv "${target_env}.tmp" "$target_env"
 }
@@ -418,96 +405,27 @@ wt_load_env_file() {
 
 wt_prepare_app_deps() {
   local worktree_path="$1"
-  local source_yalc="$2"
-  local source_node_modules="$3"
-  local strategy="$4"
+  local source_node_modules="$2"
+  local strategy="$3"
 
   case "$strategy" in
     install)
-      [ -d "$source_yalc" ] && cp -R "$source_yalc" "$worktree_path/.yalc"
       (cd "$worktree_path" && bun install)
       ;;
     skip)
       ;;
     link|*)
-      [ -d "$source_yalc" ] && ln -sfn "$source_yalc" "$worktree_path/.yalc"
       [ -d "$source_node_modules" ] && ln -sfn "$source_node_modules" "$worktree_path/node_modules"
       cat > "$worktree_path/.worktree-deps.json" <<EOF
 {
   "strategy": "symlink",
   "source": "$source_node_modules",
   "createdAt": "$(wt_now)",
-  "note": "Remove node_modules and .yalc, then run bun install if this worktree changes package dependencies."
+  "note": "Remove node_modules, then run bun install if this worktree changes package dependencies."
 }
 EOF
       ;;
   esac
-}
-
-wt_default_agent_worktree_path() {
-  local app_path="$1"
-  local branch="$2"
-  local source_root="$3"
-  local source_name branch_slug
-  source_name=$(basename "$source_root")
-  branch_slug=$(wt_sanitize "$branch")
-
-  printf "%s/%s-%s" "$PI_WORKTREE_ROOT" "$source_name" "$branch_slug"
-}
-
-wt_prepare_agent_deps() {
-  local source_root="$1"
-  local agent_root="$2"
-  local strategy="$3"
-  local source_pkg="$source_root/packages/coding-agent"
-  local agent_pkg="$agent_root/packages/coding-agent"
-
-  case "$strategy" in
-    install)
-      (cd "$agent_root" && npm install) >&2
-      ;;
-    skip)
-      ;;
-    link|*)
-      [ -d "$source_root/node_modules" ] && ln -sfn "$source_root/node_modules" "$agent_root/node_modules"
-      [ -d "$source_pkg/node_modules" ] && ln -sfn "$source_pkg/node_modules" "$agent_pkg/node_modules"
-      ;;
-  esac
-}
-
-wt_setup_agent_worktree() {
-  local source_root="$1"
-  local agent_branch="$2"
-  local agent_path="$3"
-  local deps_strategy="$4"
-  local build_agent="$5"
-  local agent_pkg="$agent_path/packages/coding-agent"
-
-  [ -d "$source_root/.git" ] || {
-    echo "Agent source is not a git repository: $source_root" >&2
-    return 1
-  }
-  [ -f "$source_root/packages/coding-agent/package.json" ] || {
-    echo "Agent source missing packages/coding-agent/package.json: $source_root" >&2
-    return 1
-  }
-
-  if [ ! -d "$agent_path" ]; then
-    mkdir -p "$(dirname "$agent_path")"
-    if git -C "$source_root" show-ref --verify --quiet "refs/heads/${agent_branch}"; then
-      git -C "$source_root" worktree add "$agent_path" "$agent_branch" >&2
-    else
-      git -C "$source_root" worktree add -b "$agent_branch" "$agent_path" >&2
-    fi
-  fi
-
-  wt_prepare_agent_deps "$source_root" "$agent_path" "$deps_strategy"
-
-  if [ "$build_agent" = "true" ]; then
-    npm --prefix "$agent_pkg" run build >&2
-  fi
-
-  printf "%s/dist/cli.js" "$agent_pkg"
 }
 
 wt_stop_existing_dev() {

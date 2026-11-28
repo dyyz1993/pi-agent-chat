@@ -1,6 +1,6 @@
 #!/bin/bash
 # scripts/worktree-create.sh
-# Create an isolated pi-agent-chat worktree, with optional paired pi-momo-fork worktree.
+# Create an isolated pi-agent-chat app worktree with its own ports and config.
 
 set -e
 
@@ -40,24 +40,16 @@ App options:
   --dev                 Generate .env, allocate ports, and register the worktree.
   --start               Start after setup. Implies --dev.
   --code                Open VS Code after setup.
-  --link                Link app .yalc and node_modules from the main repo. Default for --dev.
-  --install             Copy app .yalc and run bun install.
+  --link                Link node_modules from the main repo. Default for --dev.
+  --install             Run bun install in the worktree.
   --skip-deps           Do not prepare app dependencies.
 
-Paired coding-agent fork options:
-  --with-agent-fork     Create/reuse a paired pi-momo-fork worktree and point PI_CLI_PATH to it.
-  --agent-source <dir>  Source pi-momo-fork repo. Default: $DEFAULT_AGENT_SOURCE_ROOT
-  --agent-path <dir>    Target paired fork worktree path.
-  --agent-branch <name> Branch for paired fork. Default: same as app branch.
-  --agent-link          Link agent node_modules from source fork. Default.
-  --agent-install       Run npm install in paired fork.
-  --agent-skip-deps     Do not prepare agent dependencies.
-  --agent-build         Build packages/coding-agent. Default with --with-agent-fork.
-  --no-agent-build      Skip agent build.
+The pi runtime (@earendil-works/pi-coding-agent) is a normal npm dependency of
+the app; PI_CLI_PATH is an optional override and defaults to the bundled CLI.
 
 Examples:
-  ./scripts/worktree-create.sh ui-dark --dev --with-agent-fork
-  ./scripts/worktree-create.sh ui-dark --dev --start --with-agent-fork --agent-install
+  ./scripts/worktree-create.sh ui-dark --dev
+  ./scripts/worktree-create.sh ui-dark --dev --start --install
 EOF
 }
 
@@ -86,12 +78,6 @@ OPEN_CODE=false
 APP_DEPS_STRATEGY=""
 SETUP_DEV=false
 START_NOW=false
-WITH_AGENT_FORK=false
-AGENT_SOURCE_ROOT="$DEFAULT_AGENT_SOURCE_ROOT"
-AGENT_PATH=""
-AGENT_BRANCH=""
-AGENT_DEPS_STRATEGY="link"
-AGENT_BUILD=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -102,18 +88,6 @@ while [ $# -gt 0 ]; do
     --skip-deps) APP_DEPS_STRATEGY="skip"; shift ;;
     --dev) SETUP_DEV=true; [ -z "$APP_DEPS_STRATEGY" ] && APP_DEPS_STRATEGY="link"; shift ;;
     --start) START_NOW=true; SETUP_DEV=true; [ -z "$APP_DEPS_STRATEGY" ] && APP_DEPS_STRATEGY="link"; shift ;;
-    --with-agent-fork) WITH_AGENT_FORK=true; shift ;;
-    --agent-source) AGENT_SOURCE_ROOT="$2"; shift 2 ;;
-    --agent-source=*) AGENT_SOURCE_ROOT="${1#*=}"; shift ;;
-    --agent-path) AGENT_PATH="$2"; shift 2 ;;
-    --agent-path=*) AGENT_PATH="${1#*=}"; shift ;;
-    --agent-branch) AGENT_BRANCH="$2"; shift 2 ;;
-    --agent-branch=*) AGENT_BRANCH="${1#*=}"; shift ;;
-    --agent-link) AGENT_DEPS_STRATEGY="link"; shift ;;
-    --agent-install) AGENT_DEPS_STRATEGY="install"; shift ;;
-    --agent-skip-deps) AGENT_DEPS_STRATEGY="skip"; shift ;;
-    --agent-build) AGENT_BUILD="true"; shift ;;
-    --no-agent-build) AGENT_BUILD="false"; shift ;;
     --*|-) err "Unknown option: $1" ;;
     *)
       if [ -z "$BRANCH" ]; then
@@ -128,18 +102,14 @@ done
 
 [ -n "$BRANCH" ] || { usage; exit 1; }
 [ -n "$APP_DEPS_STRATEGY" ] || APP_DEPS_STRATEGY="prompt"
-[ -n "$AGENT_BRANCH" ] || AGENT_BRANCH="$BRANCH"
-[ -n "$AGENT_BUILD" ] || { [ "$WITH_AGENT_FORK" = true ] && AGENT_BUILD="true" || AGENT_BUILD="false"; }
 
 WORKTREE_SLUG=$(wt_sanitize "$BRANCH")
 WORKTREE_PATH="${PI_WORKTREE_ROOT}/$(basename ${REPO_ROOT})-${WORKTREE_SLUG}"
-MAIN_YALC="$REPO_ROOT/.yalc"
 MAIN_NM="$REPO_ROOT/node_modules"
 MAIN_ENV="$REPO_ROOT/.env"
 
 [ -f "$MAIN_ENV" ] || err "Main repo missing .env: $MAIN_ENV"
 [ -d "$MAIN_NM" ] || warn "Main repo missing node_modules. --link will not work until dependencies exist."
-[ -d "$MAIN_YALC" ] || warn "Main repo missing .yalc. Local packages may not be available."
 [ ! -d "$WORKTREE_PATH" ] || err "Path already exists: $WORKTREE_PATH"
 
 header "Create App Worktree"
@@ -152,8 +122,8 @@ cd "$WORKTREE_PATH"
 
 if [ "$APP_DEPS_STRATEGY" = "prompt" ]; then
   header "App Dependencies"
-  echo "  [L] Link .yalc and node_modules from main repo (fast, shared deps)"
-  echo "  [I] Copy .yalc and run bun install (more isolated)"
+  echo "  [L] Link node_modules from main repo (fast, shared deps)"
+  echo "  [I] Run bun install in this worktree (more isolated)"
   echo "  [S] Skip dependency setup"
   prompt "  Choice [L/i/s]: " APP_CHOICE
   case "$(echo "${APP_CHOICE:-L}" | tr '[:upper:]' '[:lower:]')" in
@@ -164,27 +134,8 @@ if [ "$APP_DEPS_STRATEGY" = "prompt" ]; then
 fi
 
 header "App Dependencies"
-wt_prepare_app_deps "$WORKTREE_PATH" "$MAIN_YALC" "$MAIN_NM" "$APP_DEPS_STRATEGY"
+wt_prepare_app_deps "$WORKTREE_PATH" "$MAIN_NM" "$APP_DEPS_STRATEGY"
 ok "App dependency strategy: $APP_DEPS_STRATEGY"
-
-AGENT_CLI_PATH=""
-if [ "$WITH_AGENT_FORK" = true ]; then
-  header "Paired Agent Fork"
-  AGENT_SOURCE_ROOT=$(cd "$AGENT_SOURCE_ROOT" && pwd)
-  [ -n "$AGENT_PATH" ] || AGENT_PATH=$(wt_default_agent_worktree_path "$WORKTREE_PATH" "$BRANCH" "$AGENT_SOURCE_ROOT")
-
-  if [ -n "$(git -C "$AGENT_SOURCE_ROOT" status --porcelain 2>/dev/null)" ]; then
-    warn "Agent source has uncommitted changes. The paired worktree is created from git commits, not dirty files."
-  fi
-
-  echo "  source: ${CYAN}${AGENT_SOURCE_ROOT}${NC}"
-  echo "  path:   ${CYAN}${AGENT_PATH}${NC}"
-  echo "  branch: ${CYAN}${AGENT_BRANCH}${NC}"
-  echo "  deps:   ${CYAN}${AGENT_DEPS_STRATEGY}${NC}"
-  echo "  build:  ${CYAN}${AGENT_BUILD}${NC}"
-  AGENT_CLI_PATH=$(wt_setup_agent_worktree "$AGENT_SOURCE_ROOT" "$AGENT_BRANCH" "$AGENT_PATH" "$AGENT_DEPS_STRATEGY" "$AGENT_BUILD")
-  ok "PI_CLI_PATH will use $AGENT_CLI_PATH"
-fi
 
 API_PORT=""
 VITE_PORT=""
@@ -198,14 +149,13 @@ if [ "$SETUP_DEV" = true ]; then
   CONFIG_DIR=$(wt_app_config_dir "$WORKTREE_PATH")
   AGENT_DIR="$CONFIG_DIR/agent"
 
-  wt_write_app_env "$MAIN_ENV" "$WORKTREE_PATH/.env" "$API_PORT" "$AGENT_CLI_PATH" "$AGENT_DIR"
-  wt_write_registry "$WORKTREE_PATH" "$API_PORT" "$VITE_PORT" "$CONFIG_DIR" "$AGENT_SOURCE_ROOT" "$AGENT_PATH" "$AGENT_BRANCH" "$AGENT_CLI_PATH" "$AGENT_DIR"
+  wt_write_app_env "$MAIN_ENV" "$WORKTREE_PATH/.env" "$API_PORT" "$AGENT_DIR"
+  wt_write_registry "$WORKTREE_PATH" "$API_PORT" "$VITE_PORT" "$CONFIG_DIR" "$AGENT_DIR"
 
   echo "  API:        ${YELLOW}${MAIN_PORT}${NC} -> ${GREEN}${API_PORT}${NC}"
   echo "  Vite:       ${YELLOW}5173${NC} -> ${GREEN}${VITE_PORT}${NC}"
   echo "  config dir: ${CYAN}${CONFIG_DIR}${NC}"
   echo "  agent dir:  ${CYAN}${AGENT_DIR}${NC}"
-  [ -n "$AGENT_CLI_PATH" ] && echo "  agent cli:  ${CYAN}${AGENT_CLI_PATH}${NC}"
   ok ".env and registry are ready"
 fi
 
@@ -240,7 +190,6 @@ header "Done"
 echo "  app:      ${CYAN}${WORKTREE_PATH}${NC}"
 echo "  branch:   ${CYAN}${BRANCH}${NC}"
 echo "  deps:     ${CYAN}${APP_DEPS_STRATEGY}${NC}"
-[ -n "$AGENT_PATH" ] && echo "  agent:    ${CYAN}${AGENT_PATH}${NC}"
 [ -n "$API_PORT" ] && echo "  API:      ${CYAN}http://localhost:${API_PORT}${NC}"
 [ -n "$VITE_PORT" ] && echo "  Vite:     ${CYAN}http://localhost:${VITE_PORT}/${NC}"
 echo ""

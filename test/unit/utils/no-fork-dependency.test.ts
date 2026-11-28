@@ -5,12 +5,14 @@
  *
  * 背景见 docs/plans/2026-11-28-upstream-pi-rebuild.md：运行时已切换到上游原装
  * `@earendil-works/pi-coding-agent`，fork（@dyyz1993 scope 的 pi-* 0.78）已卸载，
- * `.yalc` 链接目录已删除。本测试从四个方向守住这个状态：
+ * `.yalc` 链接目录已删除。本测试从五个方向守住这个状态：
  *  1. package.json 的 dependencies / devDependencies / overrides / resolutions
  *     里没有 `@dyyz1993/pi-`；
  *  2. `src/**`、`test/**` 的 .ts/.tsx 里没有 fork 包的 import；
  *  3. `src/**` 里 import 上游三个包的文件只有协议模块（src/shared/agent/protocol/**）；
- *  4. 仓库里不存在 `.yalc/` 目录和 `yalc.lock`。
+ *  4. 仓库里不存在 `.yalc/` 目录和 `yalc.lock`；
+ *  5. CI workflow 和 scripts/（代码类文件）里没有 fork 包名、yalc 链接/push、
+ *     已删除的 `ci-hydrate-yalc` hydration 步骤。
  *
  * ESLint 侧的 no-restricted-imports（eslint.config.mjs）负责开发期拦截；
  * 本测试负责 CI 与本地全量测试的兜底。
@@ -134,5 +136,57 @@ describe("no fork dependency guard", () => {
   it("repo has no .yalc directory and no yalc.lock", () => {
     expect(existsSync(path.join(repoRoot, ".yalc"))).toBe(false);
     expect(existsSync(path.join(repoRoot, "yalc.lock"))).toBe(false);
+  });
+
+  it("workflows and scripts contain no fork package names, yalc wiring, or ci-hydrate-yalc steps", () => {
+    const SCAN_EXTENSIONS = new Set([".sh", ".mjs", ".cjs", ".js", ".ts", ".json", ".yml", ".yaml"]);
+    const files: string[] = [];
+
+    const workflowsDir = path.join(repoRoot, ".github", "workflows");
+    if (existsSync(workflowsDir)) {
+      for (const entry of readdirSync(workflowsDir)) {
+        if (SCAN_EXTENSIONS.has(path.extname(entry))) {
+          files.push(path.join(workflowsDir, entry));
+        }
+      }
+    }
+
+    const scriptsDir = path.join(repoRoot, "scripts");
+    if (existsSync(scriptsDir)) {
+      const stack = [scriptsDir];
+      while (stack.length > 0) {
+        const dir = stack.pop() as string;
+        for (const entry of readdirSync(dir)) {
+          const full = path.join(dir, entry);
+          if (statSync(full).isDirectory()) {
+            stack.push(full);
+          } else if (SCAN_EXTENSIONS.has(path.extname(entry))) {
+            files.push(full);
+          }
+        }
+      }
+    }
+
+    const offenders: string[] = [];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      const hits: string[] = [];
+      if (source.includes(FORK_PACKAGE_PREFIX)) {
+        hits.push("fork package name");
+      }
+      if (source.includes("ci-hydrate-yalc")) {
+        hits.push("removed ci-hydrate-yalc hydration step");
+      }
+      if (/\.yalc\b|yalc push|yalc\.lock/.test(source)) {
+        hits.push("yalc link/push wiring");
+      }
+      if (hits.length > 0) {
+        offenders.push(`${path.relative(repoRoot, file)}: ${hits.join(", ")}`);
+      }
+    }
+    expect(
+      offenders,
+      `CI workflows and scripts must not reference the removed fork runtime; offenders: ${offenders.join("; ")}`,
+    ).toEqual([]);
   });
 });

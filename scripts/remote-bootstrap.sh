@@ -29,7 +29,9 @@ SCP_BIN="${PI_REMOTE_BOOTSTRAP_SCP_BIN:-scp}"
 PING_BIN="${PI_REMOTE_BOOTSTRAP_PING_BIN:-ping}"
 SSH_CONNECT_TIMEOUT="${PI_REMOTE_BOOTSTRAP_SSH_TIMEOUT:-5}"
 
-REMOTE_PI_VERSION="${PI_REMOTE_BOOTSTRAP_PI_VERSION:-0.74.61}"
+# Upstream pi CLI version installed on the remote via npm. Must match the
+# @earendil-works/pi-coding-agent exact pin in the app's package.json.
+REMOTE_PI_VERSION="${PI_REMOTE_BOOTSTRAP_PI_VERSION:-1.6.1}"
 REMOTE_NODE_VERSION="${PI_REMOTE_BOOTSTRAP_NODE_VERSION:-v22.15.0}"
 LOCAL_PI_DIR="${PI_REMOTE_BOOTSTRAP_LOCAL_PI_DIR:-$HOME/.pi/agent}"
 CONFIG_FILES="${PI_REMOTE_BOOTSTRAP_CONFIG_FILES:-auth.json models.json settings.json}"
@@ -180,7 +182,7 @@ install_remote_pi() {
   command=$(cat <<EOF
 set -e
 $REMOTE_PATH_PREFIX
-npm install -g --prefix "\$HOME/.local" "@dyyz1993/pi-coding-agent@$REMOTE_PI_VERSION"
+npm install -g --prefix "\$HOME/.local" "@earendil-works/pi-coding-agent@$REMOTE_PI_VERSION"
 EOF
 )
 
