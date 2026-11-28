@@ -11,8 +11,9 @@
  *     · permissionMeta 形状用 `../ui` 的 ExtensionUIPermissionMeta（字段与
  *       fork 逐字段一致，见 _compat/ui.ts）；
  *     · PermissionRequestEvent / PermissionRequestResult 按 fork
- *       extensions/types.ts 的形状本地声明（fork-only permission_request
- *       事件——上游没有等价物，回调由装配方决定是否提供；权限扩展当前不提供）。
+ *       extensions/types.ts 的形状本地声明（fork 的 permission_request 事件
+ *       上游没有等价物；回调由跨扩展注册表 permission-request-registry.ts 提供，
+ *       权限扩展的引擎在弹审批卡之前先走它）。
  *   - 格式按本仓 prettier 重排。
  */
 

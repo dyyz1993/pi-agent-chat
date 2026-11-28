@@ -35,6 +35,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AppAgentEvent } from "../../../../src/shared/agent/protocol";
 import { UpstreamRpcClient } from "../../../../src/shared/agent/upstream-backend/upstream-rpc-client";
+import { isolatedCliEnv } from "../../../helpers/extensions/isolated-runtime-env";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const UPSTREAM_CLI = path.join(
@@ -43,8 +44,12 @@ const UPSTREAM_CLI = path.join(
 );
 const PERMISSIONS_ENTRY = path.join(repoRoot, "extensions/permissions/index.ts");
 const AUTO_APPROVER_ENTRY = path.join(repoRoot, "extensions/auto-approver/index.ts");
+const PI_HOOKS_ENTRY = path.join(repoRoot, "extensions/pi-hooks/index.ts");
 const UPSTREAM_AVAILABLE =
-  existsSync(UPSTREAM_CLI) && existsSync(PERMISSIONS_ENTRY) && existsSync(AUTO_APPROVER_ENTRY);
+  existsSync(UPSTREAM_CLI) &&
+  existsSync(PERMISSIONS_ENTRY) &&
+  existsSync(AUTO_APPROVER_ENTRY) &&
+  existsSync(PI_HOOKS_ENTRY);
 
 const workDirs: string[] = [];
 const spawnedPids: number[] = [];
@@ -415,6 +420,14 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
     let failsafeCollector: EventCollector;
     let failsafeDetach: () => void;
 
+    // hooks 进程：permissions + auto-approver + pi-hooks。Claude 兼容的
+    // PermissionRequest 钩子经跨扩展注册表在审批卡之前表态（fork permission_request 事件）。
+    let hooksRoot: string;
+    let hooksProject: string;
+    let hooksClient: UpstreamRpcClient;
+    let hooksCollector: EventCollector;
+    let hooksDetach: () => void;
+
     beforeAll(async () => {
       mock = await startLocalMockModelServer();
 
@@ -445,7 +458,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cliPath: UPSTREAM_CLI,
         cwd: projectPath,
         sessionPath,
-        env: { PI_CODING_AGENT_DIR: agentDir },
+        env: isolatedCliEnv(root, agentDir),
         extraArgs: [
           "-ne",
           "-e",
@@ -482,7 +495,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cliPath: UPSTREAM_CLI,
         cwd: failsafeProject,
         sessionPath: failsafeSession,
-        env: { PI_CODING_AGENT_DIR: failsafeAgentDir },
+        env: isolatedCliEnv(failsafeRoot, failsafeAgentDir),
         extraArgs: [
           "-ne",
           "-e",
@@ -496,13 +509,63 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
       failsafeDetach = failsafeCollector.attach(failsafeClient);
       await failsafeClient.start();
       trackClient(failsafeClient);
+
+      // hooks 进程：hooks 配置只写在临时项目的 .claude/settings.json 里（HOME 也是
+      // 临时目录，绝不读真实的 ~/.claude）。钩子命令只有一个开关文件：
+      // 存在 deny-flag → exit 2 + stderr 理由（否决）；否则 exit 0（不否决）。
+      hooksRoot = makeWorkDir("hooks");
+      hooksProject = makeGitProject(hooksRoot);
+      mkdirSync(path.join(hooksProject, ".claude"), { recursive: true });
+      writeFileSync(
+        path.join(hooksProject, ".claude", "settings.json"),
+        JSON.stringify({
+          hooks: {
+            PermissionRequest: [
+              {
+                matcher: "*",
+                hooks: [
+                  {
+                    type: "command",
+                    command:
+                      'if [ -f "$CLAUDE_PROJECT_DIR/deny-flag" ]; then echo "denied by PermissionRequest hook" 1>&2; exit 2; fi; exit 0',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      const hooksAgentDir = makeAgentDir(hooksRoot, mock.baseUrl);
+      hooksClient = new UpstreamRpcClient({
+        cliPath: UPSTREAM_CLI,
+        cwd: hooksProject,
+        sessionPath: makeSessionFile(hooksRoot, hooksProject, "hooks"),
+        env: isolatedCliEnv(hooksRoot, hooksAgentDir),
+        extraArgs: [
+          "-ne",
+          "-e",
+          PERMISSIONS_ENTRY,
+          "-e",
+          AUTO_APPROVER_ENTRY,
+          "-e",
+          PI_HOOKS_ENTRY,
+        ],
+        readyTimeoutMs: 90_000,
+      });
+      hooksCollector = new EventCollector();
+      hooksDetach = hooksCollector.attach(hooksClient);
+      await hooksClient.start();
+      trackClient(hooksClient);
+      await waitUntilAppChannelReady(hooksClient);
     }, 300_000);
 
     afterAll(async () => {
       detach?.();
       failsafeDetach?.();
+      hooksDetach?.();
       await stopClientHard(client);
       await stopClientHard(failsafeClient);
+      await stopClientHard(hooksClient);
       await mock.close().catch(() => {});
       for (const dir of workDirs.splice(0)) {
         rmSync(dir, { recursive: true, force: true });
@@ -637,6 +700,46 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
 
       await expect(client.setPermissionMode("bogus")).rejects.toThrow(/Invalid permission mode/);
       await expect(client.setPermissionMode("normal")).resolves.toEqual({ mode: "normal" });
+    }, 240_000);
+
+    it("pi-hooks PermissionRequest 钩子 exit 2 → 不弹审批卡，直接拦截（理由来自钩子）", async () => {
+      const denyFlag = path.join(hooksProject, "deny-flag");
+      writeFileSync(denyFlag, "");
+      const marker = path.join(hooksRoot, "hooks-marker-deny.txt");
+      hooksCollector.mark();
+      await hooksClient.prompt(`BASH:touch ${marker} && sudo true`);
+      await hooksCollector.waitForNew("agent_end", 120_000);
+      // 钩子在审批卡之前就否决了：app 侧收不到任何审批请求
+      expect(hooksCollector.newUiRequests()).toHaveLength(0);
+      const endEvent = hooksCollector.lastToolExecEnd("bash");
+      expect(endEvent).toBeDefined();
+      expect(endEvent!.isError).toBe(true);
+      expect(JSON.stringify(endEvent!.result ?? {})).toContain("denied by PermissionRequest hook");
+      expect(existsSync(marker)).toBe(false);
+    }, 240_000);
+
+    it("pi-hooks PermissionRequest 钩子 exit 0 → 不否决 → 审批卡照常弹出", async () => {
+      rmSync(path.join(hooksProject, "deny-flag"), { force: true });
+      const marker = path.join(hooksRoot, "hooks-marker-ask.txt");
+      await runApprovalTurn(
+        hooksClient,
+        hooksCollector,
+        `BASH:touch ${marker} && sudo true`,
+        (request) => {
+          expect(request.permissionMeta).toMatchObject({
+            type: "permission_runtime",
+            provider: "dangerous-command",
+          });
+          hooksClient.respondUI(String(request.id), {
+            action: "responded",
+            answers: { permission: { selected: ["3. Deny once"] } },
+          });
+        },
+      );
+      const endEvent = hooksCollector.lastToolExecEnd("bash");
+      expect(endEvent?.isError).toBe(true);
+      expect(JSON.stringify(endEvent!.result ?? {})).toContain("Deny once");
+      expect(existsSync(marker)).toBe(false);
     }, 240_000);
 
     it("fail-safe：tool_call 处理器抛错 → 工具被拦截（上游 fail-safe）", async () => {

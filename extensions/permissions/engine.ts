@@ -35,8 +35,10 @@ import {
   createReadonlyProvider,
   createStoredDecisionProvider,
   createToolGateProvider,
+  emitPermissionRequest,
   getPermissionProfile,
   getPermissionProviderById,
+  hasPermissionRequestHandlers,
   type PermissionContext,
   type PermissionDecision,
   type PermissionProvider,
@@ -280,8 +282,11 @@ async function askForRequest(
     input,
     uiContext: deps.uiContext,
     store,
-    // fork 的 emitPermissionRequest（permission_request 事件回调）上游没有
-    // 等价物且当前没有迁移的消费者；不提供（fork 在 runner 没有处理器时同样
-    // 传 undefined）。
+    // fork：`runner.hasPermissionRequestHandlers() ? (event) => runner.emitPermissionRequest(event)
+    // : undefined`——有扩展注册了 permission_request 处理器（pi-hooks 执行 Claude 兼容的
+    // PermissionRequest 钩子）时，弹审批卡之前先让它表态；没人注册就不提供。
+    emitPermissionRequest: hasPermissionRequestHandlers()
+      ? (event) => emitPermissionRequest(event)
+      : undefined,
   });
 }

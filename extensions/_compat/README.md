@@ -182,28 +182,28 @@ subagent 进程模式或拆成无工具调用。
 
 fork 扩展（23 个）实际用到的 `pi.on(...)` 事件名 × 上游 41 个事件：
 
-| fork 事件名                     | 上游 1.6.1                      | 说明                                                                                                                           |
-| ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `session_start`                 | 同名透传                        |                                                                                                                                |
-| `context`                       | 同名透传                        | fork 的 `preparation` 形状与上游不同，按上游形状消费                                                                           |
-| `session_shutdown`              | 同名透传                        |                                                                                                                                |
-| `agent_start` / `agent_end`     | 同名透传                        | fork `agent_end` 带 `messages`/`willRetry`；上游没有，按上游形状消费                                                           |
-| `tool_result`                   | 同名透传                        | 结果形状有漂移（上游 structuredContent 等），按上游形状消费                                                                    |
-| `turn_start` / `turn_end`       | 同名透传                        |                                                                                                                                |
-| `session_compact`               | 同名透传                        |                                                                                                                                |
-| `session_before_compact`        | 同名透传                        | 上游也有 `preparation`；字段细节有漂移                                                                                         |
-| `session_tree`                  | 同名透传                        | **上游 1.6.1 原生有 `session_tree`**（没有叫 `tree` 的事件）；fork 的 `skipFiles`/`preview` 字段上游没有，读到的会是 undefined |
-| `tool_call`                     | 同名透传                        |                                                                                                                                |
-| `before_agent_start`            | 同名透传                        |                                                                                                                                |
-| `tool_execution_start`          | 同名透传                        | 上游没有 `timestamp` 字段                                                                                                      |
-| `tool_execution_end`            | 同名透传                        | 上游 `durationMs` 可选                                                                                                         |
-| `resources_discover`            | 同名透传                        |                                                                                                                                |
-| `message_start` / `message_end` | 同名透传                        |                                                                                                                                |
-| `input`                         | 同名透传                        |                                                                                                                                |
-| `after_provider_response`       | 同名透传                        |                                                                                                                                |
-| `entries_invalidated`           | **无等价物 → no-op + 告警一次** | fork 删除/分段摘要后的上下文失效通知；上游没有                                                                                 |
-| `permission_request`            | **无等价物 → no-op + 告警一次** | fork 权限运行时的请求回调；上游没有                                                                                            |
-| `ui`                            | 由兼容层 UI hub 承接            | fork 远程 UI 事件（askUserQuestion 等）；兼容层派发 fork 形状 UIEvent，处理器可用 ctx.respondUI 注入回答（见「UI 机制」一节）  |
+| fork 事件名                     | 上游 1.6.1                                                                                                | 说明                                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `session_start`                 | 同名透传                                                                                                  |                                                                                                                                |
+| `context`                       | 同名透传                                                                                                  | fork 的 `preparation` 形状与上游不同，按上游形状消费                                                                           |
+| `session_shutdown`              | 同名透传                                                                                                  |                                                                                                                                |
+| `agent_start` / `agent_end`     | 同名透传                                                                                                  | fork `agent_end` 带 `messages`/`willRetry`；上游没有，按上游形状消费                                                           |
+| `tool_result`                   | 同名透传                                                                                                  | 结果形状有漂移（上游 structuredContent 等），按上游形状消费                                                                    |
+| `turn_start` / `turn_end`       | 同名透传                                                                                                  |                                                                                                                                |
+| `session_compact`               | 同名透传                                                                                                  |                                                                                                                                |
+| `session_before_compact`        | 同名透传                                                                                                  | 上游也有 `preparation`；字段细节有漂移                                                                                         |
+| `session_tree`                  | 同名透传                                                                                                  | **上游 1.6.1 原生有 `session_tree`**（没有叫 `tree` 的事件）；fork 的 `skipFiles`/`preview` 字段上游没有，读到的会是 undefined |
+| `tool_call`                     | 同名透传                                                                                                  |                                                                                                                                |
+| `before_agent_start`            | 同名透传                                                                                                  |                                                                                                                                |
+| `tool_execution_start`          | 同名透传                                                                                                  | 上游没有 `timestamp` 字段                                                                                                      |
+| `tool_execution_end`            | 同名透传                                                                                                  | 上游 `durationMs` 可选                                                                                                         |
+| `resources_discover`            | 同名透传                                                                                                  |                                                                                                                                |
+| `message_start` / `message_end` | 同名透传                                                                                                  |                                                                                                                                |
+| `input`                         | 同名透传                                                                                                  |                                                                                                                                |
+| `after_provider_response`       | 同名透传                                                                                                  |                                                                                                                                |
+| `entries_invalidated`           | **无等价物 → no-op + 告警一次**                                                                           | fork 删除/分段摘要后的上下文失效通知；上游没有                                                                                 |
+| `permission_request`            | `api.on` 仍是 no-op + 告警一次；真正的通路是 `_compat/permissions` 的跨扩展注册表（见「权限运行时」一节） | fork 权限运行时的请求回调；上游没有这个事件，改由权限扩展在弹审批卡之前派发                                                    |
+| `ui`                            | 由兼容层 UI hub 承接                                                                                      | fork 远程 UI 事件（askUserQuestion 等）；兼容层派发 fork 形状 UIEvent，处理器可用 ctx.respondUI 注入回答（见「UI 机制」一节）  |
 
 （fork 的 `test_event` 只出现在 fork 自己的测试代码里，不在映射表内；未知事件名
 一律 no-op + 告警一次。）
@@ -406,38 +406,42 @@ app 侧消费：`UpstreamRpcClient.setPermissionMode(mode)`（bridge call，成�
 
 ### 提供方链的最终形态（与 fork 的差异表）
 
-| 项                                                                                     | fork                                                                                                | 上游化实现                                                                                                                                     |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 内置提供方（tool-gate / readonly / stored-decision / path-access / dangerous-command） | core 内置，switch 装配                                                                              | `_compat/permissions/providers` 逐字节搬运，engine 同款 switch 装配                                                                            |
-| `auto-approver`                                                                        | builtin case 恒装配内置实现（`pi.permissions.registerProvider` 实际是死入口；禁用扩展**不影响链**） | 注册表驱动：auto-approver 扩展注册，扩展禁用（未加载）时环节跳过。这是按任务要求做的行为修正                                                   |
-| `pi-hooks`                                                                             | `runner.hasHandlers("tool_call")` 为 false 时不装配                                                 | 注册表驱动：pi-hooks 扩展迁移时调用 `registerPermissionProvider("pi-hooks", createPiHooksProvider({ emitToolCall }))` 即接入；未注册时环节跳过 |
-| 自定义 providerId                                                                      | `runner.getPermissionProvider(id)`                                                                  | 同一个注册表（`getPermissionProviderById`）                                                                                                    |
-| `file-time-guard`                                                                      | case 返回 undefined（扩展自己用 tool_call 拦截）                                                    | 同 fork（`extensions/file-time-guard` 已迁移，链里不装配——无双重处理）                                                                         |
-| `ctx.agent`（Agent frontmatter 的 tools/disallowedTools/paths）                        | 由当前 Agent 配置填充                                                                               | 上游后端无 Agent 切换能力，不填充——tool-gate / path-access 对未声明恒 pass（fork 语义：未声明不拦截）                                          |
-| `emitPermissionRequest`（fork `permission_request` 事件回调）                          | runner 有处理器时提供                                                                               | 上游无等价事件且尚无消费者，不提供（fork 无处理器时同样不提供）                                                                                |
-| 档位审计                                                                               | `set_permission_mode` 往会话 JSONL 追加 `approval_mode_changed` system_event                        | 不写（上游 appendEntry 是 custom 条目会冒 custom_entry 事件到前端）；档位以 `__app` 查询为准                                                   |
-| 档位持久化                                                                             | 进程内存，重启回 normal                                                                             | 同 fork（globalThis 共享，跨 jiti 副本/扩展工厂重执行）                                                                                        |
-| settings 写锁                                                                          | SettingsManager 文件锁                                                                              | 直写（记住操作频率极低；README 上文已记）                                                                                                      |
+| 项                                                                                     | fork                                                                                                                                                                              | 上游化实现                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 内置提供方（tool-gate / readonly / stored-decision / path-access / dangerous-command） | core 内置，switch 装配                                                                                                                                                            | `_compat/permissions/providers` 逐字节搬运，engine 同款 switch 装配                                                                                                                                                                                                                                                                                           |
+| `auto-approver`                                                                        | builtin case 恒装配内置实现（`pi.permissions.registerProvider` 实际是死入口；禁用扩展**不影响链**）                                                                               | 注册表驱动：auto-approver 扩展注册，扩展禁用（未加载）时环节跳过。这是按任务要求做的行为修正                                                                                                                                                                                                                                                                  |
+| `pi-hooks`（PreToolUse 钩子）                                                          | fork 的 pi-hooks 扩展**从不**注册提供方（`pi.permissions.registerProvider` 全仓无调用方）：PreToolUse 走普通的 `tool_call` 事件处理器；链里的 `pi-hooks` 环节因注册表为空而不装配 | 同 fork：`extensions/pi-hooks` 用 `api.on("tool_call")` 跑 PreToolUse；`createPiHooksProvider` + 提供方注册表保留给需要的扩展，未注册时环节跳过                                                                                                                                                                                                               |
+| 自定义 providerId                                                                      | `runner.getPermissionProvider(id)`                                                                                                                                                | 同一个注册表（`getPermissionProviderById`）                                                                                                                                                                                                                                                                                                                   |
+| `file-time-guard`                                                                      | case 返回 undefined（扩展自己用 tool_call 拦截）                                                                                                                                  | 同 fork（`extensions/file-time-guard` 已迁移，链里不装配——无双重处理）                                                                                                                                                                                                                                                                                        |
+| `ctx.agent`（Agent frontmatter 的 tools/disallowedTools/paths）                        | 由当前 Agent 配置填充                                                                                                                                                             | 上游后端无 Agent 切换能力，不填充——tool-gate / path-access 对未声明恒 pass（fork 语义：未声明不拦截）                                                                                                                                                                                                                                                         |
+| `emitPermissionRequest`（fork `permission_request` 事件回调）                          | runner 有处理器时提供（pi-hooks 总是注册处理器 → 总是提供）                                                                                                                       | 跨扩展注册表 `permission-request-registry.ts`：pi-hooks 注册处理器，引擎在 `hasPermissionRequestHandlers()` 为真时提供——语义同 fork（第一个返回 allow/deny 的处理器胜出；处理器抛错只记错、继续问下一个）。注意 fork 的 pi-hooks 处理器只在钩子阻断时返回 deny，其余返回 undefined，所以 `PermissionRequest` 钩子**只能否决，不能自动放行**（审批卡照常弹出） |
+| 档位审计                                                                               | `set_permission_mode` 往会话 JSONL 追加 `approval_mode_changed` system_event                                                                                                      | 不写（上游 appendEntry 是 custom 条目会冒 custom_entry 事件到前端）；档位以 `__app` 查询为准                                                                                                                                                                                                                                                                  |
+| 档位持久化                                                                             | 进程内存，重启回 normal                                                                                                                                                           | 同 fork（globalThis 共享，跨 jiti 副本/扩展工厂重执行）                                                                                                                                                                                                                                                                                                       |
+| settings 写锁                                                                          | SettingsManager 文件锁                                                                                                                                                            | 直写（记住操作频率极低；README 上文已记）                                                                                                                                                                                                                                                                                                                     |
 
-### 给 pi-hooks 迁移任务的注册接口
+### PermissionRequest 钩子怎么接进权限运行时（fork `permission_request` 事件）
+
+上游没有 `permission_request` 事件，`api.on("permission_request", …)` 只是 no-op。
+真正的通路是跨扩展注册表 `_compat/permissions/permission-request-registry.ts`
+（globalThis 单例，跨 jiti 副本共享）：
 
 ```ts
-import { createCompatApi } from "../_compat/index.ts";
-import { createPiHooksProvider, registerPermissionProvider } from "../_compat/permissions";
-
-export default function piHooksExtension(pi) {
-  const api = createCompatApi(pi, undefined, "pi-hooks");
-  // 把扩展的 tool_call 处理器表暴露给权限提供方（fork runner.emitToolCall 语义）：
-  registerPermissionProvider(
-    "pi-hooks",
-    createPiHooksProvider({ emitToolCall: (event) => /* 分发到扩展 hooks，返回 {block?, reason?, updatedInput?} */ }),
+// extensions/pi-hooks/index.ts
+const unregister = registerPermissionRequestHandler(async (event) => {
+  // event: { toolName?, toolCallId, input, request, ... }（fork PermissionRequestEvent 形状）
+  const result = await processHookEvent(
+    "PermissionRequest",
+    { toolName: event.toolName ?? "", input: event.input, toolCallId: event.toolCallId },
+    lastHookCtx,
   );
-}
+  if (result?.block) return { decision: "deny", message: result.reason };
+  return undefined; // 不否决 → 审批卡照常弹出
+});
+// session_shutdown 时 unregister()：reload 会重跑扩展工厂，不撤会重复派发
 ```
 
-注册表是 globalThis 单例（跨 jiti 副本共享，见 `provider-registry.ts`）；
-pi-hooks 扩展被禁用（未加载）时注册表里没有它，权限链的 pi-hooks 环节自动
-跳过（fork：`hasHandlers("tool_call")` 为 false 时不装配）。
+权限扩展的引擎（`extensions/permissions/engine.ts` 的 `askForRequest`）在弹审批卡
+之前先 `emitPermissionRequest(event)`；其它扩展想对权限请求表态也走同一个注册表。
 
 ### 测试
 

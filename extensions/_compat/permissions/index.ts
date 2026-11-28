@@ -85,6 +85,13 @@ export {
 } from "./ask-permission";
 export { PathPermissionStore } from "./path-permission-store";
 export {
+  emitPermissionRequest,
+  hasPermissionRequestHandlers,
+  type PermissionRequestHandler,
+  registerPermissionRequestHandler,
+  resetPermissionRequestHandlersForTests,
+} from "./permission-request-registry";
+export {
   createProjectSettingsHost,
   projectSettingsFilePath,
   UNTRUSTED_PROJECT_SETTINGS_ERROR,

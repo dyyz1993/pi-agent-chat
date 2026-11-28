@@ -21,7 +21,7 @@ fork 的权限运行时在 core（`src/core/permissions/`、`src/core/ask-permis
 | runner `hasUI()` → UIContext                                  | 兼容层 UI hub（桥不可用 = 无 UI 环境，同 fork noOpUIContext 的 fail-closed 行为）                                                                                                                                                                 |
 | `ctx.isProjectTrusted`（settingsManager）                     | 上游 `ctx.isProjectTrusted()`（合成 ctx 无该成员时按不可信处理，保守方向）                                                                                                                                                                        |
 | PermissionStore 宿主（SettingsManager）                       | `_compat/permissions/project-settings-host.ts`：直读/直写 `<cwd>/.pi/settings.json` 的 `permissions.rules`（保留其它键；untrusted 拒写并降级 session 规则，fork 同文案同语义）。上游 SettingsManager 没有开放任意字段写入，且其设置加载容忍未知键 |
-| `emitPermissionRequest`（fork `permission_request` 事件回调） | 不提供（上游无等价事件、当前无消费者；fork 无处理器时同样不提供）                                                                                                                                                                                 |
+| `emitPermissionRequest`（fork `permission_request` 事件回调） | 有扩展注册处理器时提供：`_compat/permissions/permission-request-registry.ts`（globalThis 注册表；pi-hooks 注册 Claude 兼容的 PermissionRequest 钩子）。语义同 fork：第一个返回 allow/deny 的处理器胜出，处理器抛错只记错、继续                    |
 
 ## 与 fork 的行为差异（安全相关，逐条）
 

@@ -13,21 +13,26 @@
 
 ## 入口改动（迁移模式见 `../_compat/README.md`）
 
-| fork 写法                                                         | 迁移后                                                                       |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| fork 包的 `createTypedChannel` / `ChannelContract`                | `../_compat/index.ts`                                                        |
-| `parseSessionHooks` / `normalizeSessionHooks` / session hooks API | `./session-hooks.ts`（随迁模块）                                             |
-| `pi.registerChannel(HOOKS_CHANNEL_NAME)`                          | `api.registerChannel("hooks")`（fd3 桥；channel 名保持 fork 的 **`hooks`**） |
-| `pi.on(...)` × 11                                                 | `api.on(...)`（`permission_request` 是 fork-only 事件 → no-op + 告警一次）   |
-| `pi.sendMessage` × 4 / `pi.sendUserMessage` × 2                   | `api.*`（`deliverAs: "followUp" / "nextTurn"` 上游原生支持）                 |
-| `getCallLLM(pi)` × 2                                              | `getCallLLM(api)`（经兼容层 callLLM）                                        |
-| fork `PermissionRequest` / `PermissionDecision` 类型              | `types.ts` 里的结构替身 `HookPermissionRequest` / `HookPermissionDecision`   |
+| fork 写法                                                         | 迁移后                                                                                                                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fork 包的 `createTypedChannel` / `ChannelContract`                | `../_compat/index.ts`                                                                                                                                                   |
+| `parseSessionHooks` / `normalizeSessionHooks` / session hooks API | `./session-hooks.ts`（随迁模块）                                                                                                                                        |
+| `pi.registerChannel(HOOKS_CHANNEL_NAME)`                          | `api.registerChannel("hooks")`（fd3 桥；channel 名保持 fork 的 **`hooks`**）                                                                                            |
+| `pi.on(...)` × 11                                                 | `api.on(...)` × 10；`permission_request` 是 fork-only 事件，改经 `_compat/permissions` 的跨扩展注册表（`registerPermissionRequestHandler`）由权限扩展在弹审批卡之前派发 |
+| `pi.sendMessage` × 4 / `pi.sendUserMessage` × 2                   | `api.*`（`deliverAs: "followUp" / "nextTurn"` 上游原生支持）                                                                                                            |
+| `getCallLLM(pi)` × 2                                              | `getCallLLM(api)`（经兼容层 callLLM）                                                                                                                                   |
+| fork `PermissionRequest` / `PermissionDecision` 类型              | `types.ts` 里的结构替身 `HookPermissionRequest` / `HookPermissionDecision`                                                                                              |
 
 ## 与 fork 行为的差异（逐条）
 
-1. **`permission_request` 事件不触发**（上游无 fork 权限运行时）：Claude 兼容的
-   PermissionRequest hook 在上游不会被派发。fork 语义（hook 可 allow/deny 权限
-   请求）没有上游对应物。
+1. **`permission_request` 事件换了通路**：上游没有这个事件。Claude 兼容的
+   PermissionRequest hook 现在经 `_compat/permissions/permission-request-registry.ts`
+   接入权限扩展（`extensions/permissions`）：权限扩展在弹审批卡之前先派发，语义
+   与 fork `runner.emitPermissionRequest` 一致（第一个返回 allow/deny 的处理器
+   胜出；处理器抛错只记错、继续）。fork 的处理器只在钩子阻断时返回 deny，其余
+   返回 undefined——所以 `PermissionRequest` 钩子只能否决，不能自动放行
+   （`{ decision: "allow" }` 分支在 fork 里就不可达）。真实 CLI 验证见
+   `test/integration/extensions/permissions/upstream-permissions-live.test.ts`。
 2. **exit 3（ask）走降级路径**：fork 在有权限运行时时经 `ctx.permissions.ask`
    弹审批卡片；上游 `ctx.permissions` 恒为 undefined，命中 fork "无权限提供方"
    分支 → 直接 block，reason 为 `Confirmation was required but no UI is available: ...`。
@@ -45,7 +50,6 @@
 
 ## 未覆盖的 fork 用法
 
-- `permission_request` → allow/deny 权限决策（上游无权限运行时，见差异 1/2）。
 - agent 型 hook 的带工具多轮循环（fork `callLLM(maxTurns:50)`，兼容层显式不支持
   带 tools 的调用；本扩展两处调用都未传 `tools`）。
 - fork 子代理（role / agent_type / permission_mode 变量）相关的 `x-pi-variables`

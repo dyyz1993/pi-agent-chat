@@ -9,9 +9,11 @@
  *  - getCallLLM(pi) → getCallLLM(api)：prompt / agent hook 经兼容层 callLLM
  *    （fork 的两处调用都不带 tools，兼容层支持）；
  *  - fork 权限运行时（ctx.permissions.ask / permission_request 事件）上游没有：
- *    permission_request 事件注册为 no-op（兼容层告警一次），exit 3 的
- *    "ask" 分支走 fork 无权限提供方时的降级路径（block + "no UI is available"），
- *    buildHookApprovalRequest 等权限请求构造代码保留但上游不可达。
+ *    permission_request 事件改经 `_compat/permissions` 的跨扩展注册表
+ *    （registerPermissionRequestHandler）——权限扩展在弹审批卡之前派发，语义与 fork
+ *    runner.emitPermissionRequest 一致（第一个返回 allow/deny 的处理器胜出）；
+ *    exit 3 的 "ask" 分支仍走 fork 无权限提供方时的降级路径（block + "no UI is
+ *    available"），buildHookApprovalRequest 等权限请求构造代码保留但上游不可达。
  */
 import { randomUUID } from "node:crypto";
 import type {
@@ -21,6 +23,7 @@ import type {
 	ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 import { createCompatApi, createTypedChannel } from "../_compat/index.ts";
+import { registerPermissionRequestHandler } from "../_compat/permissions/index.ts";
 import { clearSessionHooks, getAllSessionHookGroups, getSessionHookGroups } from "./session-hooks.ts";
 import type { MatcherGroup, HookHandler, HookPermissionDecision, HookPermissionRequest } from "./types.ts";
 import { getConfigSignature, loadConfigs, loadConfigSources, type ConfigSource } from "./config-loader.ts";
@@ -62,6 +65,8 @@ export default function (pi: ExtensionAPI) {
 	const skippedRules = new Map<string, SkippedRuleKey>();
 
 	let currentSessionId: string | undefined;
+	/** 最近一次事件里的 ctx（permission_request 注册表的处理器要用它解析 hooks 配置）。 */
+	let lastHookCtx: Parameters<typeof processHookEvent>[2] | undefined;
 
 	const rawChannel = api.registerChannel(HOOKS_CHANNEL_NAME);
 	const channel = createTypedChannel<HooksChannelContract>(rawChannel).server;
@@ -115,6 +120,7 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	api.on("session_start", async (event, ctx) => {
+		lastHookCtx = ctx;
 		reloadHookConfigs(ctx.cwd);
 		const sm = (ctx as unknown as { sessionManager?: { getSessionId?: () => string } }).sessionManager;
 		currentSessionId = sm?.getSessionId?.()
@@ -132,29 +138,32 @@ export default function (pi: ExtensionAPI) {
 		}
 	});
 
-	api.on(
-		"permission_request",
-		// fork 权限运行时的 permission_request 事件：上游无等价物（兼容层 no-op +
-		// 告警一次）。处理器保留，事件形状按 fork PermissionRequestEvent 的结构面。
-		async (event: { toolName: string; input: Record<string, unknown>; toolCallId?: string }, ctx) => {
+	// fork 的 permission_request 事件（Claude Code 兼容的 PermissionRequest 钩子）：上游
+	// 没有这个事件，改经 _compat 的跨扩展注册表承接——权限扩展（extensions/permissions）
+	// 在弹审批卡之前先派发，第一个返回 allow/deny 的处理器胜出（fork
+	// runner.emitPermissionRequest 语义）。处理器要一份当前会话的 ctx：取最近一次
+	// session_start / tool_call 收到的（审批总是紧跟在同一次 tool_call 之后）。
+	const unregisterPermissionRequest = registerPermissionRequestHandler(async (event) => {
+		if (!lastHookCtx) return undefined;
 		// Claude Code compat: PermissionRequest hook fires when permission is needed
 		// Executes user-configured PermissionRequest hooks and returns allow/deny
 		const result = await processHookEvent("PermissionRequest", {
-			toolName: event.toolName,
+			toolName: event.toolName ?? "",
 			input: event.input,
 			toolCallId: event.toolCallId,
-		}, ctx);
-			if (result?.block) {
-				return { decision: "deny" as const, message: result.reason };
-			}
-			if (!result) {
-				return undefined;
-			}
-			// If a matching hook exits 0 (no block), treat as allow
-			return { decision: "allow" as const };
-		});
+		}, lastHookCtx);
+		if (result?.block) {
+			return { decision: "deny" as const, message: result.reason };
+		}
+		if (!result) {
+			return undefined;
+		}
+		// If a matching hook exits 0 (no block), treat as allow
+		return { decision: "allow" as const };
+	});
 
 	api.on("tool_call", async (event, ctx) => {
+		lastHookCtx = ctx;
 		const result = await processHookEvent("PreToolUse", event, ctx);
 		return result;
 	});
@@ -184,6 +193,9 @@ export default function (pi: ExtensionAPI) {
 
 	api.on("session_shutdown", async (event: { reason?: string }, ctx) => {
 		await processHookEvent("SessionEnd", { toolName: "", input: {} }, ctx);
+		// reload 时扩展工厂会重跑并重新注册；这里先撤掉旧的，避免同一个钩子被派发两次
+		unregisterPermissionRequest();
+		lastHookCtx = undefined;
 		if (event.reason !== "reload" && currentSessionId) {
 			clearSessionHooks(currentSessionId);
 		}

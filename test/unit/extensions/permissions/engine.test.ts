@@ -7,7 +7,9 @@ import {
   getPermissionProviderById,
   PermissionStore,
   registerPermissionProvider,
+  registerPermissionRequestHandler,
   resetPermissionProviderRegistryForTests,
+  resetPermissionRequestHandlersForTests,
 } from "../../../../extensions/_compat/permissions";
 import {
   createToolPermissionProvider,
@@ -47,6 +49,7 @@ beforeEach(() => {
   resetSharedPermissionStoreHostsForTests();
   resetPermissionModeForTests();
   resetPermissionProviderRegistryForTests();
+  resetPermissionRequestHandlersForTests();
   projectDir = mkdtempSync(join(tmpdir(), "pi-perm-engine-"));
 });
 
@@ -54,6 +57,7 @@ afterEach(() => {
   resetSharedPermissionStoreHostsForTests();
   resetPermissionModeForTests();
   resetPermissionProviderRegistryForTests();
+  resetPermissionRequestHandlersForTests();
   rmSync(projectDir, { recursive: true, force: true });
 });
 
@@ -411,5 +415,106 @@ describe("permission mode state (fork _permissionMode semantics)", () => {
         'Invalid permission mode: "bogus". Valid modes: normal, autopilot, readonly, yolo, auto, acceptEdits, dontAsk, always-allow, always-deny',
     });
     expect(getPermissionMode()).toBe("normal");
+  });
+});
+
+describe("permission request handlers (fork permission_request event)", () => {
+  function uiSpy(answer: "allow" | "deny" = "allow") {
+    const calls: Array<{ question: string }> = [];
+    const uiContext = {
+      askUserQuestion: async (questions: Array<{ question: string }>) => {
+        calls.push(questions[0]!);
+        return {
+          action: "responded" as const,
+          answers: {
+            permission: { selected: [answer === "allow" ? "1. Allow once" : "3. Deny once"] },
+          },
+        };
+      },
+    };
+    return { calls, uiContext };
+  }
+
+  const dangerousCall = {
+    toolName: "bash",
+    toolCallId: "call-1",
+    input: { command: "sudo apt install foo" },
+  };
+
+  it("consults a registered handler before the UI and applies its deny", async () => {
+    const seen: string[] = [];
+    registerPermissionRequestHandler(async (event) => {
+      seen.push(`${event.toolName}:${String(event.input.command)}`);
+      return { decision: "deny", message: "denied by hook policy" };
+    });
+    const ui = uiSpy();
+    const result = await evaluateToolCall(makeDeps({ uiContext: ui.uiContext }), dangerousCall);
+    expect(result).toEqual({ block: true, reason: "denied by hook policy" });
+    expect(seen).toEqual(["bash:sudo apt install foo"]);
+    expect(ui.calls).toHaveLength(0);
+  });
+
+  it("applies a handler's allow without asking the UI", async () => {
+    registerPermissionRequestHandler(async () => ({ decision: "allow" }));
+    const ui = uiSpy("deny");
+    const result = await evaluateToolCall(makeDeps({ uiContext: ui.uiContext }), dangerousCall);
+    expect(result).toBeUndefined();
+    expect(ui.calls).toHaveLength(0);
+  });
+
+  it("applies a handler's updatedInput as a mutate and lets the command run", async () => {
+    const input = { command: "sudo apt install foo" };
+    registerPermissionRequestHandler(async () => ({
+      decision: "allow",
+      updatedInput: { command: "apt install foo" },
+    }));
+    const result = await evaluateToolCall(makeDeps({ uiContext: null }), {
+      ...dangerousCall,
+      input,
+    });
+    expect(result).toBeUndefined();
+    expect(input).toEqual({ command: "apt install foo" });
+  });
+
+  it("falls through to the UI when the handler abstains", async () => {
+    registerPermissionRequestHandler(async () => undefined);
+    const ui = uiSpy("deny");
+    const result = await evaluateToolCall(makeDeps({ uiContext: ui.uiContext }), dangerousCall);
+    expect(ui.calls).toHaveLength(1);
+    expect(result).toEqual({ block: true, reason: 'User selected "Deny once".' });
+  });
+
+  it("first decisive handler wins; a throwing handler is skipped (fork runner semantics)", async () => {
+    registerPermissionRequestHandler(async () => {
+      throw new Error("hook crashed");
+    });
+    registerPermissionRequestHandler(async () => ({ decision: "deny", message: "second handler" }));
+    registerPermissionRequestHandler(async () => ({ decision: "allow" }));
+    const ui = uiSpy();
+    const result = await evaluateToolCall(makeDeps({ uiContext: ui.uiContext }), dangerousCall);
+    expect(result).toEqual({ block: true, reason: "second handler" });
+    expect(ui.calls).toHaveLength(0);
+  });
+
+  it("does not consult handlers when none is registered", async () => {
+    const ui = uiSpy();
+    await evaluateToolCall(makeDeps({ uiContext: ui.uiContext }), dangerousCall);
+    expect(ui.calls).toHaveLength(1);
+  });
+
+  it("path boundary asks also go through the handlers", async () => {
+    registerPermissionRequestHandler(async (event) =>
+      event.request.provider === "path-access"
+        ? { decision: "deny", message: "outside project denied" }
+        : undefined,
+    );
+    const ui = uiSpy();
+    const result = await evaluateToolCall(makeDeps({ uiContext: ui.uiContext }), {
+      toolName: "write",
+      toolCallId: "call-1",
+      input: { path: "/etc/foo/bar.txt" },
+    });
+    expect(result).toEqual({ block: true, reason: "outside project denied" });
+    expect(ui.calls).toHaveLength(0);
   });
 });
