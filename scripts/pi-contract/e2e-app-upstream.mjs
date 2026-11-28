@@ -292,16 +292,18 @@ async function main() {
     // app 自带、经 fd3 桥注册的 channel（按 hello 通告的注册集合给 available）：
     // ext-b2 file-review / file-snapshot，ext-b3 bash（bash-ext 注册的真实名）/
     // loop-scheduler / todo，ext-b4 rules-engine / hooks（pi-hooks 注册的真实名）/
-    // lsp，ext-b5a coordinator / subagent（subagent-v2 注册的真实名）。其余
-    // channel 仍应不可用（面板按能力显隐）。todo 不在 ion 时代的静态清单里，
-    // 由 upstreamBridgeCapabilities 作为清单外 channel 追加。
+    // lsp，ext-b5a coordinator / subagent（subagent-v2 注册的真实名），ext-b5b
+    // learning（无条件注册；app 的 memory.* 方法也走 learning channel，fork 里
+    // 不存在名为 memory 的 channel）。其余 channel 仍应不可用（面板按能力
+    // 显隐）。todo 不在 ion 时代的静态清单里，由 upstreamBridgeCapabilities 作为
+    // 清单外 channel 追加。
     const capsValues = Object.values(caps?.channels ?? {});
     const availableChannels = Object.entries(caps?.channels ?? {})
       .filter(([, c]) => c.available === true)
       .map(([name]) => name)
       .sort();
     ok(
-      "channels: the 10 bundled bridge extensions available，其余不可用",
+      "channels: the 11 bundled bridge extensions available，其余不可用",
       capsValues.length > 0 &&
         JSON.stringify(availableChannels) ===
           JSON.stringify([
@@ -310,6 +312,7 @@ async function main() {
             "file-review",
             "file-snapshot",
             "hooks",
+            "learning",
             "loop-scheduler",
             "lsp",
             "rules-engine",

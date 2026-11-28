@@ -99,6 +99,11 @@ export {
   type UIEventResult,
 } from "./ui";
 export {
+  getExtensionRuntimeResourcePolicy,
+  type ExtensionRuntimeKind,
+  type ExtensionRuntimeResourcePolicy,
+} from "./runtime-policy";
+export {
   appendEntryReturningId,
   computeProjectHash,
   createLocalFileSystemCapability,
