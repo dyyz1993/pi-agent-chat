@@ -1,9 +1,9 @@
 import type { LspRuntimeRegistry } from "../client/registry.ts";
 
 export interface DiagnosticsWaitOptions {
-	initialDelayMs?: number;
-	pollIntervalMs?: number;
-	maxWaitMs?: number;
+  initialDelayMs?: number;
+  pollIntervalMs?: number;
+  maxWaitMs?: number;
 }
 
 const DEFAULT_INITIAL_DELAY_MS = 500;
@@ -19,25 +19,25 @@ const DEFAULT_MAX_WAIT_MS = 2500;
  * analysis are still present.
  */
 export async function waitForPushDiagnostics(
-	runtime: LspRuntimeRegistry,
-	filePath: string,
-	options: DiagnosticsWaitOptions = {},
+  runtime: LspRuntimeRegistry,
+  filePath: string,
+  options: DiagnosticsWaitOptions = {},
 ): Promise<void> {
-	const initialDelayMs = options.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
-	const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-	const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
+  const initialDelayMs = options.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
+  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+  const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
 
-	await sleep(initialDelayMs);
+  await sleep(initialDelayMs);
 
-	const start = Date.now();
+  const start = Date.now();
 
-	while (Date.now() - start < maxWaitMs) {
-		const currentCount = runtime.getPublishedDiagnostics(filePath).length;
-		if (currentCount > 0) return;
-		await sleep(pollIntervalMs);
-	}
+  while (Date.now() - start < maxWaitMs) {
+    const currentCount = runtime.getPublishedDiagnostics(filePath).length;
+    if (currentCount > 0) return;
+    await sleep(pollIntervalMs);
+  }
 }
 
 function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

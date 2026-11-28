@@ -27,22 +27,20 @@ export const MAX_MEMORY_BYTES_PER_FILE = 8000;
 export const DREAM_MIN_HOURS = 24;
 export const DREAM_MIN_SESSIONS = 5;
 
-
-
 /**
  * Slugify a string into a safe filename stem (lowercase, [a-z0-9._-] only).
  * Used for memory/skill filenames to avoid cross-platform path issues.
  */
 export function slugifyFilename(input: string, fallback = "memory"): string {
-	const base = input
-		.trim()
-		.toLowerCase()
-		.replace(/\.md$/i, "")
-		.replace(/[^a-z0-9._-]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.replace(/--+/g, "-")
-		.slice(0, 64);
-	return `${base || fallback}.md`;
+  const base = input
+    .trim()
+    .toLowerCase()
+    .replace(/\.md$/i, "")
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/--+/g, "-")
+    .slice(0, 64);
+  return `${base || fallback}.md`;
 }
 
 /**
@@ -50,9 +48,8 @@ export function slugifyFilename(input: string, fallback = "memory"): string {
  * Same as slugifyFilename but returns the stem only.
  */
 export function slugifyStem(input: string, fallback = "memory"): string {
-	return slugifyFilename(input, fallback).replace(/\.md$/i, "");
+  return slugifyFilename(input, fallback).replace(/\.md$/i, "");
 }
-
 
 export type MemoryType = "user" | "feedback" | "project" | "reference" | "bookmark";
 
@@ -70,7 +67,10 @@ export interface MemoryHeader {
 // Frontmatter utilities
 // ============================================================================
 
-export function parseFrontmatter(content: string): { frontmatter: Record<string, string>; body: string } {
+export function parseFrontmatter(content: string): {
+  frontmatter: Record<string, string>;
+  body: string;
+} {
   const normalized = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
   if (!normalized.startsWith("---")) {
@@ -103,7 +103,11 @@ export function isBookmarkType(header: MemoryHeader): boolean {
   return header.type === "bookmark";
 }
 
-export function buildFrontmatter(fields: { name: string; description: string; type: MemoryType }): string {
+export function buildFrontmatter(fields: {
+  name: string;
+  description: string;
+  type: MemoryType;
+}): string {
   return `---\nname: ${fields.name}\ndescription: ${fields.description}\ntype: ${fields.type}\n---`;
 }
 
@@ -186,10 +190,10 @@ export async function scanMemoryFiles(memoryDir: string): Promise<MemoryHeader[]
       sourceSession: frontmatter.sourceSession ?? null,
       tags: frontmatter.tags
         ? frontmatter.tags
-          .replace(/^\[|\]$/g, "")
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean)
+            .replace(/^\[|\]$/g, "")
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean)
         : null,
     });
   }
@@ -225,7 +229,6 @@ export async function updateMemoryIndex(memoryDir: string): Promise<void> {
   const truncated = truncateEntrypoint(lines.join("\n"));
   await writeFile(join(memoryDir, ENTRYPOINT_NAME), truncated.content);
 }
-
 
 // ============================================================================
 // AgentMessage utilities (shared by skill-provider, memory-provider, etc.)
@@ -264,7 +267,9 @@ export function findExistingMemoryContext(messages: AgentMessage[]): string | nu
 /**
  * Extract tool calls from messages (handles both toolCall and tool_use type names).
  */
-export function extractToolCalls(messages: AgentMessage[]): Array<{ name: string; arguments: string }> {
+export function extractToolCalls(
+  messages: AgentMessage[],
+): Array<{ name: string; arguments: string }> {
   const calls: Array<{ name: string; arguments: string }> = [];
   for (const message of messages) {
     if (message.role !== "assistant") continue;
@@ -300,7 +305,6 @@ export function stripMarkdownCodeBlock(text: string): string {
   }
   return cleaned;
 }
-
 
 // ============================================================================
 // Learning Logger — structured logging for learning extension

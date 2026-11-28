@@ -270,7 +270,6 @@ Respond with JSON only:
   "keywords": ["keyword1", "keyword2", ...]
 }`;
 
-
 export const DISTILL_PROMPT = (
   workflow: string,
 ): string => `You are the skill distillation subagent. Analyze the completed workflow
@@ -304,9 +303,9 @@ If the workflow is too task-specific to generalize (e.g. one-off debugging, expl
 back-and-forth with no clear procedure), set shouldSkip=true and leave other fields empty.`;
 
 export interface SkillPromptEntry {
-	name: string;
-	description: string;
-	body: string;
+  name: string;
+  description: string;
+  body: string;
 }
 
 /**
@@ -320,22 +319,22 @@ export interface SkillPromptEntry {
  * because they are the primary matching signal.
  */
 export const SKILL_SYSTEM_PROMPT = (
-	skills: SkillPromptEntry[],
-	maxBodyCharsPerSkill = 1500,
-	maxSkills = 8,
+  skills: SkillPromptEntry[],
+  maxBodyCharsPerSkill = 1500,
+  maxSkills = 8,
 ): string => {
-	if (skills.length === 0) return "";
-	const selected = skills.slice(0, maxSkills);
-	const items = selected
-		.map((skill, index) => {
-			const truncated =
-				skill.body.length > maxBodyCharsPerSkill
-					? `${skill.body.slice(0, maxBodyCharsPerSkill)}...`
-					: skill.body;
-			return `### Skill ${index + 1}: ${skill.name}\n\n**When to use:** ${skill.description}\n\n\`\`\`markdown\n${truncated}\n\`\`\``;
-		})
-		.join("\n\n---\n\n");
-	return `# learning skills
+  if (skills.length === 0) return "";
+  const selected = skills.slice(0, maxSkills);
+  const items = selected
+    .map((skill, index) => {
+      const truncated =
+        skill.body.length > maxBodyCharsPerSkill
+          ? `${skill.body.slice(0, maxBodyCharsPerSkill)}...`
+          : skill.body;
+      return `### Skill ${index + 1}: ${skill.name}\n\n**When to use:** ${skill.description}\n\n\`\`\`markdown\n${truncated}\n\`\`\``;
+    })
+    .join("\n\n---\n\n");
+  return `# learning skills
 
 You have a library of reusable skill templates curated from past sessions. Each
 skill captures a proven workflow (procedure + verification steps) that worked

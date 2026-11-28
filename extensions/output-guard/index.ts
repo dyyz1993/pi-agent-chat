@@ -480,9 +480,7 @@ export default function outputGuard(pi: ExtensionAPI) {
 
         // Dynamic import of pdf-parse (optional dependency)
         let pdfParse:
-          | ((
-              buffer: Buffer,
-            ) => Promise<{
+          | ((buffer: Buffer) => Promise<{
               text: string;
               numpages: number;
               info?: { Title?: string; Author?: string };

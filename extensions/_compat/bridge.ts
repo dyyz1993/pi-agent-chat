@@ -48,9 +48,7 @@ const MAX_LINE_CHARS = 4 * 1024 * 1024;
 export const BRIDGE_ENDPOINT_ENV = "PI_AGENT_CHAT_BRIDGE";
 
 /** 桥传输目标：fd 3（本地 spawn）或 TCP（远程 ssh -R 反向转发）。 */
-export type BridgeTarget =
-  | { kind: "fd3" }
-  | { kind: "tcp"; host: string; port: number };
+export type BridgeTarget = { kind: "fd3" } | { kind: "tcp"; host: string; port: number };
 
 /**
  * 解析桥传输目标（纯函数，单测钉住）：
@@ -58,9 +56,11 @@ export type BridgeTarget =
  *  - 未设置 → fd 3；
  *  - 设置了但不是合法 tcp:// URL → fd 3（保持本地行为，不静默切走）。
  */
-export function resolveBridgeTarget(env: {
-  [key: string]: string | undefined;
-} = process.env): BridgeTarget {
+export function resolveBridgeTarget(
+  env: {
+    [key: string]: string | undefined;
+  } = process.env,
+): BridgeTarget {
   const raw = env[BRIDGE_ENDPOINT_ENV]?.trim();
   if (!raw) return { kind: "fd3" };
   let parsed: URL;

@@ -6,6 +6,10 @@ pi（`@earendil-works/pi-coding-agent` 1.6.1）上。本目录**不是扩展**�
 普通 TS 模块被扩展 import；app 以 `-ne -e extensions/<name>/index.ts` 显式加载
 扩展（`-ne` 关闭默认发现），jiti 直接加载 `.ts`，`_compat` 里的相对导入随之生效。
 
+> 源码格式：`extensions/**/*.ts` 统一按本仓 prettier 配置（2 空格，`bun run format:check` 与
+> pre-commit 钩子都会检查）。各扩展 `MIGRATION.md` 里说的"逐字节搬运 / 逐字节一致"指
+> **忽略空白后**与 fork 源码一致——和 fork 对照时用 `diff -w` 或先对 fork 文件跑 prettier。
+
 ```
 extensions/
   _compat/            ← 本目录（不被加载为扩展）

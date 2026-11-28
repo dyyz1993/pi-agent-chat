@@ -33,7 +33,11 @@ function parseCompletionSignal(message: string): { result?: string } | null {
 
   // Legacy text markers (backward compat)
   const lower = message.toLowerCase();
-  if (lower.includes("[completed]") || lower.includes("[done]") || lower.includes("task completed")) {
+  if (
+    lower.includes("[completed]") ||
+    lower.includes("[done]") ||
+    lower.includes("task completed")
+  ) {
     return { result: message };
   }
 
@@ -43,29 +47,65 @@ function parseCompletionSignal(message: string): { result?: string } | null {
 const DelegateParams = Type.Object({
   task: Type.String({ description: "Task description to delegate to the background session" }),
   title: Type.Optional(Type.String({ description: "Short title for this delegated task" })),
-  agent: Type.Optional(Type.String({ description: "Agent role/name to switch the delegated session to before sending the task" })),
-  agentName: Type.Optional(Type.String({ description: "Alias for agent. Prefer agent; accepted for compatibility with UI/API naming." })),
-  model: Type.Optional(Type.String({ description: "Model to switch the delegated session to before sending the task, in provider/modelId format" })),
-  projectPath: Type.Optional(Type.String({ description: "Project directory to run the delegated session in. Defaults to the current working directory." })),
-  timeoutMs: Type.Optional(Type.Number({ description: "Hard timeout in milliseconds for the async delegate. Defaults to 10 minutes; invalid or non-positive values use the default." })),
-  replyMode: Type.Optional(Type.Union([
-    Type.Literal("interrupt"),
-    Type.Literal("followUp"),
-    Type.Literal("auto"),
-  ], { description: "How delegate replies should be delivered to the parent session. interrupt = insert/steer into the parent immediately (default); followUp = queue until the parent finishes; auto = immediate when idle, follow-up when busy." })),
-  worktree: Type.Optional(Type.Object({
-    branch: Type.String({ description: "Branch name to create a git worktree for isolation" }),
-    sourceBranch: Type.Optional(Type.String({ description: "Optional source branch to branch from" })),
-  }, { description: "If set, creates an isolated git worktree for this delegated session before starting it." })),
+  agent: Type.Optional(
+    Type.String({
+      description: "Agent role/name to switch the delegated session to before sending the task",
+    }),
+  ),
+  agentName: Type.Optional(
+    Type.String({
+      description: "Alias for agent. Prefer agent; accepted for compatibility with UI/API naming.",
+    }),
+  ),
+  model: Type.Optional(
+    Type.String({
+      description:
+        "Model to switch the delegated session to before sending the task, in provider/modelId format",
+    }),
+  ),
+  projectPath: Type.Optional(
+    Type.String({
+      description:
+        "Project directory to run the delegated session in. Defaults to the current working directory.",
+    }),
+  ),
+  timeoutMs: Type.Optional(
+    Type.Number({
+      description:
+        "Hard timeout in milliseconds for the async delegate. Defaults to 10 minutes; invalid or non-positive values use the default.",
+    }),
+  ),
+  replyMode: Type.Optional(
+    Type.Union([Type.Literal("interrupt"), Type.Literal("followUp"), Type.Literal("auto")], {
+      description:
+        "How delegate replies should be delivered to the parent session. interrupt = insert/steer into the parent immediately (default); followUp = queue until the parent finishes; auto = immediate when idle, follow-up when busy.",
+    }),
+  ),
+  worktree: Type.Optional(
+    Type.Object(
+      {
+        branch: Type.String({ description: "Branch name to create a git worktree for isolation" }),
+        sourceBranch: Type.Optional(
+          Type.String({ description: "Optional source branch to branch from" }),
+        ),
+      },
+      {
+        description:
+          "If set, creates an isolated git worktree for this delegated session before starting it.",
+      },
+    ),
+  ),
 });
 
 const DelegateSendParams = Type.Object({
   targetSessionId: Type.String({ description: "Session ID to send the message to" }),
   message: Type.String({ description: "Message content to send" }),
-  mode: Type.Optional(Type.Union([
-    Type.Literal("steer"),
-    Type.Literal("followUp"),
-  ], { description: "Override delivery for this message. Omit to use the replyMode chosen when the delegate was created." })),
+  mode: Type.Optional(
+    Type.Union([Type.Literal("steer"), Type.Literal("followUp")], {
+      description:
+        "Override delivery for this message. Omit to use the replyMode chosen when the delegate was created.",
+    }),
+  ),
 });
 
 const DelegateStatusParams = Type.Object({
@@ -80,10 +120,28 @@ const DelegateForkParams = Type.Object({
   sessionId: Type.String({ description: "Source session ID to fork from" }),
   task: Type.String({ description: "Task description for the forked session" }),
   title: Type.Optional(Type.String({ description: "Short title for the forked task" })),
-  agent: Type.Optional(Type.String({ description: "Agent role/name to switch the forked session to before sending the task" })),
-  agentName: Type.Optional(Type.String({ description: "Alias for agent. Prefer agent; accepted for compatibility with UI/API naming." })),
-  model: Type.Optional(Type.String({ description: "Model to switch the forked session to before sending the task, in provider/modelId format" })),
-  projectPath: Type.Optional(Type.String({ description: "Project directory to run the forked session in. Defaults to the current working directory." })),
+  agent: Type.Optional(
+    Type.String({
+      description: "Agent role/name to switch the forked session to before sending the task",
+    }),
+  ),
+  agentName: Type.Optional(
+    Type.String({
+      description: "Alias for agent. Prefer agent; accepted for compatibility with UI/API naming.",
+    }),
+  ),
+  model: Type.Optional(
+    Type.String({
+      description:
+        "Model to switch the forked session to before sending the task, in provider/modelId format",
+    }),
+  ),
+  projectPath: Type.Optional(
+    Type.String({
+      description:
+        "Project directory to run the forked session in. Defaults to the current working directory.",
+    }),
+  ),
 });
 
 export { createServerProxy } from "./server-proxy.ts";
@@ -92,7 +150,8 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
   const api = createCompatApi(pi, undefined, "coordinator");
   const rawChannel = registerPrimaryChannel(COORDINATOR_CHANNEL_NAME);
 
-  const { server: serverChannel, client } = createTypedChannel<CoordinatorChannelContract>(rawChannel);
+  const { server: serverChannel, client } =
+    createTypedChannel<CoordinatorChannelContract>(rawChannel);
 
   let currentSessionId = "";
   let store: TaskStore | null = null;
@@ -148,18 +207,34 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
         let projectPath = params.projectPath || ctx.cwd;
 
         if (params.worktree) {
-          projectPath = createIsolatedWorktree(projectPath, params.worktree.branch, params.worktree.sourceBranch);
-          api.appendEntry("coordinator_worktree_created", { branch: params.worktree.branch, worktreePath: projectPath });
+          projectPath = createIsolatedWorktree(
+            projectPath,
+            params.worktree.branch,
+            params.worktree.sourceBranch,
+          );
+          api.appendEntry("coordinator_worktree_created", {
+            branch: params.worktree.branch,
+            worktreePath: projectPath,
+          });
         }
 
         const requestedAgent = getRequestedAgent(params);
-        const result = await serverProxy.delegate(params.task, projectPath, params.replyMode, requestedAgent, params.model, params.timeoutMs);
+        const result = await serverProxy.delegate(
+          params.task,
+          projectPath,
+          params.replyMode,
+          requestedAgent,
+          params.model,
+          params.timeoutMs,
+        );
 
         if (!result.sessionId) {
           console.debug("[coordinator] delegate failed: no sessionId returned");
           api.appendEntry("coordinator_delegate_failed", { task: params.task, projectPath });
           return {
-            content: [{ type: "text" as const, text: `Failed to delegate task: no sessionId returned.` }],
+            content: [
+              { type: "text" as const, text: `Failed to delegate task: no sessionId returned.` },
+            ],
             details: { error: "no sessionId" },
           };
         }
@@ -177,12 +252,29 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
           dispatchedBy: sid,
         });
         return {
-          content: [{ type: "text" as const, text: `Delegated task to session ${result.sessionId} (status: ${result.status}, cwd: ${projectPath}, agent: ${requestedAgent ?? "default"}, model: ${params.model ?? "default"}, replyMode: ${params.replyMode ?? "interrupt"}). This is asynchronous: do not poll for completion; the delegated session is instructed to call session_delegate_send back to this parent when it has progress or a final result.` }],
-          details: { ...result, dispatchedBy: sid, projectPath, agent: requestedAgent, model: params.model, replyMode: params.replyMode ?? "interrupt", timeoutMs: params.timeoutMs },
+          content: [
+            {
+              type: "text" as const,
+              text: `Delegated task to session ${result.sessionId} (status: ${result.status}, cwd: ${projectPath}, agent: ${requestedAgent ?? "default"}, model: ${params.model ?? "default"}, replyMode: ${params.replyMode ?? "interrupt"}). This is asynchronous: do not poll for completion; the delegated session is instructed to call session_delegate_send back to this parent when it has progress or a final result.`,
+            },
+          ],
+          details: {
+            ...result,
+            dispatchedBy: sid,
+            projectPath,
+            agent: requestedAgent,
+            model: params.model,
+            replyMode: params.replyMode ?? "interrupt",
+            timeoutMs: params.timeoutMs,
+          },
         };
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
-        return { content: [{ type: "text" as const, text: `Error: ${errorMsg}` }], details: { error: errorMsg }, isError: true };
+        return {
+          content: [{ type: "text" as const, text: `Error: ${errorMsg}` }],
+          details: { error: errorMsg },
+          isError: true,
+        };
       }
     },
   });
@@ -201,24 +293,50 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       try {
         const sid = currentSessionId || ctx.sessionManager.getSessionId();
-        const result = await serverProxy.delegate_send(sid, params.targetSessionId, params.message, params.mode);
+        const result = await serverProxy.delegate_send(
+          sid,
+          params.targetSessionId,
+          params.message,
+          params.mode,
+        );
 
         if (!result.delivered) {
-          api.appendEntry("coordinator_send_failed", { fromSessionId: sid, toSessionId: params.targetSessionId });
+          api.appendEntry("coordinator_send_failed", {
+            fromSessionId: sid,
+            toSessionId: params.targetSessionId,
+          });
           return {
-            content: [{ type: "text" as const, text: `Could not deliver message to ${params.targetSessionId}: session not found (the session file may have been deleted from disk)` }],
+            content: [
+              {
+                type: "text" as const,
+                text: `Could not deliver message to ${params.targetSessionId}: session not found (the session file may have been deleted from disk)`,
+              },
+            ],
             details: { delivered: false, targetSessionId: params.targetSessionId },
           };
         }
 
-        api.appendEntry("coordinator_send", { fromSessionId: sid, toSessionId: params.targetSessionId, status: result.targetStatus });
+        api.appendEntry("coordinator_send", {
+          fromSessionId: sid,
+          toSessionId: params.targetSessionId,
+          status: result.targetStatus,
+        });
         return {
-          content: [{ type: "text" as const, text: `Message delivered to ${params.targetSessionId} (status: ${result.targetStatus})` }],
+          content: [
+            {
+              type: "text" as const,
+              text: `Message delivered to ${params.targetSessionId} (status: ${result.targetStatus})`,
+            },
+          ],
           details: result,
         };
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
-        return { content: [{ type: "text" as const, text: `Error: ${errorMsg}` }], details: { error: errorMsg }, isError: true };
+        return {
+          content: [{ type: "text" as const, text: `Error: ${errorMsg}` }],
+          details: { error: errorMsg },
+          isError: true,
+        };
       }
     },
   });
@@ -226,7 +344,8 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
   api.registerTool({
     name: "session_delegate_status",
     label: "Session Delegate Status",
-    description: "Diagnostic-only status check for a delegated task session. Do not use this in a polling loop after session_delegate; asynchronous delegates are expected to call session_delegate_send back when they have progress or final results.",
+    description:
+      "Diagnostic-only status check for a delegated task session. Do not use this in a polling loop after session_delegate; asynchronous delegates are expected to call session_delegate_send back when they have progress or final results.",
     parameters: DelegateStatusParams,
     async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
       const remote = await serverProxy.delegate_status(params.sessionId);
@@ -246,14 +365,25 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
           content: [
             {
               type: "text" as const,
-              text: [`Task "${task.title}" (${params.sessionId}): ${status}`, ...detailLines].join("\n"),
+              text: [`Task "${task.title}" (${params.sessionId}): ${status}`, ...detailLines].join(
+                "\n",
+              ),
             },
           ],
-          details: { task: { ...task, status: remote.status }, status: remote.status, detail: remote.detail },
+          details: {
+            task: { ...task, status: remote.status },
+            status: remote.status,
+            detail: remote.detail,
+          },
         };
       }
       return {
-        content: [{ type: "text" as const, text: `Session ${params.sessionId} status: ${remote.status}${remote.detail?.phase ? `\nPhase: ${remote.detail.phase}` : ""}` }],
+        content: [
+          {
+            type: "text" as const,
+            text: `Session ${params.sessionId} status: ${remote.status}${remote.detail?.phase ? `\nPhase: ${remote.detail.phase}` : ""}`,
+          },
+        ],
         details: { task: null, status: remote.status, detail: remote.detail },
       };
     },
@@ -274,7 +404,14 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
         const sid = currentSessionId || ctx.sessionManager.getSessionId();
         const projectPath = params.projectPath || ctx.cwd;
         const requestedAgent = getRequestedAgent(params);
-        const result = await serverProxy.delegate_fork(params.sessionId, params.task, params.title, projectPath, requestedAgent, params.model);
+        const result = await serverProxy.delegate_fork(
+          params.sessionId,
+          params.task,
+          params.title,
+          projectPath,
+          requestedAgent,
+          params.model,
+        );
         api.appendEntry("coordinator_fork", {
           sessionId: result.sessionId,
           forkedFrom: params.sessionId,
@@ -287,12 +424,28 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
           dispatchedBy: sid,
         });
         return {
-          content: [{ type: "text" as const, text: `Forked session ${params.sessionId} → ${result.sessionId} (status: ${result.status}, cwd: ${projectPath}, agent: ${requestedAgent ?? "default"}, model: ${params.model ?? "default"}). Task: ${params.task}` }],
-          details: { ...result, forkedFrom: params.sessionId, dispatchedBy: sid, projectPath, agent: requestedAgent, model: params.model },
+          content: [
+            {
+              type: "text" as const,
+              text: `Forked session ${params.sessionId} → ${result.sessionId} (status: ${result.status}, cwd: ${projectPath}, agent: ${requestedAgent ?? "default"}, model: ${params.model ?? "default"}). Task: ${params.task}`,
+            },
+          ],
+          details: {
+            ...result,
+            forkedFrom: params.sessionId,
+            dispatchedBy: sid,
+            projectPath,
+            agent: requestedAgent,
+            model: params.model,
+          },
         };
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);
-        return { content: [{ type: "text" as const, text: `Error: ${errorMsg}` }], details: { error: errorMsg }, isError: true };
+        return {
+          content: [{ type: "text" as const, text: `Error: ${errorMsg}` }],
+          details: { error: errorMsg },
+          isError: true,
+        };
       }
     },
   });
@@ -306,7 +459,14 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
       const ok = await serverProxy.delegate_stop(params.sessionId);
       api.appendEntry("coordinator_stop", { sessionId: params.sessionId, ok });
       return {
-        content: [{ type: "text" as const, text: ok ? `Session ${params.sessionId} stopped.` : `Session ${params.sessionId} not found or already stopped.` }],
+        content: [
+          {
+            type: "text" as const,
+            text: ok
+              ? `Session ${params.sessionId} stopped.`
+              : `Session ${params.sessionId} not found or already stopped.`,
+          },
+        ],
         details: { ok },
       };
     },
@@ -325,7 +485,12 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
       const ok = await serverProxy.delegate_remove(params.sessionId);
       api.appendEntry("coordinator_remove", { sessionId: params.sessionId, ok });
       return {
-        content: [{ type: "text" as const, text: ok ? `Task ${params.sessionId} removed.` : `Task ${params.sessionId} not found.` }],
+        content: [
+          {
+            type: "text" as const,
+            text: ok ? `Task ${params.sessionId} removed.` : `Task ${params.sessionId} not found.`,
+          },
+        ],
         details: { ok },
       };
     },
@@ -358,18 +523,25 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
     if (store && task) {
       const completion = parseCompletionSignal(d.message);
       if (completion) {
-        store.update(d.fromSessionId, { status: "completed", completedAt: Date.now(), result: completion.result ?? d.message });
-        api.appendEntry("coordinator_task_completed", { sessionId: d.fromSessionId, task: task.title, result: (completion.result ?? d.message).slice(0, 200) });
+        store.update(d.fromSessionId, {
+          status: "completed",
+          completedAt: Date.now(),
+          result: completion.result ?? d.message,
+        });
+        api.appendEntry("coordinator_task_completed", {
+          sessionId: d.fromSessionId,
+          task: task.title,
+          result: (completion.result ?? d.message).slice(0, 200),
+        });
       } else if (task.status !== "completed") {
         store.update(d.fromSessionId, { status: "streaming" });
       }
     }
 
     try {
-      api.sendUserMessage(
-        `[Coordinator] Message from session ${d.fromSessionId}:\n${d.message}`,
-        { deliverAs: "followUp" },
-      );
+      api.sendUserMessage(`[Coordinator] Message from session ${d.fromSessionId}:\n${d.message}`, {
+        deliverAs: "followUp",
+      });
     } catch (err) {
       // Silently ignore stale-ctx errors: the extension runtime may have been
       // invalidated by a concurrent session replacement or reload. The new

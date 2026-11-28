@@ -1,15 +1,11 @@
-import type {
-  DelegateReplyMode,
-  DelegateStatusDetail,
-  SessionStatus,
-} from "./types.ts";
+import type { DelegateReplyMode, DelegateStatusDetail, SessionStatus } from "./types.ts";
 import type { ProcessManagerApi } from "./handler.ts";
 
 export function createServerProxy(client: {
   call: (
     method: string,
     params: Record<string, unknown>,
-    timeoutMs?: number
+    timeoutMs?: number,
     // fork 原文：宿主回包按 fork 形状透传（any）。行级 disable：仅此一处，
     // 逐字节搬运优先（fork 的 disable 在函数行上、对本仓 eslint 配置不生效）。
   ) => // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,7 +18,7 @@ export function createServerProxy(client: {
       replyMode?: DelegateReplyMode,
       agent?: string,
       model?: string,
-      timeoutMs?: number
+      timeoutMs?: number,
     ) {
       return client.call("session_delegate", {
         task,
@@ -34,12 +30,7 @@ export function createServerProxy(client: {
       });
     },
 
-    async delegate_send(
-      _fromSessionId,
-      toSessionId,
-      message,
-      mode?: "followUp" | "steer"
-    ) {
+    async delegate_send(_fromSessionId, toSessionId, message, mode?: "followUp" | "steer") {
       return client.call("session_delegate_send", {
         targetSessionId: toSessionId,
         message,
@@ -68,7 +59,7 @@ export function createServerProxy(client: {
       } catch (err) {
         console.debug(
           "[coordinator] delegate_status failed:",
-          err instanceof Error ? err.message : err
+          err instanceof Error ? err.message : err,
         );
         return { status: "stopped" as const };
       }
@@ -87,7 +78,7 @@ export function createServerProxy(client: {
       } catch (err) {
         console.debug(
           "[coordinator] delegate_list failed:",
-          err instanceof Error ? err.message : err
+          err instanceof Error ? err.message : err,
         );
         return [];
       }
@@ -102,7 +93,7 @@ export function createServerProxy(client: {
       } catch (err) {
         console.debug(
           "[coordinator] delegate_stop failed:",
-          err instanceof Error ? err.message : err
+          err instanceof Error ? err.message : err,
         );
         return false;
       }
@@ -121,7 +112,7 @@ export function createServerProxy(client: {
       if (errMsg) {
         throw new Error(errMsg);
       }
-      return (result as unknown) as {
+      return result as unknown as {
         sessionId: string;
         status: "started" | "already_running";
       };
@@ -152,7 +143,7 @@ export function createServerProxy(client: {
       } catch (err) {
         console.debug(
           "[coordinator] delegate_compact_status failed:",
-          err instanceof Error ? err.message : err
+          err instanceof Error ? err.message : err,
         );
         return {
           isCompacting: false,
@@ -174,7 +165,7 @@ export function createServerProxy(client: {
       } catch (err) {
         console.debug(
           "[coordinator] delegate_remove failed:",
-          err instanceof Error ? err.message : err
+          err instanceof Error ? err.message : err,
         );
         return false;
       }
@@ -182,29 +173,20 @@ export function createServerProxy(client: {
 
     async delegate_clear_stopped() {
       try {
-        const result = (await client.call(
-          "session_delegate_clear_stopped",
-          {}
-        )) as { removed: number };
+        const result = (await client.call("session_delegate_clear_stopped", {})) as {
+          removed: number;
+        };
         return result.removed;
       } catch (err) {
         console.debug(
           "[coordinator] delegate_clear_stopped failed:",
-          err instanceof Error ? err.message : err
+          err instanceof Error ? err.message : err,
         );
         return 0;
       }
     },
 
-    async delegate_sync(
-      task,
-      agent,
-      timeoutMs,
-      projectPath,
-      model,
-      depth,
-      variables
-    ) {
+    async delegate_sync(task, agent, timeoutMs, projectPath, model, depth, variables) {
       try {
         const result = await client.call(
           "session_delegate_sync",
@@ -218,7 +200,7 @@ export function createServerProxy(client: {
             depth,
             variables,
           },
-          timeoutMs + 30_000
+          timeoutMs + 30_000,
         );
         return result as {
           sessionId: string;

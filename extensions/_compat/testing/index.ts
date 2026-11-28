@@ -45,10 +45,7 @@ import { vi } from "vitest";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { ExtensionBridge, setSharedBridgeForTests, type BridgeEndpoints } from "../bridge";
-import {
-  resetCompatToolOperationsProviderForTests,
-  resetCompatWarnStateForTests,
-} from "../compat";
+import { resetCompatToolOperationsProviderForTests, resetCompatWarnStateForTests } from "../compat";
 import {
   forkCtx,
   getSharedUIHub,

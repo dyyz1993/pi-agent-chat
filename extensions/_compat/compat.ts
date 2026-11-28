@@ -41,10 +41,7 @@ import { getSharedBridge, type RawChannel } from "./bridge";
 import { createTypedChannel, type ChannelContract, type TypedChannel } from "./channel";
 import type { FileSnapshotManager } from "./file-store/file-snapshot-manager";
 import type { FileSystemCapability } from "./file-store/filesystem-capability";
-import {
-  createLocalFileSystemCapability,
-  getSessionFileSnapshotManager,
-} from "./file-store/index";
+import { createLocalFileSystemCapability, getSessionFileSnapshotManager } from "./file-store/index";
 import {
   getCwdDataDir,
   getGlobalDataDir,

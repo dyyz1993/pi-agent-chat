@@ -191,7 +191,10 @@ export function discoverAgents(cwd: string, scope: AgentScope): AgentDiscoveryRe
   const userDir = path.join(getAgentDir(), "agents");
   const projectAgentsDir = findNearestProjectAgentsDir(cwd);
 
-  const userAgents = scope === "project" || !runtimePolicy.canLoadUserAgents ? [] : loadAgentsFromDir(userDir, "user");
+  const userAgents =
+    scope === "project" || !runtimePolicy.canLoadUserAgents
+      ? []
+      : loadAgentsFromDir(userDir, "user");
   const projectAgents =
     scope === "user" || !projectAgentsDir || !runtimePolicy.canLoadProjectAgents
       ? []

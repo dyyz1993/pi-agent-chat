@@ -20,20 +20,18 @@ export interface ProcessManagerApi {
     replyMode?: DelegateReplyMode,
     agent?: string,
     model?: string,
-    timeoutMs?: number
+    timeoutMs?: number,
   ): Promise<{ sessionId: string; status: "started" | "already_running" }>;
   delegate_send(
     _fromSessionId: string,
     toSessionId: string,
     message: string,
-    mode?: "followUp" | "steer"
+    mode?: "followUp" | "steer",
   ): Promise<{
     delivered: boolean;
     targetStatus: "active" | "started" | "not_found";
   }>;
-  delegate_status(
-    sessionId: string
-  ): Promise<{
+  delegate_status(sessionId: string): Promise<{
     status: SessionStatus | "not_found";
     detail?: DelegateStatusDetail;
   }>;
@@ -47,11 +45,9 @@ export interface ProcessManagerApi {
     title?: string,
     projectPath?: string,
     agent?: string,
-    model?: string
+    model?: string,
   ): Promise<{ sessionId: string; status: "started" | "already_running" }>;
-  delegate_compact_status(
-    sessionId: string
-  ): Promise<{
+  delegate_compact_status(sessionId: string): Promise<{
     isCompacting: boolean;
     contextUsage: {
       tokens: number | null;
@@ -68,7 +64,7 @@ export interface ProcessManagerApi {
     projectPath: string,
     model?: string,
     depth?: number,
-    variables?: Record<string, string>
+    variables?: Record<string, string>,
   ): Promise<{
     sessionId: string;
     status: "completed" | "timeout" | "error" | "aborted";
@@ -99,7 +95,7 @@ export class TaskStore {
     } catch (err) {
       console.debug(
         "[coordinator] task file load failed:",
-        err instanceof Error ? err.message : err
+        err instanceof Error ? err.message : err,
       );
     }
   }
@@ -173,24 +169,20 @@ export class TaskStore {
         t.status === "completed"
           ? "DONE"
           : t.status === "stopped"
-          ? "STOPPED"
-          : t.status.toUpperCase();
+            ? "STOPPED"
+            : t.status.toUpperCase();
       const compactTag = t.isCompacting ? " COMPACTING" : "";
       const ctxUsage = t.contextUsage;
-      const ctxTag =
-        ctxUsage?.percent != null
-          ? ` ctx:${Math.round(ctxUsage.percent)}%`
-          : "";
+      const ctxTag = ctxUsage?.percent != null ? ` ctx:${Math.round(ctxUsage.percent)}%` : "";
       const replyMode = t.replyMode ?? "interrupt";
       const elapsed = t.completedAt
         ? `${((t.completedAt - t.dispatchedAt) / 1000).toFixed(1)}s`
         : `${((Date.now() - t.dispatchedAt) / 1000).toFixed(0)}s elapsed`;
       lines.push(
-        `- **${t.title}** (id: \`${t.sessionId}\`) — ${status}${compactTag}${ctxTag} — replyMode:${replyMode} — ${elapsed}`
+        `- **${t.title}** (id: \`${t.sessionId}\`) — ${status}${compactTag}${ctxTag} — replyMode:${replyMode} — ${elapsed}`,
       );
       if (t.result) {
-        const preview =
-          t.result.length > 200 ? `${t.result.slice(0, 200)}...` : t.result;
+        const preview = t.result.length > 200 ? `${t.result.slice(0, 200)}...` : t.result;
         lines.push(`  > ${preview}`);
       }
     }
@@ -216,7 +208,7 @@ function formatTimeoutResult(timeoutMs: number): string {
 
 function resolveTaskStatus(
   current: DelegatedTask,
-  remoteStatus: SessionStatus
+  remoteStatus: SessionStatus,
 ): Pick<DelegatedTask, "status" | "completedAt"> {
   if (remoteStatus === "stopped" || remoteStatus === "completed") {
     return {
@@ -250,7 +242,7 @@ export function createCoordinatorHandler(
   channel: ServerChannel<CoordinatorChannelContract>,
   pm: ProcessManagerApi,
   getSessionId: () => string,
-  getStore: () => TaskStore
+  getStore: () => TaskStore,
 ): void {
   const timeoutHandles = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -262,7 +254,7 @@ export function createCoordinatorHandler(
 
   const markTaskStopped = (
     sessionId: string,
-    options: { error?: string; result?: string } = {}
+    options: { error?: string; result?: string } = {},
   ): boolean => {
     const store = getStore();
     const task = store.get(sessionId);
@@ -395,12 +387,7 @@ export function createCoordinatorHandler(
 
   channel.handle("session_delegate_send", async (params) => {
     const { targetSessionId, message, mode } = params;
-    const result = await pm.delegate_send(
-      getSessionId(),
-      targetSessionId,
-      message,
-      mode
-    );
+    const result = await pm.delegate_send(getSessionId(), targetSessionId, message, mode);
 
     if (result.targetStatus === "not_found") {
       // Ghost session — remove from store
@@ -444,8 +431,7 @@ export function createCoordinatorHandler(
     }
     try {
       const remote = await pm.delegate_status(sessionId);
-      const taskStatus =
-        remote.status === "not_found" ? "stopped" : remote.status;
+      const taskStatus = remote.status === "not_found" ? "stopped" : remote.status;
       if (remote.status === "not_found") {
         markTaskStopped(sessionId, { error: "Delegate session not found" });
       } else if (taskStatus === "stopped") {
@@ -477,8 +463,7 @@ export function createCoordinatorHandler(
       if (await stopOverdueTask(t)) continue;
       try {
         const remote = await pm.delegate_status(t.sessionId);
-        const taskStatus =
-          remote.status === "not_found" ? "stopped" : remote.status;
+        const taskStatus = remote.status === "not_found" ? "stopped" : remote.status;
         if (remote.status === "not_found") {
           markTaskStopped(t.sessionId, { error: "Delegate session not found" });
         } else if (taskStatus === "stopped") {
@@ -541,26 +526,13 @@ export function createCoordinatorHandler(
   });
 
   channel.handle("session_delegate_fork", async (params) => {
-    const {
-      sessionId,
-      task,
-      title,
-      model,
-      projectPath: rawProjectPath,
-    } = params;
+    const { sessionId, task, title, model, projectPath: rawProjectPath } = params;
     const agent = resolveAgentParam(params);
     const projectPath = rawProjectPath || process.cwd();
 
     let result: DelegateCreateResult;
     try {
-      result = await pm.delegate_fork(
-        sessionId,
-        task,
-        title,
-        projectPath,
-        agent,
-        model
-      );
+      result = await pm.delegate_fork(sessionId, task, title, projectPath, agent, model);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return {
@@ -597,15 +569,7 @@ export function createCoordinatorHandler(
   });
 
   channel.handle("session_delegate_sync", async (params) => {
-    const {
-      task,
-      title,
-      model,
-      timeoutMs,
-      projectPath: rawProjectPath,
-      depth,
-      variables,
-    } = params;
+    const { task, title, model, timeoutMs, projectPath: rawProjectPath, depth, variables } = params;
     const agent = resolveAgentParam(params);
     const projectPath = rawProjectPath || process.cwd();
 
@@ -617,7 +581,7 @@ export function createCoordinatorHandler(
         projectPath,
         model,
         depth,
-        variables
+        variables,
       );
 
       if (title) {

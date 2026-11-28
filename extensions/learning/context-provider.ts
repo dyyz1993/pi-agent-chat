@@ -34,7 +34,8 @@ import {
   scanMemoryFiles,
   MAX_RELEVANT_MEMORIES,
   stripMarkdownCodeBlock,
-  type CallLLMFn, logger
+  type CallLLMFn,
+  logger,
 } from "./utils.ts";
 
 // ============================================================================
@@ -63,13 +64,19 @@ const PREFETCH_REPEAT_THRESHOLD = 3;
 // buildPrefetchUserMessage
 // ============================================================================
 
-export function buildPrefetchUserMessage(query: string, manifest: string, rules: SkipRule[], history: HistoryEntry[]): string {
+export function buildPrefetchUserMessage(
+  query: string,
+  manifest: string,
+  rules: SkipRule[],
+  history: HistoryEntry[],
+): string {
   const customRules = rules.filter((r) => !r.builtin);
-  const rulesSummary = customRules.length > 0
-    ? customRules
-      .map((r) => `{ "pattern": "${r.pattern}", "mode": "${r.mode}", "action": "${r.action}" }`)
-      .join("\n")
-    : "(no custom rules)";
+  const rulesSummary =
+    customRules.length > 0
+      ? customRules
+          .map((r) => `{ "pattern": "${r.pattern}", "mode": "${r.mode}", "action": "${r.action}" }`)
+          .join("\n")
+      : "(no custom rules)";
 
   const historySummary = JSON.stringify(
     history.map((h) => ({
@@ -140,7 +147,12 @@ export class MemoryPrefetch {
         selectedFiles: this.lastSelected,
         durationMs: 0,
         layer: "skip",
-        skipHits: [{ pattern: `min-interval(${Math.round(elapsed / 1000)}s<${PREFETCH_MIN_INTERVAL_MS / 1000}s)`, mode: "builtin" }],
+        skipHits: [
+          {
+            pattern: `min-interval(${Math.round(elapsed / 1000)}s<${PREFETCH_MIN_INTERVAL_MS / 1000}s)`,
+            mode: "builtin",
+          },
+        ],
         guardHits: [],
         availableFiles: this.cachedFileCount >= 0 ? this.cachedFileCount : 0,
         query: query.slice(0, 200),
@@ -153,7 +165,12 @@ export class MemoryPrefetch {
     }
 
     // Layer 1: 文件少且没变化 → 直接全注入，不调 LLM
-    if (!this.dirtyFiles && this.cachedFileCount >= 0 && this.cachedFileCount <= MAX_RELEVANT_MEMORIES && this.result !== null) {
+    if (
+      !this.dirtyFiles &&
+      this.cachedFileCount >= 0 &&
+      this.cachedFileCount <= MAX_RELEVANT_MEMORIES &&
+      this.result !== null
+    ) {
       this._debugInfo = {
         selectedFiles: this.lastSelected,
         durationMs: 0,
@@ -201,8 +218,12 @@ export class MemoryPrefetch {
       const matchedRules = store.rules
         .filter((r) => skipHits.includes(r.pattern) || guardHits.includes(r.pattern))
         .map((r) => ({ pattern: r.pattern, mode: r.mode, action: r.action }));
-      const matchedSkip = matchedRules.filter((r) => r.action === "skip").map(({ pattern, mode }) => ({ pattern, mode }));
-      const matchedGuard = matchedRules.filter((r) => r.action !== "skip").map(({ pattern, mode }) => ({ pattern, mode }));
+      const matchedSkip = matchedRules
+        .filter((r) => r.action === "skip")
+        .map(({ pattern, mode }) => ({ pattern, mode }));
+      const matchedGuard = matchedRules
+        .filter((r) => r.action !== "skip")
+        .map(({ pattern, mode }) => ({ pattern, mode }));
 
       this._debugInfo = {
         selectedFiles: [],
@@ -282,8 +303,12 @@ export class MemoryPrefetch {
       const matchedRules = store.rules
         .filter((r) => skipHits.includes(r.pattern) || guardHits.includes(r.pattern))
         .map((r) => ({ pattern: r.pattern, mode: r.mode, action: r.action }));
-      const matchedSkip = matchedRules.filter((r) => r.action === "skip").map(({ pattern, mode }) => ({ pattern, mode }));
-      const matchedGuard = matchedRules.filter((r) => r.action !== "skip").map(({ pattern, mode }) => ({ pattern, mode }));
+      const matchedSkip = matchedRules
+        .filter((r) => r.action === "skip")
+        .map(({ pattern, mode }) => ({ pattern, mode }));
+      const matchedGuard = matchedRules
+        .filter((r) => r.action !== "skip")
+        .map(({ pattern, mode }) => ({ pattern, mode }));
 
       const memories = await scanMemoryFiles(memoryDir);
       this.cachedFileCount = memories.length;
@@ -349,7 +374,9 @@ export class MemoryPrefetch {
       try {
         parsed = JSON.parse(stripMarkdownCodeBlock(llmResult));
       } catch (err) {
-        logger.warn("prefetch LLM parse failed", { error: err instanceof Error ? err.message : err });
+        logger.warn("prefetch LLM parse failed", {
+          error: err instanceof Error ? err.message : err,
+        });
         this._debugInfo = {
           selectedFiles: [],
           durationMs: Date.now() - startTime,
@@ -456,7 +483,9 @@ export class MemoryPrefetch {
 
 export async function maybePurify(memoryDir: string, callLLM: CallLLMFn): Promise<string[] | null> {
   const store = loadSkipWordStore(getGlobalLearningDir());
-  const unprocessed = store.history.filter((h) => h.userMarkedIrrelevant && h.irrelevantFiles?.length);
+  const unprocessed = store.history.filter(
+    (h) => h.userMarkedIrrelevant && h.irrelevantFiles?.length,
+  );
 
   if (unprocessed.length < 2) return null;
 
@@ -490,12 +519,18 @@ export async function maybePurify(memoryDir: string, callLLM: CallLLMFn): Promis
   try {
     parsed = JSON.parse(stripMarkdownCodeBlock(llmResult));
   } catch (err) {
-    logger.warn("purification LLM parse failed", { error: err instanceof Error ? err.message : err });
+    logger.warn("purification LLM parse failed", {
+      error: err instanceof Error ? err.message : err,
+    });
     return null;
   }
 
   const newKeywords = (parsed.keywords ?? []).filter(
-    (k) => typeof k === "string" && k.length >= 2 && k.length <= 30 && !store.excludeKeywords.includes(k),
+    (k) =>
+      typeof k === "string" &&
+      k.length >= 2 &&
+      k.length <= 30 &&
+      !store.excludeKeywords.includes(k),
   );
 
   if (newKeywords.length === 0) return null;

@@ -7,7 +7,15 @@
 import { writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { scanMemoryFiles, isBookmarkType, buildBookmarkFrontmatter, formatManifest, updateMemoryIndex, stripMarkdownCodeBlock, logger } from "./utils.ts";
+import {
+  scanMemoryFiles,
+  isBookmarkType,
+  buildBookmarkFrontmatter,
+  formatManifest,
+  updateMemoryIndex,
+  stripMarkdownCodeBlock,
+  logger,
+} from "./utils.ts";
 import { BOOKMARK_SUMMARY_PROMPT } from "./prompts.ts";
 import type { CallLLMOptions } from "../_compat/index.ts";
 
@@ -20,7 +28,9 @@ export class BookmarkCreator {
     callLLM: (opts: CallLLMOptions) => Promise<string>,
   ): Promise<{ filename: string; filePath: string } | null> {
     try {
-      const manifest = formatManifest((await scanMemoryFiles(memoryDir)).filter((m) => isBookmarkType(m)));
+      const manifest = formatManifest(
+        (await scanMemoryFiles(memoryDir)).filter((m) => isBookmarkType(m)),
+      );
 
       const llmResult = await callLLM({
         systemPrompt: BOOKMARK_SUMMARY_PROMPT(messageContent, manifest),
@@ -31,7 +41,9 @@ export class BookmarkCreator {
       try {
         parsed = JSON.parse(stripMarkdownCodeBlock(llmResult));
       } catch (err) {
-        logger.warn("bookmark LLM parse failed", { error: err instanceof Error ? err.message : err });
+        logger.warn("bookmark LLM parse failed", {
+          error: err instanceof Error ? err.message : err,
+        });
         return null;
       }
 

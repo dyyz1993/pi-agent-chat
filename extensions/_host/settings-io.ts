@@ -35,10 +35,7 @@ export type SettingsScope = "global" | "project";
 export type SettingsRecord = Record<string, unknown>;
 
 /** fork settings-manager.deepMergeSettings 的等价实现（对象递归合并，其余覆盖）。 */
-function deepMergeSettings(
-  base: SettingsRecord,
-  overrides: SettingsRecord,
-): SettingsRecord {
+function deepMergeSettings(base: SettingsRecord, overrides: SettingsRecord): SettingsRecord {
   const merged: SettingsRecord = { ...base };
   for (const [key, value] of Object.entries(overrides)) {
     const current = merged[key];

@@ -23,15 +23,15 @@ import { attachChannel, registerPrimaryChannel } from "../coordinator/shared-cha
  * stringEnumSchema 写法），不做类型断言。
  */
 function StringEnum<T extends readonly string[]>(
-	values: T,
-	options?: { description?: string; default?: T[number] },
+  values: T,
+  options?: { description?: string; default?: T[number] },
 ): TUnsafe<T[number]> {
-	return Type.Unsafe<T[number]>({
-		type: "string",
-		enum: [...values],
-		...(options?.description && { description: options.description }),
-		...(options?.default && { default: options.default }),
-	});
+  return Type.Unsafe<T[number]>({
+    type: "string",
+    enum: [...values],
+    ...(options?.description && { description: options.description }),
+    ...(options?.default && { default: options.default }),
+  });
 }
 
 interface SubagentDetails {
@@ -52,7 +52,8 @@ interface SubagentDetails {
 const DEFAULT_SUBAGENT_TIMEOUT_SECONDS = 1800;
 
 const AgentScopeSchema = StringEnum(["user", "project", "both"] as const, {
-  description: 'Which agent directories to use. Default: "user". Use "both" to include project-local agents.',
+  description:
+    'Which agent directories to use. Default: "user". Use "both" to include project-local agents.',
   default: "user",
 });
 
@@ -69,10 +70,11 @@ export function resolveSubagentAgentName(
     return { requestedAgentName, resolvedAgentName: requestedAgentName, usedDefaultAgent: false };
   }
 
-  const preferred = agents.find((agent) => agent.name === "worker")
-    ?? agents.find((agent) => agent.name === "build")
-    ?? agents[0]
-    ?? null;
+  const preferred =
+    agents.find((agent) => agent.name === "worker") ??
+    agents.find((agent) => agent.name === "build") ??
+    agents[0] ??
+    null;
 
   return {
     requestedAgentName,
@@ -82,41 +84,91 @@ export function resolveSubagentAgentName(
 }
 
 const SubagentParams = Type.Object({
-  agent: Type.Optional(Type.String({
-    description: [
-      "Name of the agent to invoke.",
-      "If omitted, auto, or default, the runtime resolves to worker, then build, then the first available agent.",
-      "Use interactive-worker when the subtask may need to ask the user with ask-user-question.",
-      'Do not pass the literal string "default" unless you intentionally want automatic resolution.',
-    ].join(" "),
-  })),
-  agentName: Type.Optional(Type.String({
-    description: "Alias for agent. Prefer agent; accepted for compatibility with UI/API naming.",
-  })),
+  agent: Type.Optional(
+    Type.String({
+      description: [
+        "Name of the agent to invoke.",
+        "If omitted, auto, or default, the runtime resolves to worker, then build, then the first available agent.",
+        "Use interactive-worker when the subtask may need to ask the user with ask-user-question.",
+        'Do not pass the literal string "default" unless you intentionally want automatic resolution.',
+      ].join(" "),
+    }),
+  ),
+  agentName: Type.Optional(
+    Type.String({
+      description: "Alias for agent. Prefer agent; accepted for compatibility with UI/API naming.",
+    }),
+  ),
   task: Type.String({ description: "Task instruction to delegate to the agent" }),
-  description: Type.Optional(Type.String({ description: "Short (3-5 word) summary of the task, shown in UI. If omitted, derived from the task parameter." })),
-  model: Type.Optional(Type.String({ description: "Model override for the subagent (e.g. 'claude-sonnet-4-20250514'). Takes precedence over the agent definition's model. If omitted, inherits from the agent definition or parent." })),
-  background: Type.Optional(Type.Boolean({ description: "Run in background mode. Default: false.", default: false })),
-  timeout: Type.Optional(Type.Number({ description: "Timeout in seconds. Default: 1800 (30 minutes).", default: DEFAULT_SUBAGENT_TIMEOUT_SECONDS })),
+  description: Type.Optional(
+    Type.String({
+      description:
+        "Short (3-5 word) summary of the task, shown in UI. If omitted, derived from the task parameter.",
+    }),
+  ),
+  model: Type.Optional(
+    Type.String({
+      description:
+        "Model override for the subagent (e.g. 'claude-sonnet-4-20250514'). Takes precedence over the agent definition's model. If omitted, inherits from the agent definition or parent.",
+    }),
+  ),
+  background: Type.Optional(
+    Type.Boolean({ description: "Run in background mode. Default: false.", default: false }),
+  ),
+  timeout: Type.Optional(
+    Type.Number({
+      description: "Timeout in seconds. Default: 1800 (30 minutes).",
+      default: DEFAULT_SUBAGENT_TIMEOUT_SECONDS,
+    }),
+  ),
   cwd: Type.Optional(Type.String({ description: "Working directory for the agent process" })),
   agentScope: Type.Optional(AgentScopeSchema),
   confirmProjectAgents: Type.Optional(
-    Type.Boolean({ description: "Prompt before running project-local agents. Default: true.", default: true }),
+    Type.Boolean({
+      description: "Prompt before running project-local agents. Default: true.",
+      default: true,
+    }),
   ),
-  maxDepth: Type.Optional(Type.Number({ description: "Max recursion depth for subagent chain. Default: 5.", default: 5 })),
-  variables: Type.Optional(Type.Record(Type.String(), Type.String(), { description: "Variables to pass to the subagent. Use $variable_name in task to reference them." })),
-  worktree: Type.Optional(Type.Object({
-    branch: Type.String({ description: "Branch name to create a git worktree for isolation" }),
-    sourceBranch: Type.Optional(Type.String({ description: "Optional source branch to branch from" })),
-  }, { description: "If set, creates an isolated git worktree for this subagent before starting it." })),
+  maxDepth: Type.Optional(
+    Type.Number({ description: "Max recursion depth for subagent chain. Default: 5.", default: 5 }),
+  ),
+  variables: Type.Optional(
+    Type.Record(Type.String(), Type.String(), {
+      description:
+        "Variables to pass to the subagent. Use $variable_name in task to reference them.",
+    }),
+  ),
+  worktree: Type.Optional(
+    Type.Object(
+      {
+        branch: Type.String({ description: "Branch name to create a git worktree for isolation" }),
+        sourceBranch: Type.Optional(
+          Type.String({ description: "Optional source branch to branch from" }),
+        ),
+      },
+      {
+        description:
+          "If set, creates an isolated git worktree for this subagent before starting it.",
+      },
+    ),
+  ),
 });
 
 const SubagentResumeParams = Type.Object({
   sessionId: Type.Optional(Type.String({ description: "Session ID from previous run" })),
   sessionPath: Type.Optional(Type.String({ description: "Path to the saved session file" })),
-  instruction: Type.Optional(Type.String({ description: "Additional instruction for the resumed agent" })),
-  background: Type.Optional(Type.Boolean({ description: "Run in background mode. Default: false.", default: false })),
-  timeout: Type.Optional(Type.Number({ description: "Timeout in seconds. Default: 1800 (30 minutes).", default: DEFAULT_SUBAGENT_TIMEOUT_SECONDS })),
+  instruction: Type.Optional(
+    Type.String({ description: "Additional instruction for the resumed agent" }),
+  ),
+  background: Type.Optional(
+    Type.Boolean({ description: "Run in background mode. Default: false.", default: false }),
+  ),
+  timeout: Type.Optional(
+    Type.Number({
+      description: "Timeout in seconds. Default: 1800 (30 minutes).",
+      default: DEFAULT_SUBAGENT_TIMEOUT_SECONDS,
+    }),
+  ),
 });
 
 export function resolveSessionPath(sessionId: string, sessionsBase?: string): string | null {
@@ -146,10 +198,11 @@ export function resolveSessionPath(sessionId: string, sessionsBase?: string): st
   return scanDir(base);
 }
 
-export default function(pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI) {
   const api = createCompatApi(pi, undefined, "subagent-v2");
   const runtimePolicy = getExtensionRuntimeResourcePolicy();
-  const canLoadConfiguredAgents = runtimePolicy.canLoadUserAgents || runtimePolicy.canLoadProjectAgents;
+  const canLoadConfiguredAgents =
+    runtimePolicy.canLoadUserAgents || runtimePolicy.canLoadProjectAgents;
   const rawChannel = registerPrimaryChannel("subagent");
   // fork 同样注册了类型化 server 但从不注册任何 handler（subagent channel 只有
   // 事件契约）；保留包装以维持注册副作用与帧分发行为一致（宿主误调方法时
@@ -167,20 +220,20 @@ export default function(pi: ExtensionAPI) {
     label: "Subagent",
     description: !canLoadConfiguredAgents
       ? [
-        "Run an ordinary subtask/child task in a builtin subagent with isolated context and wait for its result.",
-        "Prefer this tool when the user says 'subtask', 'subagent', 'child task', or Chinese '子任务/子代理'.",
-        "Do not use session_delegate for those ordinary subtask requests unless the user explicitly asks for async dispatch/delegation/background execution.",
-        "SSH tool-proxy mode (quick SSH sandbox) does not expose local user or project agent files.",
-        "The task is dispatched through the coordinator channel to Process Manager.",
-      ].join(" ")
+          "Run an ordinary subtask/child task in a builtin subagent with isolated context and wait for its result.",
+          "Prefer this tool when the user says 'subtask', 'subagent', 'child task', or Chinese '子任务/子代理'.",
+          "Do not use session_delegate for those ordinary subtask requests unless the user explicitly asks for async dispatch/delegation/background execution.",
+          "SSH tool-proxy mode (quick SSH sandbox) does not expose local user or project agent files.",
+          "The task is dispatched through the coordinator channel to Process Manager.",
+        ].join(" ")
       : [
-        "Run an ordinary subtask/child task in a specialized subagent with isolated context and wait for its result.",
-        "Prefer this tool when the user says 'subtask', 'subagent', 'child task', or Chinese '子任务/子代理'.",
-        "Do not use session_delegate for those ordinary subtask requests unless the user explicitly asks for async dispatch/delegation/background execution.",
-        "Agents are discovered from ~/.pi/agent/agents/ (user) and .pi/agents/ (project).",
-        'Use agentScope to control discovery: "user" (default), "project", or "both".',
-        "The task is dispatched through the coordinator channel to Process Manager.",
-      ].join(" "),
+          "Run an ordinary subtask/child task in a specialized subagent with isolated context and wait for its result.",
+          "Prefer this tool when the user says 'subtask', 'subagent', 'child task', or Chinese '子任务/子代理'.",
+          "Do not use session_delegate for those ordinary subtask requests unless the user explicitly asks for async dispatch/delegation/background execution.",
+          "Agents are discovered from ~/.pi/agent/agents/ (user) and .pi/agents/ (project).",
+          'Use agentScope to control discovery: "user" (default), "project", or "both".',
+          "The task is dispatched through the coordinator channel to Process Manager.",
+        ].join(" "),
     parameters: SubagentParams,
 
     async execute(toolCallId, params, _signal, _onUpdate, ctx) {
@@ -195,10 +248,12 @@ export default function(pi: ExtensionAPI) {
       const currentDepth = parseInt(process.env.PI_SUBAGENT_DEPTH ?? "0", 10) || 0;
       if (currentDepth >= maxDepth) {
         return {
-          content: [{
-            type: "text",
-            text: `Max subagent recursion depth (${maxDepth}) reached. Current depth: ${currentDepth}. Refusing to delegate deeper.`,
-          }],
+          content: [
+            {
+              type: "text",
+              text: `Max subagent recursion depth (${maxDepth}) reached. Current depth: ${currentDepth}. Refusing to delegate deeper.`,
+            },
+          ],
           details: { agentScope, projectAgentsDir: discovery.projectAgentsDir, result: null },
           isError: true,
         };
@@ -222,13 +277,20 @@ export default function(pi: ExtensionAPI) {
       };
       const requestedAgent = params.agent ?? params.agentName;
       const agentResolution = resolveSubagentAgentName(requestedAgent, agents);
-      if (agentResolution.requestedAgentName) details.requestedAgentName = agentResolution.requestedAgentName;
-      if (agentResolution.resolvedAgentName) details.resolvedAgentName = agentResolution.resolvedAgentName;
+      if (agentResolution.requestedAgentName)
+        details.requestedAgentName = agentResolution.requestedAgentName;
+      if (agentResolution.resolvedAgentName)
+        details.resolvedAgentName = agentResolution.resolvedAgentName;
       details.usedDefaultAgent = agentResolution.usedDefaultAgent;
       const resolvedAgentName = agentResolution.resolvedAgentName;
       if (!resolvedAgentName) {
         return {
-          content: [{ type: "text", text: "No subagent is available. Add an agent under ~/.pi/agent/agents/ or .pi/agents/." }],
+          content: [
+            {
+              type: "text",
+              text: "No subagent is available. Add an agent under ~/.pi/agent/agents/ or .pi/agents/.",
+            },
+          ],
           details,
           isError: true,
         };
@@ -259,7 +321,12 @@ export default function(pi: ExtensionAPI) {
         const available = agents.map((a) => `"${a.name}"`).join(", ") || "none";
         const requested = agentResolution.requestedAgentName ?? resolvedAgentName;
         return {
-          content: [{ type: "text", text: `Unknown agent: "${requested}". Available agents: ${available}.` }],
+          content: [
+            {
+              type: "text",
+              text: `Unknown agent: "${requested}". Available agents: ${available}.`,
+            },
+          ],
           details,
         };
       }
@@ -279,7 +346,11 @@ export default function(pi: ExtensionAPI) {
 
       let resolvedProjectPath = params.cwd ?? ctx.cwd;
       if (params.worktree) {
-        resolvedProjectPath = createIsolatedWorktree(resolvedProjectPath, params.worktree.branch, params.worktree.sourceBranch);
+        resolvedProjectPath = createIsolatedWorktree(
+          resolvedProjectPath,
+          params.worktree.branch,
+          params.worktree.sourceBranch,
+        );
       }
 
       try {
@@ -348,13 +419,15 @@ export default function(pi: ExtensionAPI) {
       const scope: AgentScope = args.agentScope ?? "user";
       const agentName = args.agent || args.agentName || "...";
       const desc = args.description || "";
-      const preview = args.task ? (args.task.length > 60 ? `${args.task.slice(0, 60)}...` : args.task) : "...";
+      const preview = args.task
+        ? args.task.length > 60
+          ? `${args.task.slice(0, 60)}...`
+          : args.task
+        : "...";
       const currentDepth = parseInt(process.env.PI_SUBAGENT_DEPTH ?? "0", 10) || 0;
       const maxDepth = args.maxDepth ?? 5;
       const depthTag = currentDepth > 0 ? ` [depth ${currentDepth + 1}/${maxDepth}]` : "";
-      let text =
-        theme.fg("toolTitle", theme.bold("subagent ")) +
-        theme.fg("accent", agentName);
+      let text = theme.fg("toolTitle", theme.bold("subagent ")) + theme.fg("accent", agentName);
       if (desc) text += theme.fg("muted", ` — ${desc}`);
       text += theme.fg("muted", ` [${scope}]${depthTag}`);
       text += `\n  ${theme.fg("dim", preview)}`;
@@ -370,8 +443,8 @@ export default function(pi: ExtensionAPI) {
       const r = details.result;
       return new Text(
         theme.fg("toolTitle", "subagent result") +
-        (r.exitCode !== 0 ? theme.fg("error", ` [exit: ${r.exitCode}]`) : "") +
-        `\n  ${r.finalText.slice(0, 300)}`,
+          (r.exitCode !== 0 ? theme.fg("error", ` [exit: ${r.exitCode}]`) : "") +
+          `\n  ${r.finalText.slice(0, 300)}`,
         0,
         0,
       );
@@ -393,7 +466,9 @@ export default function(pi: ExtensionAPI) {
       if (!sPath) {
         if (params.sessionId) {
           return {
-            content: [{ type: "text", text: `Session file not found for sessionId: ${params.sessionId}` }],
+            content: [
+              { type: "text", text: `Session file not found for sessionId: ${params.sessionId}` },
+            ],
             details: { agentScope: "user" as AgentScope, projectAgentsDir: null, result: null },
           };
         }
@@ -452,7 +527,15 @@ export default function(pi: ExtensionAPI) {
                   text: `Could not deliver resume message to session ${sessionId} (status: ${sendResult.targetStatus}). The session may have been removed.`,
                 },
               ],
-              details: { ...details, result: { sessionId, status: "failed", exitCode: 1, finalText: sendResult.targetStatus } },
+              details: {
+                ...details,
+                result: {
+                  sessionId,
+                  status: "failed",
+                  exitCode: 1,
+                  finalText: sendResult.targetStatus,
+                },
+              },
               isError: true,
             };
           }
@@ -464,7 +547,10 @@ export default function(pi: ExtensionAPI) {
                 text: `Resume message delivered to session ${sessionId} (was ${statusResult.status}). The session continues in the background.\n\nCheck progress with session_delegate_status({"sessionId":"${sessionId}"}).`,
               },
             ],
-            details: { ...details, result: { sessionId, status: "resumed", exitCode: 0, finalText: "delivered" } },
+            details: {
+              ...details,
+              result: { sessionId, status: "resumed", exitCode: 0, finalText: "delivered" },
+            },
           };
         }
       } catch {
@@ -549,7 +635,11 @@ export default function(pi: ExtensionAPI) {
 
     renderCall(args, theme, _context) {
       const sPath = args.sessionPath ?? args.sessionId ?? "...";
-      return new Text(theme.fg("toolTitle", theme.bold("subagent_resume ")) + theme.fg("accent", sPath), 0, 0);
+      return new Text(
+        theme.fg("toolTitle", theme.bold("subagent_resume ")) + theme.fg("accent", sPath),
+        0,
+        0,
+      );
     },
 
     renderResult(result, { expanded: _expanded }, theme, _context) {
@@ -561,8 +651,8 @@ export default function(pi: ExtensionAPI) {
       const r = details.result;
       return new Text(
         theme.fg("toolTitle", "subagent_resume result") +
-        (r.exitCode !== 0 ? theme.fg("error", ` [exit: ${r.exitCode}]`) : "") +
-        `\n  ${r.finalText.slice(0, 300)}`,
+          (r.exitCode !== 0 ? theme.fg("error", ` [exit: ${r.exitCode}]`) : "") +
+          `\n  ${r.finalText.slice(0, 300)}`,
         0,
         0,
       );
@@ -570,8 +660,16 @@ export default function(pi: ExtensionAPI) {
   });
 }
 
-export function extractParentTodos(branch: unknown[]): Array<{ id: number; text: string; priority?: string; done: boolean }> {
-  let todos: Array<{ id: number; text: string; done: boolean; deleted?: boolean; priority?: string }> = [];
+export function extractParentTodos(
+  branch: unknown[],
+): Array<{ id: number; text: string; priority?: string; done: boolean }> {
+  let todos: Array<{
+    id: number;
+    text: string;
+    done: boolean;
+    deleted?: boolean;
+    priority?: string;
+  }> = [];
   let nextId = 1;
 
   for (const entry of branch) {
@@ -586,7 +684,8 @@ export function extractParentTodos(branch: unknown[]): Array<{ id: number; text:
     }
     if (e.type !== "message") continue;
     const msg = (e as Record<string, unknown>).message as Record<string, unknown> | undefined;
-    if (!msg || msg.role !== "toolResult" || (msg as Record<string, unknown>).toolName !== "todo") continue;
+    if (!msg || msg.role !== "toolResult" || (msg as Record<string, unknown>).toolName !== "todo")
+      continue;
     const details = (msg as Record<string, unknown>).details as Record<string, unknown> | undefined;
     if (details?.todos) {
       todos = details.todos as typeof todos;

@@ -67,7 +67,10 @@ export class LearningCuratorScheduler {
     }
   }
 
-  private schedule(domain: ScheduledDomain, schedule: { enabled: boolean; intervalMinutes: number }): void {
+  private schedule(
+    domain: ScheduledDomain,
+    schedule: { enabled: boolean; intervalMinutes: number },
+  ): void {
     if (!schedule.enabled) return;
     const intervalMs =
       this.options.intervalMsOverride ?? Math.max(1, Math.floor(schedule.intervalMinutes)) * 60_000;
@@ -75,7 +78,12 @@ export class LearningCuratorScheduler {
     const timer = setIntervalFn(() => {
       void this.tick(domain);
     }, intervalMs);
-    if (this.options.unrefTimers !== false && typeof timer === "object" && timer && "unref" in timer) {
+    if (
+      this.options.unrefTimers !== false &&
+      typeof timer === "object" &&
+      timer &&
+      "unref" in timer
+    ) {
       const maybeUnref = (timer as { unref?: () => void }).unref;
       if (typeof maybeUnref === "function") {
         maybeUnref.call(timer);

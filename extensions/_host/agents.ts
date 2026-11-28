@@ -32,13 +32,15 @@ import { getAgentDir } from "../_compat/storage";
 export type AgentSource = "builtin" | "user" | "project";
 
 /** fork AgentConfig 的 avatar 形状（emoji 或图片 data URL）。 */
-export type AgentAvatar = {
-  type: "emoji";
-  value: string;
-} | {
-  type: "image";
-  src: string;
-};
+export type AgentAvatar =
+  | {
+      type: "emoji";
+      value: string;
+    }
+  | {
+      type: "image";
+      src: string;
+    };
 
 /** fork AgentConfig 的发现面（get_agent_detail 返回 { agent } 的形状）。 */
 export interface DiscoveredAgent {
@@ -250,7 +252,9 @@ export function loadAgentsFromDir(dir: string, source: AgentSource): DiscoveredA
     const variablesRecord = coerceRecord(frontmatter.variables);
     const variables: Record<string, string> | undefined = variablesRecord
       ? Object.fromEntries(
-          Object.entries(variablesRecord).filter((entry2): entry2 is [string, string] => typeof entry2[1] === "string"),
+          Object.entries(variablesRecord).filter(
+            (entry2): entry2 is [string, string] => typeof entry2[1] === "string",
+          ),
         )
       : undefined;
 
@@ -319,7 +323,10 @@ export function mergeAgentsByPriority(...groups: DiscoveredAgent[][]): Discovere
 }
 
 /** fork discoverAgents(cwd, "both") 的等价实现。 */
-export function discoverAgents(cwd: string): { agents: DiscoveredAgent[]; projectAgentsDir: string | null } {
+export function discoverAgents(cwd: string): {
+  agents: DiscoveredAgent[];
+  projectAgentsDir: string | null;
+} {
   const userDir = join(getAgentDir(), "agents");
   const projectAgentsDir = findNearestProjectAgentsDir(cwd);
 

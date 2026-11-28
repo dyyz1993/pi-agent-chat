@@ -1,7 +1,11 @@
 import { readFile as fsReadFile, writeFile as fsWriteFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolResultEvent,
+} from "@earendil-works/pi-coding-agent";
 import type { FileTracker } from "../client/file-tracker.ts";
 import type { LspRuntimeRegistry } from "../client/registry.ts";
 import {
@@ -91,7 +95,11 @@ export function createWriteThroughHooks(
     if (fileTracker) {
       fileTracker.open(filePath, (evictedFile) => {
         const evictedUri = pathToFileURL(resolve(cwd, evictedFile)).href;
-        runtime.notify("textDocument/didClose", { textDocument: { uri: evictedUri } }, { path: evictedFile });
+        runtime.notify(
+          "textDocument/didClose",
+          { textDocument: { uri: evictedUri } },
+          { path: evictedFile },
+        );
       });
     }
 
@@ -178,8 +186,14 @@ export function createWriteThroughHooks(
           },
         ];
         return {
-          content: [...event.content, { type: "text" as const, text: `\n[LSP] ${diagSummary}\n${diagText}` }],
-          details: { ...(event.details && typeof event.details === "object" ? event.details : {}), files: fileSummaries },
+          content: [
+            ...event.content,
+            { type: "text" as const, text: `\n[LSP] ${diagSummary}\n${diagText}` },
+          ],
+          details: {
+            ...(event.details && typeof event.details === "object" ? event.details : {}),
+            files: fileSummaries,
+          },
         };
       }
     }
@@ -214,7 +228,11 @@ function normalizeTextEdits(raw: unknown): LspTextEdit[] {
   return edits;
 }
 
-async function applyFormattingEdits(filePath: string, edits: LspTextEdit[], cwd: string): Promise<number> {
+async function applyFormattingEdits(
+  filePath: string,
+  edits: LspTextEdit[],
+  cwd: string,
+): Promise<number> {
   if (edits.length === 0) {
     return 0;
   }

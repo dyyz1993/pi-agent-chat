@@ -3,26 +3,26 @@ import type { ChannelContract } from "../../_compat/index.ts";
 export const SUBAGENT_CHANNEL_NAME = "subagent";
 
 export interface SubagentEventPayload {
-	event: unknown;
-	sessionId: string;
-	taskId?: string;
-	[key: string]: unknown;
+  event: unknown;
+  sessionId: string;
+  taskId?: string;
+  [key: string]: unknown;
 }
 
 export interface SubagentStartPayload {
-	event: {
-		type: "subagent_start";
-		toolCallId: string;
-		description: string;
-		instruction: string;
-	};
-	sessionId: string;
+  event: {
+    type: "subagent_start";
+    toolCallId: string;
+    description: string;
+    instruction: string;
+  };
+  sessionId: string;
 }
 
 export interface SubagentChannelContract extends ChannelContract {
-	methods?: Record<string, never>;
-	events: {
-		event: SubagentEventPayload;
-		subagent_start: SubagentStartPayload;
-	};
+  methods?: Record<string, never>;
+  events: {
+    event: SubagentEventPayload;
+    subagent_start: SubagentStartPayload;
+  };
 }

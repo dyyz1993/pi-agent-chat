@@ -6,19 +6,19 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { TextContent, ToolResultMessage } from "@earendil-works/pi-ai";
 
 export interface ToolResultBudgetConfig {
-	enabled: boolean;
-	maxResultChars: number;
-	previewChars: number;
-	/** Minimum interval between budget operations in ms (default: 600_000 = 10 min).
-	 *  Prevents cache-busting mid-conversation; runs only when the cache is likely cold. */
-	minIntervalMs: number;
+  enabled: boolean;
+  maxResultChars: number;
+  previewChars: number;
+  /** Minimum interval between budget operations in ms (default: 600_000 = 10 min).
+   *  Prevents cache-busting mid-conversation; runs only when the cache is likely cold. */
+  minIntervalMs: number;
 }
 
 export const DEFAULT_TOOL_RESULT_BUDGET_CONFIG: ToolResultBudgetConfig = {
-	enabled: true,
-	maxResultChars: 200_000,
-	previewChars: 2000,
-	minIntervalMs: 10 * 60 * 1000,
+  enabled: true,
+  maxResultChars: 200_000,
+  previewChars: 2000,
+  minIntervalMs: 10 * 60 * 1000,
 };
 
 /**
@@ -32,42 +32,42 @@ export const TOOL_RESULT_MAX_FILES_PER_PROJECT = 500;
 
 /** 运行环境（测试可注入；生产用进程的 cwd、系统临时目录和当前时间）。 */
 export interface ToolResultBudgetEnv {
-	cwd: string;
-	tmpDir: string;
-	now: number;
+  cwd: string;
+  tmpDir: string;
+  now: number;
 }
 
 function defaultEnv(): ToolResultBudgetEnv {
-	return { cwd: process.cwd(), tmpDir: tmpdir(), now: Date.now() };
+  return { cwd: process.cwd(), tmpDir: tmpdir(), now: Date.now() };
 }
 
 function getOutputDir(env: ToolResultBudgetEnv): string {
-	// Include project dir name (path slashes → dashes) for uniqueness
-	const projectSlug = env.cwd.replace(/[/\\]/g, "-").replace(/^-/, "");
-	const dir = join(env.tmpDir, "pi-tool-results", projectSlug);
-	mkdirSync(dir, { recursive: true });
-	return dir;
+  // Include project dir name (path slashes → dashes) for uniqueness
+  const projectSlug = env.cwd.replace(/[/\\]/g, "-").replace(/^-/, "");
+  const dir = join(env.tmpDir, "pi-tool-results", projectSlug);
+  mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 /** 把一个目录里的落盘文件按最旧→最新排序（读不到 mtime 的跳过）。 */
 function listSpillFiles(dir: string): { path: string; mtimeMs: number }[] {
-	let entries;
-	try {
-		entries = readdirSync(dir, { withFileTypes: true });
-	} catch {
-		return [];
-	}
-	const files: { path: string; mtimeMs: number }[] = [];
-	for (const entry of entries) {
-		if (!entry.isFile() || !entry.name.endsWith(".txt")) continue;
-		const filePath = join(dir, entry.name);
-		try {
-			files.push({ path: filePath, mtimeMs: statSync(filePath).mtimeMs });
-		} catch {
-			// 正被别的进程删掉：跳过
-		}
-	}
-	return files.sort((a, b) => a.mtimeMs - b.mtimeMs);
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const files: { path: string; mtimeMs: number }[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".txt")) continue;
+    const filePath = join(dir, entry.name);
+    try {
+      files.push({ path: filePath, mtimeMs: statSync(filePath).mtimeMs });
+    } catch {
+      // 正被别的进程删掉：跳过
+    }
+  }
+  return files.sort((a, b) => a.mtimeMs - b.mtimeMs);
 }
 
 /**
@@ -75,122 +75,121 @@ function listSpillFiles(dir: string): { path: string; mtimeMs: number }[] {
  * `now` 可注入时钟；`keep` 是清理后最多保留的文件数。
  */
 export function pruneSpillDir(
-	dir: string,
-	now: number = Date.now(),
-	keep: number = TOOL_RESULT_MAX_FILES_PER_PROJECT,
-	retentionMs: number = TOOL_RESULT_RETENTION_MS,
+  dir: string,
+  now: number = Date.now(),
+  keep: number = TOOL_RESULT_MAX_FILES_PER_PROJECT,
+  retentionMs: number = TOOL_RESULT_RETENTION_MS,
 ): string[] {
-	const files = listSpillFiles(dir);
-	const fresh = files.filter((file) => now - file.mtimeMs <= retentionMs);
-	const expired = files.filter((file) => now - file.mtimeMs > retentionMs);
-	// 给即将写入的新文件留一个位置
-	const overflow = fresh.slice(0, Math.max(0, fresh.length - (keep - 1)));
-	const removed: string[] = [];
-	for (const file of [...overflow, ...expired]) {
-		try {
-			unlinkSync(file.path);
-			removed.push(file.path);
-		} catch {
-			// 已被别的进程删掉：无所谓
-		}
-	}
-	return removed;
+  const files = listSpillFiles(dir);
+  const fresh = files.filter((file) => now - file.mtimeMs <= retentionMs);
+  const expired = files.filter((file) => now - file.mtimeMs > retentionMs);
+  // 给即将写入的新文件留一个位置
+  const overflow = fresh.slice(0, Math.max(0, fresh.length - (keep - 1)));
+  const removed: string[] = [];
+  for (const file of [...overflow, ...expired]) {
+    try {
+      unlinkSync(file.path);
+      removed.push(file.path);
+    } catch {
+      // 已被别的进程删掉：无所谓
+    }
+  }
+  return removed;
 }
 
 function getTextContentLength(content: ToolResultMessage["content"]): number {
-	let total = 0;
-	for (const block of content) {
-		if (block.type === "text") {
-			total += block.text.length;
-		}
-	}
-	return total;
+  let total = 0;
+  for (const block of content) {
+    if (block.type === "text") {
+      total += block.text.length;
+    }
+  }
+  return total;
 }
 
 function persistToolResult(
-	toolMsg: ToolResultMessage,
-	previewChars: number,
-	env: ToolResultBudgetEnv,
+  toolMsg: ToolResultMessage,
+  previewChars: number,
+  env: ToolResultBudgetEnv,
 ): ToolResultMessage {
-	const outputDir = getOutputDir(env);
-	const timestamp = env.now;
-	const sanitized = toolMsg.toolName.replace(/[^a-zA-Z0-9_-]/g, "_");
-	const filename = `${sanitized}-${timestamp}.txt`;
-	const filePath = join(outputDir, filename);
+  const outputDir = getOutputDir(env);
+  const timestamp = env.now;
+  const sanitized = toolMsg.toolName.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const filename = `${sanitized}-${timestamp}.txt`;
+  const filePath = join(outputDir, filename);
 
-	mkdirSync(outputDir, { recursive: true });
-	pruneSpillDir(outputDir, timestamp);
+  mkdirSync(outputDir, { recursive: true });
+  pruneSpillDir(outputDir, timestamp);
 
-	const fullText = toolMsg.content
-		.filter((block): block is TextContent => block.type === "text")
-		.map((block) => block.text)
-		.join("\n");
+  const fullText = toolMsg.content
+    .filter((block): block is TextContent => block.type === "text")
+    .map((block) => block.text)
+    .join("\n");
 
-	writeFileSync(filePath, fullText, "utf-8");
+  writeFileSync(filePath, fullText, "utf-8");
 
-	const relPath = relative(env.cwd, filePath);
-	const preview =
-		fullText.length > previewChars ? fullText.slice(0, previewChars) : fullText;
+  const relPath = relative(env.cwd, filePath);
+  const preview = fullText.length > previewChars ? fullText.slice(0, previewChars) : fullText;
 
-	const replacementContent: TextContent[] = [
-		{
-			type: "text",
-			text: `[persisted-output: ${relPath}]\n<preview>\n${preview}\n... (truncated, full output saved to ${relPath})`,
-		},
-	];
+  const replacementContent: TextContent[] = [
+    {
+      type: "text",
+      text: `[persisted-output: ${relPath}]\n<preview>\n${preview}\n... (truncated, full output saved to ${relPath})`,
+    },
+  ];
 
-	return {
-		...toolMsg,
-		content: replacementContent,
-	};
+  return {
+    ...toolMsg,
+    content: replacementContent,
+  };
 }
 
 export function budgetToolResults(
-	messages: AgentMessage[],
-	config: ToolResultBudgetConfig,
-	env: ToolResultBudgetEnv = defaultEnv(),
+  messages: AgentMessage[],
+  config: ToolResultBudgetConfig,
+  env: ToolResultBudgetEnv = defaultEnv(),
 ): { messages: AgentMessage[] } | undefined {
-	let totalChars = 0;
-	const toolResults: { msgIndex: number; msg: ToolResultMessage; chars: number }[] = [];
+  let totalChars = 0;
+  const toolResults: { msgIndex: number; msg: ToolResultMessage; chars: number }[] = [];
 
-	for (let i = 0; i < messages.length; i++) {
-		const msg = messages[i];
-		if (msg.role !== "toolResult") continue;
-		const toolMsg = msg as ToolResultMessage;
-		if (toolMsg.isError) continue;
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.role !== "toolResult") continue;
+    const toolMsg = msg as ToolResultMessage;
+    if (toolMsg.isError) continue;
 
-		const chars = getTextContentLength(toolMsg.content);
-		totalChars += chars;
-		toolResults.push({ msgIndex: i, msg: toolMsg, chars });
-	}
+    const chars = getTextContentLength(toolMsg.content);
+    totalChars += chars;
+    toolResults.push({ msgIndex: i, msg: toolMsg, chars });
+  }
 
-	if (totalChars <= config.maxResultChars) return undefined;
+  if (totalChars <= config.maxResultChars) return undefined;
 
-	const budget = totalChars - config.maxResultChars;
+  const budget = totalChars - config.maxResultChars;
 
-	const sorted = toolResults
-		.map((r, originalIndex) => ({ ...r, originalIndex }))
-		.sort((a, b) => b.chars - a.chars);
+  const sorted = toolResults
+    .map((r, originalIndex) => ({ ...r, originalIndex }))
+    .sort((a, b) => b.chars - a.chars);
 
-	let saved = 0;
-	const toPersist = new Set<number>();
+  let saved = 0;
+  const toPersist = new Set<number>();
 
-	for (const result of sorted) {
-		if (saved >= budget) break;
-		// Don't persist results that are individually very small
-		if (result.chars <= config.previewChars) continue;
+  for (const result of sorted) {
+    if (saved >= budget) break;
+    // Don't persist results that are individually very small
+    if (result.chars <= config.previewChars) continue;
 
-		toPersist.add(result.msgIndex);
-		saved += result.chars;
-	}
+    toPersist.add(result.msgIndex);
+    saved += result.chars;
+  }
 
-	if (toPersist.size === 0) return undefined;
+  if (toPersist.size === 0) return undefined;
 
-	const modified = messages.map((msg, i) => {
-		if (!toPersist.has(i)) return msg;
-		const toolMsg = msg as ToolResultMessage;
-		return persistToolResult(toolMsg, config.previewChars, env);
-	});
+  const modified = messages.map((msg, i) => {
+    if (!toPersist.has(i)) return msg;
+    const toolMsg = msg as ToolResultMessage;
+    return persistToolResult(toolMsg, config.previewChars, env);
+  });
 
-	return { messages: modified };
+  return { messages: modified };
 }

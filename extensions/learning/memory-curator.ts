@@ -87,10 +87,7 @@ export class MemoryCurator {
    * 检查是否应该运行 dream consolidation。
    * 只在满足条件时（24h + 5 session）运行，且只生成 plan 不执行。
    */
-  async maybeRun(
-    memoryDir: string,
-    callLLM: CallLLMFn,
-  ): Promise<DreamPlan | null> {
+  async maybeRun(memoryDir: string, callLLM: CallLLMFn): Promise<DreamPlan | null> {
     const lockPath = join(memoryDir, ".consolidate-lock");
 
     if (!existsSync(lockPath)) {
@@ -122,7 +119,9 @@ export class MemoryCurator {
       }
       return plan;
     } catch (err) {
-      logger.warn("dream plan generation failed", { error: err instanceof Error ? err.message : err });
+      logger.warn("dream plan generation failed", {
+        error: err instanceof Error ? err.message : err,
+      });
       await utimes(lockPath, new Date(lockStat.mtimeMs), new Date(lockStat.mtimeMs));
       return null;
     }
@@ -131,10 +130,7 @@ export class MemoryCurator {
   /**
    * 生成 dream consolidation plan（不执行任何文件修改）。
    */
-  private async generatePlan(
-    memoryDir: string,
-    callLLM: CallLLMFn,
-  ): Promise<DreamPlan | null> {
+  private async generatePlan(memoryDir: string, callLLM: CallLLMFn): Promise<DreamPlan | null> {
     const memories = await scanMemoryFiles(memoryDir);
     if (memories.length === 0) return null;
 
@@ -152,7 +148,8 @@ export class MemoryCurator {
       messages: [
         {
           role: "user",
-          content: "Perform dream consolidation. Analyze memories and decide what to merge, delete, or update.",
+          content:
+            "Perform dream consolidation. Analyze memories and decide what to merge, delete, or update.",
         },
       ],
     });
@@ -172,5 +169,4 @@ export class MemoryCurator {
       newIndex: parsed.newIndex,
     };
   }
-
 }

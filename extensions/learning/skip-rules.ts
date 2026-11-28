@@ -250,7 +250,9 @@ export function applyPurification(store: SkipWordStore, result: PurificationResu
 
   if (result.add_rules) {
     for (const add of result.add_rules) {
-      const exists = rules.some((r) => r.pattern === add.pattern && r.mode === add.mode && r.action === add.action);
+      const exists = rules.some(
+        (r) => r.pattern === add.pattern && r.mode === add.mode && r.action === add.action,
+      );
       if (!exists) {
         rules.push({ pattern: add.pattern, mode: add.mode, action: add.action, builtin: false });
       }
@@ -259,7 +261,9 @@ export function applyPurification(store: SkipWordStore, result: PurificationResu
 
   if (result.remove_rules) {
     for (const rem of result.remove_rules) {
-      const idx = rules.findIndex((r) => r.pattern === rem.pattern && r.mode === rem.mode && !r.builtin);
+      const idx = rules.findIndex(
+        (r) => r.pattern === rem.pattern && r.mode === rem.mode && !r.builtin,
+      );
       if (idx !== -1) {
         rules.splice(idx, 1);
       }
@@ -269,13 +273,17 @@ export function applyPurification(store: SkipWordStore, result: PurificationResu
   if (result.bad_skips) {
     for (const bad of result.bad_skips) {
       for (const matchedPattern of bad.matched_rules) {
-        const idx = rules.findIndex((r) => r.pattern === matchedPattern && r.action === "skip" && !r.builtin);
+        const idx = rules.findIndex(
+          (r) => r.pattern === matchedPattern && r.action === "skip" && !r.builtin,
+        );
         if (idx !== -1) {
           if (bad.suggestion === "remove") {
             rules.splice(idx, 1);
           }
         } else {
-          const builtinRule = rules.find((r) => r.pattern === matchedPattern && r.action === "skip" && r.builtin);
+          const builtinRule = rules.find(
+            (r) => r.pattern === matchedPattern && r.action === "skip" && r.builtin,
+          );
           if (builtinRule && bad.suggestion === "add_guard") {
             rules.push({
               pattern: builtinRule.pattern,

@@ -41,7 +41,13 @@ import {
   slugifyFilename,
   logger,
 } from "./utils.ts";
-import { loadSkipWordStore, addHistoryEntry, saveSkipWordStore, getGlobalLearningDir, getDefaultRules } from "./skip-rules.ts";
+import {
+  loadSkipWordStore,
+  addHistoryEntry,
+  saveSkipWordStore,
+  getGlobalLearningDir,
+  getDefaultRules,
+} from "./skip-rules.ts";
 import { MEMORY_SYSTEM_PROMPT, SKILL_SYSTEM_PROMPT } from "./prompts.ts";
 
 /**
@@ -50,17 +56,18 @@ import { MEMORY_SYSTEM_PROMPT, SKILL_SYSTEM_PROMPT } from "./prompts.ts";
  * do this often, and a derived name beats a failed tool call.
  */
 function deriveMemoryName(text: string | undefined): string {
-	const firstLine = (text ?? "")
-		.split("\n")
-		.map((line) => line.trim())
-		.find(Boolean) ?? "";
-	const kebab = firstLine
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, 48)
-		.replace(/-+$/g, "");
-	return kebab || "memory";
+  const firstLine =
+    (text ?? "")
+      .split("\n")
+      .map((line) => line.trim())
+      .find(Boolean) ?? "";
+  const kebab = firstLine
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+  return kebab || "memory";
 }
 
 function sourceMessageIds(messages: AgentMessage[]): string[] {
@@ -115,8 +122,15 @@ function disabledSnapshot(projectRoot: string): LearningSnapshot {
       warnings: 1,
       lastRunAt: null,
     },
-    memory: { files: [], entrypoint: null, diagnostics: ["Learning memory is unavailable in quick SSH sandbox mode."] },
-    skills: { items: [], diagnostics: ["Learning skills are unavailable in quick SSH sandbox mode."] },
+    memory: {
+      files: [],
+      entrypoint: null,
+      diagnostics: ["Learning memory is unavailable in quick SSH sandbox mode."],
+    },
+    skills: {
+      items: [],
+      diagnostics: ["Learning skills are unavailable in quick SSH sandbox mode."],
+    },
     candidates: [],
     runs: [],
   };
@@ -151,7 +165,10 @@ async function readMemoryEntrypoint(filePath: string): Promise<string> {
   }
 }
 
-async function uniqueMemoryFilePath(memoryDir: string, filename: string): Promise<{ filename: string; filePath: string }> {
+async function uniqueMemoryFilePath(
+  memoryDir: string,
+  filename: string,
+): Promise<{ filename: string; filePath: string }> {
   const stem = filename.replace(/\.md$/i, "") || "memory";
   let candidate = `${stem}.md`;
   let filePath = join(memoryDir, candidate);
@@ -172,8 +189,7 @@ export default function learningExtension(pi: ExtensionAPI) {
   let ctx: ExtensionContext | undefined;
   /** fork 的 ctx?.projectRoot ?? ctx?.cwd ?? process.cwd()：fork ctx.projectRoot
    *  = resolveProjectIdentity(cwd)（agent-session.ts:3539）。 */
-  const currentProjectRoot = (): string =>
-    ctx ? resolveProjectIdentity(ctx.cwd) : process.cwd();
+  const currentProjectRoot = (): string => (ctx ? resolveProjectIdentity(ctx.cwd) : process.cwd());
   let store: LearningStore | null = null;
   let scheduler: LearningCuratorScheduler | null = null;
   const runtimePolicy = getExtensionRuntimeResourcePolicy();
@@ -235,7 +251,9 @@ export default function learningExtension(pi: ExtensionAPI) {
         "utf-8",
       );
     } catch (error) {
-      logger.warn("persist injected memory fingerprints failed", { error: error instanceof Error ? error.message : error });
+      logger.warn("persist injected memory fingerprints failed", {
+        error: error instanceof Error ? error.message : error,
+      });
     }
   }
 
@@ -246,13 +264,17 @@ export default function learningExtension(pi: ExtensionAPI) {
       const raw = readFileSync(filePath, "utf-8");
       const parsed = JSON.parse(raw) as { fingerprints?: unknown };
       const fingerprints = Array.isArray(parsed.fingerprints)
-        ? parsed.fingerprints.filter((value): value is string => typeof value === "string" && value.length > 0)
+        ? parsed.fingerprints.filter(
+            (value): value is string => typeof value === "string" && value.length > 0,
+          )
         : [];
       for (const fingerprint of fingerprints.slice(-maxActiveInjectedMemoryFingerprints)) {
         markActiveInjectedMemoryFingerprint(fingerprint, { persist: false });
       }
     } catch (error) {
-      logger.warn("restore injected memory fingerprints failed", { error: error instanceof Error ? error.message : error });
+      logger.warn("restore injected memory fingerprints failed", {
+        error: error instanceof Error ? error.message : error,
+      });
     }
   }
 
@@ -273,7 +295,10 @@ export default function learningExtension(pi: ExtensionAPI) {
     return activeInjectedMemoryFingerprints.has(fingerprint);
   }
 
-  function markActiveInjectedMemoryFingerprint(fingerprint: string, options: { persist?: boolean } = {}): void {
+  function markActiveInjectedMemoryFingerprint(
+    fingerprint: string,
+    options: { persist?: boolean } = {},
+  ): void {
     if (activeInjectedMemoryFingerprints.has(fingerprint)) return;
     activeInjectedMemoryFingerprints.add(fingerprint);
     activeInjectedMemoryFingerprintOrder.push(fingerprint);
@@ -299,7 +324,10 @@ export default function learningExtension(pi: ExtensionAPI) {
     const debug = prefetch.debugInfo;
     const selectedFiles = debug?.selectedFiles ?? [];
     if (prefetch.markResultEntryWritten(prefetch.operationId ?? undefined)) return;
-    ctx?.ui.setStatus("learning", memoryText ? "learning memories selected" : "learning no memories found");
+    ctx?.ui.setStatus(
+      "learning",
+      memoryText ? "learning memories selected" : "learning no memories found",
+    );
     pi.appendEntry("memory_prefetch_result", {
       operationId: prefetch.operationId,
       ...MEMORY_PREFETCH_PHASE.result,
@@ -317,7 +345,11 @@ export default function learningExtension(pi: ExtensionAPI) {
     });
   }
 
-  function appendMemoryInject(memoryText: string, selectedFiles: string[], fingerprint: string): void {
+  function appendMemoryInject(
+    memoryText: string,
+    selectedFiles: string[],
+    fingerprint: string,
+  ): void {
     const operationId = prefetch.operationId ?? "unknown";
     const entryKey = `${operationId}:${fingerprint}`;
     if (markMemoryInjectEntryWritten(entryKey)) return;
@@ -383,9 +415,12 @@ export default function learningExtension(pi: ExtensionAPI) {
     }
   };
 
-  let channel: ReturnType<typeof createTypedChannel<LearningChannelContract>>["server"] | null = null;
+  let channel: ReturnType<typeof createTypedChannel<LearningChannelContract>>["server"] | null =
+    null;
   try {
-    channel = createTypedChannel<LearningChannelContract>(api.registerChannel(LEARNING_CHANNEL_NAME)).server;
+    channel = createTypedChannel<LearningChannelContract>(
+      api.registerChannel(LEARNING_CHANNEL_NAME),
+    ).server;
   } catch {
     channel = null;
   }
@@ -437,7 +472,9 @@ export default function learningExtension(pi: ExtensionAPI) {
         try {
           entrypointContent = await readFile(join(memoryDir, ENTRYPOINT_NAME), "utf-8");
         } catch (error) {
-          logger.warn("entrypoint read failed", { error: error instanceof Error ? error.message : error });
+          logger.warn("entrypoint read failed", {
+            error: error instanceof Error ? error.message : error,
+          });
         }
         return {
           type: "list_result" as const,
@@ -446,14 +483,19 @@ export default function learningExtension(pi: ExtensionAPI) {
           memoryDir,
         };
       } catch (error) {
-        logger.warn("memory list failed", { error: error instanceof Error ? error.message : error });
+        logger.warn("memory list failed", {
+          error: error instanceof Error ? error.message : error,
+        });
         return { type: "list_result" as const, files: [], entrypointContent: null, memoryDir };
       }
     });
 
     channel?.handle("learning.memory.userRemember", async (data) => {
       memoryChannelEmit("bookmark_creating", { type: "bookmark_creating" });
-      pi.appendEntry("memory_creating", { content: data.content?.slice(0, 200), source: "learning" });
+      pi.appendEntry("memory_creating", {
+        content: data.content?.slice(0, 200),
+        source: "learning",
+      });
       try {
         const sessionId = data.sourceSessionId ?? ctx?.sessionManager?.getSessionId() ?? "";
         const result = await bookmarkCreator.create(
@@ -473,14 +515,20 @@ export default function learningExtension(pi: ExtensionAPI) {
           });
         } else {
           pi.appendEntry("memory_failed", { reason: "LLM failed", source: "learning" });
-          memoryChannelEmit("memory_update_failed", { type: "memory_update_failed", reason: "LLM failed" });
+          memoryChannelEmit("memory_update_failed", {
+            type: "memory_update_failed",
+            reason: "LLM failed",
+          });
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (/stale/i.test(message)) return { ok: true };
         pi.appendEntry("memory_failed", { reason: message, source: "learning" });
         ctx?.ui.notify(`Learning bookmark error: ${message}`, "warning");
-        memoryChannelEmit("memory_update_failed", { type: "memory_update_failed", reason: "Error" });
+        memoryChannelEmit("memory_update_failed", {
+          type: "memory_update_failed",
+          reason: "Error",
+        });
       }
       return { ok: true };
     });
@@ -520,8 +568,12 @@ export default function learningExtension(pi: ExtensionAPI) {
     channel?.handle("learning.memory.getStatus", async () => {
       const skipStore = prefetch.getStore();
       const defaultRules = getDefaultRules();
-      const builtinSkips = defaultRules.filter((rule) => rule.action === "skip").map((rule) => ({ pattern: rule.pattern, mode: rule.mode }));
-      const builtinGuards = defaultRules.filter((rule) => rule.action === "guard").map((rule) => ({ pattern: rule.pattern, mode: rule.mode }));
+      const builtinSkips = defaultRules
+        .filter((rule) => rule.action === "skip")
+        .map((rule) => ({ pattern: rule.pattern, mode: rule.mode }));
+      const builtinGuards = defaultRules
+        .filter((rule) => rule.action === "guard")
+        .map((rule) => ({ pattern: rule.pattern, mode: rule.mode }));
       const customSkips = skipStore.rules
         .filter((rule) => rule.action === "skip" && !rule.builtin)
         .map((rule) => ({ pattern: rule.pattern, mode: rule.mode }));
@@ -561,7 +613,8 @@ export default function learningExtension(pi: ExtensionAPI) {
 
       if (data.rule) {
         const index = skipStore.rules.findIndex(
-          (rule) => rule.pattern === data.rule!.pattern && rule.mode === data.rule!.mode && !rule.builtin,
+          (rule) =>
+            rule.pattern === data.rule!.pattern && rule.mode === data.rule!.mode && !rule.builtin,
         );
         if (index !== -1) {
           skipStore.rules.splice(index, 1);
@@ -588,10 +641,16 @@ export default function learningExtension(pi: ExtensionAPI) {
     channel?.handle("learning.memory.addRule", async (data) => {
       const skipStore = prefetch.getStore();
       const exists = skipStore.rules.some(
-        (rule) => rule.pattern === data.pattern && rule.mode === data.mode && rule.action === data.action,
+        (rule) =>
+          rule.pattern === data.pattern && rule.mode === data.mode && rule.action === data.action,
       );
       if (!exists) {
-        skipStore.rules.push({ pattern: data.pattern, mode: data.mode, action: data.action, builtin: false });
+        skipStore.rules.push({
+          pattern: data.pattern,
+          mode: data.mode,
+          action: data.action,
+          builtin: false,
+        });
         await saveSkipWordStore(getGlobalLearningDir(), skipStore);
         markMemorySelectionDirty();
       }
@@ -647,102 +706,113 @@ export default function learningExtension(pi: ExtensionAPI) {
   // --- Tool registrations ---
 
   if (learningAvailable) {
-  pi.registerTool({
-    name: "create_bookmark",
-    label: "create_bookmark",
-    description:
-      "Create a bookmark memory file from analyzed content. Use this tool to save a structured bookmark with title, description, summary and tags.",
-    parameters: Type.Object({
-      title: Type.String({ description: "Bookmark title, concise and descriptive" }),
-      description: Type.String({ description: "One-line description of the bookmark" }),
-      summary: Type.String({ description: "Detailed summary of the bookmarked content" }),
-      tags: Type.Array(Type.String(), { description: "Relevant tags for categorization" }),
-    }),
-    execute: async (
-      _toolCallId: string,
-      params: { title: string; description: string; summary: string; tags: string[] },
-      _signal?: AbortSignal,
-      _onUpdate?: unknown,
-      _ctx?: unknown,
-    ): Promise<AgentToolResult<{ filename: string } | null>> => {
-      const content = `## ${params.title}\n\n${params.summary}`;
-      const sessionId = ctx?.sessionManager?.getSessionId() ?? "";
-      const result = await bookmarkCreator.create(content, sessionId, [], memoryDir, callLLMWithRetry);
-      if (result) {
-        markMemorySelectionDirty();
-        pi.appendEntry("memory_created", { filename: result.filename, source: "learning" });
-        return {
-          content: [{ type: "text", text: `Bookmark created: ${result.filename}` }],
-          details: { filename: result.filename },
-        };
-      }
-      return { content: [{ type: "text", text: "Failed to create bookmark" }], details: null };
-    },
-  });
-
-  pi.registerTool({
-    name: "save_memory",
-    label: "save_memory",
-    description:
-      "Persist a durable memory entry through the memory system. Use this instead of write/edit/bash for memory files, especially in SSH or remote runtime sessions. Prefer passing an explicit short stable `name` and a `type`; when omitted, name is derived from the description (or first content line) and type defaults to \"project\".",
-    parameters: Type.Object({
-      name: Type.Optional(
-        Type.String({ description: "Short stable memory name. Derived from description when omitted." }),
-      ),
-      description: Type.String({ description: "One-line description used in the memory index" }),
-      type: Type.Optional(
-        Type.Union(
-          [
-            Type.Literal("user"),
-            Type.Literal("feedback"),
-            Type.Literal("project"),
-            Type.Literal("reference"),
-          ],
-          { description: "Memory category. Defaults to project. Do not use bookmark here." },
-        ),
-      ),
-      content: Type.String({
-        description: "Memory body. Include Why and How to apply for feedback/project entries.",
+    pi.registerTool({
+      name: "create_bookmark",
+      label: "create_bookmark",
+      description:
+        "Create a bookmark memory file from analyzed content. Use this tool to save a structured bookmark with title, description, summary and tags.",
+      parameters: Type.Object({
+        title: Type.String({ description: "Bookmark title, concise and descriptive" }),
+        description: Type.String({ description: "One-line description of the bookmark" }),
+        summary: Type.String({ description: "Detailed summary of the bookmarked content" }),
+        tags: Type.Array(Type.String(), { description: "Relevant tags for categorization" }),
       }),
-      filename: Type.Optional(Type.String({ description: "Optional markdown filename. The system will sanitize it." })),
-    }),
-    execute: async (
-      _toolCallId: string,
-      params: {
-        name?: string;
-        description: string;
-        type?: "user" | "feedback" | "project" | "reference";
-        content: string;
-        filename?: string;
+      execute: async (
+        _toolCallId: string,
+        params: { title: string; description: string; summary: string; tags: string[] },
+        _signal?: AbortSignal,
+        _onUpdate?: unknown,
+        _ctx?: unknown,
+      ): Promise<AgentToolResult<{ filename: string } | null>> => {
+        const content = `## ${params.title}\n\n${params.summary}`;
+        const sessionId = ctx?.sessionManager?.getSessionId() ?? "";
+        const result = await bookmarkCreator.create(
+          content,
+          sessionId,
+          [],
+          memoryDir,
+          callLLMWithRetry,
+        );
+        if (result) {
+          markMemorySelectionDirty();
+          pi.appendEntry("memory_created", { filename: result.filename, source: "learning" });
+          return {
+            content: [{ type: "text", text: `Bookmark created: ${result.filename}` }],
+            details: { filename: result.filename },
+          };
+        }
+        return { content: [{ type: "text", text: "Failed to create bookmark" }], details: null };
       },
-      _signal?: AbortSignal,
-      _onUpdate?: unknown,
-      _ctx?: unknown,
-    ): Promise<AgentToolResult<{ filename: string }>> => {
-      await mkdir(memoryDir, { recursive: true });
-      // Tolerant-args repair: weak models frequently omit `name`/`type`.
-      // Derive instead of failing the whole call (strict upstream validation
-      // already rejected these as schema violations before this point).
-      const memoryName = params.name?.trim() || deriveMemoryName(params.description ?? params.content);
-      const memoryType = params.type ?? "project";
-      const requestedFilename = slugifyFilename(params.filename ?? memoryName, "memory");
-      const { filename, filePath } = await uniqueMemoryFilePath(memoryDir, requestedFilename);
-      const fm = buildFrontmatter({
-        name: memoryName,
-        description: params.description,
-        type: memoryType,
-      });
-      const body = params.content.trim().slice(0, MAX_MEMORY_BYTES_PER_FILE);
-      await writeFile(filePath, `${fm}\n\n${body}\n`, "utf-8");
-      await updateMemoryIndex(memoryDir);
-      markMemorySelectionDirty();
-      pi.appendEntry("memory_created", { filename, source: "learning" });
-      return {
-        content: [{ type: "text", text: `Memory saved: ${filename}` }],
-        details: { filename },
-      };
-    },
-  });
+    });
+
+    pi.registerTool({
+      name: "save_memory",
+      label: "save_memory",
+      description:
+        'Persist a durable memory entry through the memory system. Use this instead of write/edit/bash for memory files, especially in SSH or remote runtime sessions. Prefer passing an explicit short stable `name` and a `type`; when omitted, name is derived from the description (or first content line) and type defaults to "project".',
+      parameters: Type.Object({
+        name: Type.Optional(
+          Type.String({
+            description: "Short stable memory name. Derived from description when omitted.",
+          }),
+        ),
+        description: Type.String({ description: "One-line description used in the memory index" }),
+        type: Type.Optional(
+          Type.Union(
+            [
+              Type.Literal("user"),
+              Type.Literal("feedback"),
+              Type.Literal("project"),
+              Type.Literal("reference"),
+            ],
+            { description: "Memory category. Defaults to project. Do not use bookmark here." },
+          ),
+        ),
+        content: Type.String({
+          description: "Memory body. Include Why and How to apply for feedback/project entries.",
+        }),
+        filename: Type.Optional(
+          Type.String({ description: "Optional markdown filename. The system will sanitize it." }),
+        ),
+      }),
+      execute: async (
+        _toolCallId: string,
+        params: {
+          name?: string;
+          description: string;
+          type?: "user" | "feedback" | "project" | "reference";
+          content: string;
+          filename?: string;
+        },
+        _signal?: AbortSignal,
+        _onUpdate?: unknown,
+        _ctx?: unknown,
+      ): Promise<AgentToolResult<{ filename: string }>> => {
+        await mkdir(memoryDir, { recursive: true });
+        // Tolerant-args repair: weak models frequently omit `name`/`type`.
+        // Derive instead of failing the whole call (strict upstream validation
+        // already rejected these as schema violations before this point).
+        const memoryName =
+          params.name?.trim() || deriveMemoryName(params.description ?? params.content);
+        const memoryType = params.type ?? "project";
+        const requestedFilename = slugifyFilename(params.filename ?? memoryName, "memory");
+        const { filename, filePath } = await uniqueMemoryFilePath(memoryDir, requestedFilename);
+        const fm = buildFrontmatter({
+          name: memoryName,
+          description: params.description,
+          type: memoryType,
+        });
+        const body = params.content.trim().slice(0, MAX_MEMORY_BYTES_PER_FILE);
+        await writeFile(filePath, `${fm}\n\n${body}\n`, "utf-8");
+        await updateMemoryIndex(memoryDir);
+        markMemorySelectionDirty();
+        pi.appendEntry("memory_created", { filename, source: "learning" });
+        return {
+          content: [{ type: "text", text: `Memory saved: ${filename}` }],
+          details: { filename },
+        };
+      },
+    });
   }
 
   // --- Before agent start: inject MEMORY.md index ---
@@ -799,12 +869,17 @@ export default function learningExtension(pi: ExtensionAPI) {
     const currentStore = getStore();
     const skillBodies = currentStore ? await currentStore.listActiveSkillBodies() : [];
     const skillPrompt = SKILL_SYSTEM_PROMPT(
-      skillBodies.map((skill) => ({ name: skill.name, description: skill.description, body: skill.body })),
+      skillBodies.map((skill) => ({
+        name: skill.name,
+        description: skill.description,
+        body: skill.body,
+      })),
     );
     const sections = [memoryPrompt, skillPrompt].filter(Boolean);
-    const appendedSystemPrompt = sections.length > 0
-      ? `${event.systemPrompt}\n\n${sections.join("\n\n")}`
-      : event.systemPrompt;
+    const appendedSystemPrompt =
+      sections.length > 0
+        ? `${event.systemPrompt}\n\n${sections.join("\n\n")}`
+        : event.systemPrompt;
     return { systemPrompt: appendedSystemPrompt };
   });
 
@@ -840,7 +915,16 @@ ${memoryText}
     appendPrefetchResult(memoryText);
     appendMemoryInject(memoryText, selectedFiles, fingerprint);
 
-    return { messages: [...event.messages, { role: "user" as const, content: [{ type: "text" as const, text: xmlContent }], timestamp: Date.now() }] };
+    return {
+      messages: [
+        ...event.messages,
+        {
+          role: "user" as const,
+          content: [{ type: "text" as const, text: xmlContent }],
+          timestamp: Date.now(),
+        },
+      ],
+    };
   });
 
   // --- Agent end: memory extraction, dream, purification + skill distill ---
@@ -911,7 +995,11 @@ ${memoryText}
         const mergeCount = dreamPlan.merges?.length ?? 0;
         const deletionCount = dreamPlan.deletions?.length ?? 0;
         const updateCount = dreamPlan.updates?.length ?? 0;
-        logger.info("dream plan generated (dry-run)", { merges: mergeCount, deletions: deletionCount, updates: updateCount });
+        logger.info("dream plan generated (dry-run)", {
+          merges: mergeCount,
+          deletions: deletionCount,
+          updates: updateCount,
+        });
         await activeStore.recordRun({
           version: 1,
           id: `dream-plan-${Date.now()}`,
@@ -945,7 +1033,11 @@ ${memoryText}
         const purifyResult = await maybePurify(memoryDir, callLLMWithRetry);
         if (!purifyResult) return;
         markMemorySelectionDirty();
-        pi.appendEntry("memory_dream_result", { status: "purified", keywords: purifyResult, source: "learning" });
+        pi.appendEntry("memory_dream_result", {
+          status: "purified",
+          keywords: purifyResult,
+          source: "learning",
+        });
       });
 
       // Snapshot emit — also independent so a snapshot failure doesn't mask errors above
@@ -983,7 +1075,9 @@ ${memoryText}
   channel?.handle("learning.approveCandidate", async (params: LearningCandidateDecisionParams) => {
     if (!learningAvailable) return disabledSnapshot(currentProjectRoot());
     const activeStore = getStore();
-    await activeStore.approveCandidate(params.candidateId, { mergeTargetSkillName: params.mergeTargetSkillName });
+    await activeStore.approveCandidate(params.candidateId, {
+      mergeTargetSkillName: params.mergeTargetSkillName,
+    });
     const snapshot = await activeStore.getSnapshot();
     channel?.emit("learning.snapshot", snapshot);
     return snapshot;
@@ -1009,78 +1103,82 @@ ${memoryText}
 
   if (typeof pi.registerCommand === "function") {
     pi.registerCommand("learning", {
-    description: "Review pending learning candidates (approve / reject interactively)",
-    handler: async (_args: string, cmdCtx) => {
-      if (!learningAvailable) {
-        cmdCtx.ui.notify("Learning is unavailable in this mode (quick SSH sandbox).", "warning");
-        return;
-      }
-      const store = getStore();
-      const pending = await store.listCandidates(false);
-      const reviewable = pending.filter((c) => c.status === "pending");
-      if (reviewable.length === 0) {
-        cmdCtx.ui.notify("No pending candidates to review.", "info");
-        return;
-      }
-      cmdCtx.ui.notify(`Reviewing ${reviewable.length} pending candidate${reviewable.length === 1 ? "" : "s"}...`, "info");
-
-      // Review one candidate at a time. For each: show preview via confirm(),
-      // then ask action via select(). Loop until user exits or list empties.
-      while (reviewable.length > 0) {
-        const candidate = reviewable[0]!;
-        const payloadPreview = candidate.payload && typeof candidate.payload === "object"
-          ? JSON.stringify(candidate.payload, null, 2).slice(0, 500)
-          : "(no payload)";
-
-        // Show candidate details, ask approve/reject via confirm dialog.
-        // confirm() returns boolean (approve=true / reject=false); for "skip" or
-        // "exit", we use select() afterwards if user wants more options.
-        const message = [
-          `Domain:     ${candidate.domain}`,
-          `Title:      ${candidate.title}`,
-          `Summary:    ${candidate.summary || "(no summary)"}`,
-          `Confidence: ${candidate.confidence || "unknown"}`,
-          "",
-          "Payload preview:",
-          payloadPreview,
-          "",
-          "Approve? (No = reject)",
-        ].join("\n");
-
-        const choice = await cmdCtx.ui.select(
-          `Reviewing (${reviewable.length} left): ${candidate.title}`,
-          ["Approve", "Reject", "Skip this one", "Exit review"],
-        );
-        // Use a noop to avoid unused warning; message is displayed via notify before select.
-        void message;
-
-        if (choice === undefined || choice === "Exit review") {
-          cmdCtx.ui.notify("Review ended.", "info");
+      description: "Review pending learning candidates (approve / reject interactively)",
+      handler: async (_args: string, cmdCtx) => {
+        if (!learningAvailable) {
+          cmdCtx.ui.notify("Learning is unavailable in this mode (quick SSH sandbox).", "warning");
           return;
         }
-        if (choice === "Skip this one") {
-          reviewable.shift();
-          continue;
+        const store = getStore();
+        const pending = await store.listCandidates(false);
+        const reviewable = pending.filter((c) => c.status === "pending");
+        if (reviewable.length === 0) {
+          cmdCtx.ui.notify("No pending candidates to review.", "info");
+          return;
         }
-        try {
-          if (choice === "Approve") {
-            await store.approveCandidate(candidate.id);
-            cmdCtx.ui.notify(`Approved: ${candidate.title}`, "info");
-          } else if (choice === "Reject") {
-            await store.rejectCandidate(candidate.id);
-            cmdCtx.ui.notify(`Rejected: ${candidate.title}`, "info");
-          }
-          reviewable.shift();
-        } catch (err) {
-          cmdCtx.ui.notify(
-            `Failed: ${err instanceof Error ? err.message : String(err)}`,
-            "error",
+        cmdCtx.ui.notify(
+          `Reviewing ${reviewable.length} pending candidate${reviewable.length === 1 ? "" : "s"}...`,
+          "info",
+        );
+
+        // Review one candidate at a time. For each: show preview via confirm(),
+        // then ask action via select(). Loop until user exits or list empties.
+        while (reviewable.length > 0) {
+          const candidate = reviewable[0]!;
+          const payloadPreview =
+            candidate.payload && typeof candidate.payload === "object"
+              ? JSON.stringify(candidate.payload, null, 2).slice(0, 500)
+              : "(no payload)";
+
+          // Show candidate details, ask approve/reject via confirm dialog.
+          // confirm() returns boolean (approve=true / reject=false); for "skip" or
+          // "exit", we use select() afterwards if user wants more options.
+          const message = [
+            `Domain:     ${candidate.domain}`,
+            `Title:      ${candidate.title}`,
+            `Summary:    ${candidate.summary || "(no summary)"}`,
+            `Confidence: ${candidate.confidence || "unknown"}`,
+            "",
+            "Payload preview:",
+            payloadPreview,
+            "",
+            "Approve? (No = reject)",
+          ].join("\n");
+
+          const choice = await cmdCtx.ui.select(
+            `Reviewing (${reviewable.length} left): ${candidate.title}`,
+            ["Approve", "Reject", "Skip this one", "Exit review"],
           );
+          // Use a noop to avoid unused warning; message is displayed via notify before select.
+          void message;
+
+          if (choice === undefined || choice === "Exit review") {
+            cmdCtx.ui.notify("Review ended.", "info");
+            return;
+          }
+          if (choice === "Skip this one") {
+            reviewable.shift();
+            continue;
+          }
+          try {
+            if (choice === "Approve") {
+              await store.approveCandidate(candidate.id);
+              cmdCtx.ui.notify(`Approved: ${candidate.title}`, "info");
+            } else if (choice === "Reject") {
+              await store.rejectCandidate(candidate.id);
+              cmdCtx.ui.notify(`Rejected: ${candidate.title}`, "info");
+            }
+            reviewable.shift();
+          } catch (err) {
+            cmdCtx.ui.notify(
+              `Failed: ${err instanceof Error ? err.message : String(err)}`,
+              "error",
+            );
+          }
         }
-      }
-      cmdCtx.ui.notify("All pending candidates reviewed.", "info");
-    },
-  });
+        cmdCtx.ui.notify("All pending candidates reviewed.", "info");
+      },
+    });
   } // end if registerCommand
 
   // --- Notify user when new candidates appear after agent_end ---

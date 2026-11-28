@@ -83,7 +83,9 @@ export default function remoteSshExtension(pi: ExtensionAPI): void {
   const getStatus = () => toRemoteSshStatus(activeConfig);
   const emitStatus = () => channel?.emit("status", getStatus());
 
-  let channel: ReturnType<typeof createTypedChannel<RemoteSshChannelContract>>["server"] | undefined;
+  let channel:
+    | ReturnType<typeof createTypedChannel<RemoteSshChannelContract>>["server"]
+    | undefined;
   try {
     const raw = api.registerChannel(REMOTE_SSH_CHANNEL_NAME);
     channel = createTypedChannel<RemoteSshChannelContract>(raw).server;
@@ -91,14 +93,24 @@ export default function remoteSshExtension(pi: ExtensionAPI): void {
     channel.handle("configure", async (params) => {
       try {
         const config =
-          params.persist ?? true
-            ? await saveRemoteSshConfig(cwd || process.cwd(), { ...params, enabled: params.enabled ?? true })
-            : normalizeRemoteSshConfig({ ...params, enabled: params.enabled ?? true }, cwd || process.cwd());
+          (params.persist ?? true)
+            ? await saveRemoteSshConfig(cwd || process.cwd(), {
+                ...params,
+                enabled: params.enabled ?? true,
+              })
+            : normalizeRemoteSshConfig(
+                { ...params, enabled: params.enabled ?? true },
+                cwd || process.cwd(),
+              );
         applyConfig(config);
         emitStatus();
         return { ...getStatus(), ok: true };
       } catch (error) {
-        return { ...getStatus(), ok: false, error: error instanceof Error ? error.message : String(error) };
+        return {
+          ...getStatus(),
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
       }
     });
     channel.handle("disable", async (params) => {
@@ -110,11 +122,18 @@ export default function remoteSshExtension(pi: ExtensionAPI): void {
         emitStatus();
         return { ...getStatus(), ok: true };
       } catch (error) {
-        return { ...getStatus(), ok: false, error: error instanceof Error ? error.message : String(error) };
+        return {
+          ...getStatus(),
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
       }
     });
     channel.handle("testConnection", async (params) => {
-      const config = normalizeRemoteSshConfig({ ...activeConfig, ...params, enabled: true }, cwd || process.cwd());
+      const config = normalizeRemoteSshConfig(
+        { ...activeConfig, ...params, enabled: true },
+        cwd || process.cwd(),
+      );
       if (!config) {
         return {
           ok: false,
@@ -148,7 +167,9 @@ export default function remoteSshExtension(pi: ExtensionAPI): void {
         };
       }
     });
-    channel.handle("smokeTest", async (params) => runSmokeTest(cwd || process.cwd(), activeConfig, params));
+    channel.handle("smokeTest", async (params) =>
+      runSmokeTest(cwd || process.cwd(), activeConfig, params),
+    );
   } catch {
     // registerChannel is only available in RPC mode. The extension still works in
     // interactive mode by loading project/env config on session_start.
@@ -188,7 +209,7 @@ function applyToolOverride(
   const definitions: RemoteBackedToolDefinitions = enabled
     ? createRemoteBackedToolDefinitions(
         cwd || process.cwd(),
-        () => provider?.read ? provider : undefined,
+        () => (provider?.read ? provider : undefined),
         () => config,
       )
     : createLocalDefaultToolDefinitions(cwd || process.cwd());
@@ -210,7 +231,12 @@ async function runSmokeTest(
     steps.push({ name, ok, detail });
   };
   if (!config?.enabled) {
-    return { ok: false, steps, error: "Remote SSH is not configured.", status: toRemoteSshStatus(config) };
+    return {
+      ok: false,
+      steps,
+      error: "Remote SSH is not configured.",
+      status: toRemoteSshStatus(config),
+    };
   }
   try {
     const ops = createRemoteSshOperations(config);
@@ -232,7 +258,11 @@ async function runSmokeTest(
     record("ls.readdir", Boolean(entries?.includes("marker.txt")), entries?.join(", "));
 
     const found = await ops.find?.glob("marker.txt", cwd, { ignore: [], limit: 20 });
-    record("find.glob", Boolean(found?.some((item) => item.endsWith("marker.txt"))), found?.join(", "));
+    record(
+      "find.glob",
+      Boolean(found?.some((item) => item.endsWith("marker.txt"))),
+      found?.join(", "),
+    );
 
     const grepNeedle = text.split(/\r?\n/)[0] || "remote-ssh-smoke";
     const grepOutput = await ops.grep?.search?.(grepNeedle, localDir, { literal: true });
@@ -242,7 +272,11 @@ async function runSmokeTest(
     const bashResult = await ops.bash?.exec(`pwd && cat ${subdir}/marker.txt`, cwd, {
       onData: (data) => bashChunks.push(data.toString("utf-8")),
     });
-    record("bash.exec", bashResult?.exitCode === 0 && bashChunks.join("").includes(text), bashChunks.join("").trim());
+    record(
+      "bash.exec",
+      bashResult?.exitCode === 0 && bashChunks.join("").includes(text),
+      bashChunks.join("").trim(),
+    );
 
     return { ok: steps.every((step) => step.ok), steps, status: toRemoteSshStatus(config) };
   } catch (error) {

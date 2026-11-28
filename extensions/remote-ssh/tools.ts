@@ -107,17 +107,31 @@ export function createRemoteBackedToolDefinitions(
 
 const grepSchema = Type.Object({
   pattern: Type.String({ description: "Search pattern (regex or literal string)" }),
-  path: Type.Optional(Type.String({ description: "Directory or file to search (default: current directory)" })),
+  path: Type.Optional(
+    Type.String({ description: "Directory or file to search (default: current directory)" }),
+  ),
   glob: Type.Optional(
     Type.String({
       description:
         "Filter files by glob pattern relative to path, e.g. 'src/**/*.ts'. Without '/', e.g. '*.ts', it matches file names at any depth",
     }),
   ),
-  ignoreCase: Type.Optional(Type.Boolean({ description: "Case-insensitive search (default: false)" })),
-  literal: Type.Optional(Type.Boolean({ description: "Treat pattern as literal string instead of regex (default: false)" })),
-  context: Type.Optional(Type.Number({ description: "Number of lines to show before and after each match (default: 0)" })),
-  limit: Type.Optional(Type.Number({ description: "Maximum number of matches to return (default: 100)" })),
+  ignoreCase: Type.Optional(
+    Type.Boolean({ description: "Case-insensitive search (default: false)" }),
+  ),
+  literal: Type.Optional(
+    Type.Boolean({
+      description: "Treat pattern as literal string instead of regex (default: false)",
+    }),
+  ),
+  context: Type.Optional(
+    Type.Number({
+      description: "Number of lines to show before and after each match (default: 0)",
+    }),
+  ),
+  limit: Type.Optional(
+    Type.Number({ description: "Maximum number of matches to return (default: 100)" }),
+  ),
 });
 
 interface RemoteGrepLine {
@@ -157,7 +171,9 @@ export function createRemoteGrepToolDefinition(
       }
       const config = getConfig();
       if (!config) {
-        throw new Error("Remote SSH is not configured; the grep tool requires a configured remote host");
+        throw new Error(
+          "Remote SSH is not configured; the grep tool requires a configured remote host",
+        );
       }
       const runner = runnerOverride ?? createSshRunner(config);
       const localCwd = config.localCwd ?? ctx?.cwd ?? cwd;
@@ -170,7 +186,13 @@ export function createRemoteGrepToolDefinition(
       const contextValue = params.context && params.context > 0 ? Math.floor(params.context) : 0;
       const effectiveLimit = Math.max(1, Math.floor(params.limit ?? GREP_DEFAULT_LIMIT));
 
-      const flags = [`-${params.literal ? "F" : "E"}${params.ignoreCase ? "i" : ""}`, "-R", "-n", "-H", "--color=never"];
+      const flags = [
+        `-${params.literal ? "F" : "E"}${params.ignoreCase ? "i" : ""}`,
+        "-R",
+        "-n",
+        "-H",
+        "--color=never",
+      ];
       const command = [
         "grep",
         ...flags,
@@ -212,7 +234,9 @@ export function createRemoteGrepToolDefinition(
         details.truncation = rendered.truncation;
       }
       if (rendered.linesTruncated) {
-        notices.push(`Some lines truncated to ${GREP_MAX_LINE_LENGTH} chars. Use read tool to see full lines`);
+        notices.push(
+          `Some lines truncated to ${GREP_MAX_LINE_LENGTH} chars. Use read tool to see full lines`,
+        );
         details.linesTruncated = true;
       }
       if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
@@ -245,7 +269,12 @@ interface RemoteGrepRenderOptions {
 function renderGrepOutput(
   parsedLines: RemoteGrepLine[],
   options: RemoteGrepRenderOptions,
-): { output: string; truncation: TruncationResult; matchLimitReached: boolean; linesTruncated: boolean } {
+): {
+  output: string;
+  truncation: TruncationResult;
+  matchLimitReached: boolean;
+  linesTruncated: boolean;
+} {
   const matchCount = parsedLines.filter((line) => line.isMatch).length;
   const matchLimitReached = matchCount > options.effectiveLimit;
   let shownMatches = 0;

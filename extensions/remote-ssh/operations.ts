@@ -138,7 +138,10 @@ export interface RemoteSshStatus {
 }
 
 export interface SshRunner {
-  run(command: string, options?: { stdin?: string | Buffer; signal?: AbortSignal }): Promise<SshRunResult>;
+  run(
+    command: string,
+    options?: { stdin?: string | Buffer; signal?: AbortSignal },
+  ): Promise<SshRunResult>;
   runStreaming(
     command: string,
     options: { onData: (data: Buffer) => void; signal?: AbortSignal },
@@ -155,7 +158,11 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-export function mapLocalPathToRemote(filePath: string, localCwd: string, remoteCwd: string): string {
+export function mapLocalPathToRemote(
+  filePath: string,
+  localCwd: string,
+  remoteCwd: string,
+): string {
   const normalizedPath = resolve(filePath);
   const normalizedLocal = resolve(localCwd);
   const normalizedRemote = remoteCwd.replace(/\/+$/, "");
@@ -166,7 +173,11 @@ export function mapLocalPathToRemote(filePath: string, localCwd: string, remoteC
   return filePath;
 }
 
-export function mapRemotePathToLocal(filePath: string, localCwd: string, remoteCwd: string): string {
+export function mapRemotePathToLocal(
+  filePath: string,
+  localCwd: string,
+  remoteCwd: string,
+): string {
   const normalizedRemote = remoteCwd.replace(/\/+$/, "");
   if (filePath === normalizedRemote) return resolve(localCwd);
   if (filePath.startsWith(`${normalizedRemote}/`)) {
@@ -175,7 +186,10 @@ export function mapRemotePathToLocal(filePath: string, localCwd: string, remoteC
   return filePath;
 }
 
-export function normalizeRemoteSshConfig(input: RemoteSshConfigInput, cwd: string): RemoteSshConfig | undefined {
+export function normalizeRemoteSshConfig(
+  input: RemoteSshConfigInput,
+  cwd: string,
+): RemoteSshConfig | undefined {
   if (input.enabled === false) return undefined;
   const host = input.host?.trim();
   if (!host) return undefined;
@@ -190,7 +204,10 @@ export function normalizeRemoteSshConfig(input: RemoteSshConfigInput, cwd: strin
   };
 }
 
-export function loadRemoteSshConfig(cwd: string, env: NodeJS.ProcessEnv = process.env): RemoteSshConfig | undefined {
+export function loadRemoteSshConfig(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+): RemoteSshConfig | undefined {
   const fileConfig = loadRemoteSshConfigFile(cwd);
   const envConfig: RemoteSshConfigInput = {
     enabled: env.PI_REMOTE_SSH_ENABLED ? isEnabledValue(env.PI_REMOTE_SSH_ENABLED) : undefined,
@@ -203,7 +220,10 @@ export function loadRemoteSshConfig(cwd: string, env: NodeJS.ProcessEnv = proces
   return normalizeRemoteSshConfig({ ...fileConfig, ...definedOnly(envConfig) }, cwd);
 }
 
-export async function saveRemoteSshConfig(cwd: string, input: RemoteSshConfigInput): Promise<RemoteSshConfig | undefined> {
+export async function saveRemoteSshConfig(
+  cwd: string,
+  input: RemoteSshConfigInput,
+): Promise<RemoteSshConfig | undefined> {
   const config = normalizeRemoteSshConfig(input, cwd);
   const dir = join(cwd, ".pi");
   await fsMkdir(dir, { recursive: true });
@@ -245,7 +265,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function definedOnly<T extends object>(input: T): Partial<T> {
-  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as Partial<T>;
+  return Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
 }
 
 function isEnabledValue(value: string): boolean {
@@ -253,7 +275,10 @@ function isEnabledValue(value: string): boolean {
 }
 
 function splitArgs(value: string): string[] {
-  return value.split(/\s+/).map((item) => item.trim()).filter(Boolean);
+  return value
+    .split(/\s+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 export function createSshRunner(config: RemoteSshConfig): SshRunner {
@@ -267,7 +292,10 @@ export function createSshRunner(config: RemoteSshConfig): SshRunner {
   };
 }
 
-export function createRemoteSshOperations(config: RemoteSshConfig, runner = createSshRunner(config)): RemoteSshOperations {
+export function createRemoteSshOperations(
+  config: RemoteSshConfig,
+  runner = createSshRunner(config),
+): RemoteSshOperations {
   const localCwd = config.localCwd ?? process.cwd();
   const toRemotePath = (path: string) => mapLocalPathToRemote(path, localCwd, config.remoteCwd);
   const toLocalPath = (path: string) => mapRemotePathToLocal(path, localCwd, config.remoteCwd);
@@ -283,9 +311,12 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
   };
   const writeWorkspaceFile = async (path: string, content: string | Buffer): Promise<void> => {
     const remotePath = toRemotePath(path);
-    const result = await runner.run(`mkdir -p -- ${shellQuote(dirname(remotePath))} && cat > ${shellQuote(remotePath)}`, {
-      stdin: content,
-    });
+    const result = await runner.run(
+      `mkdir -p -- ${shellQuote(dirname(remotePath))} && cat > ${shellQuote(remotePath)}`,
+      {
+        stdin: content,
+      },
+    );
     assertOk(result, `Failed to write remote file: ${path}`);
   };
   const mkdir = async (path: string): Promise<void> => {
@@ -324,7 +355,9 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
       return { isDirectory: () => result.exitCode === 0 };
     },
     readdir: async (path) => {
-      const result = await runner.run(`find ${shellQuote(toRemotePath(path))} -maxdepth 1 -mindepth 1 -exec basename {} \\; | sort`);
+      const result = await runner.run(
+        `find ${shellQuote(toRemotePath(path))} -maxdepth 1 -mindepth 1 -exec basename {} \\; | sort`,
+      );
       assertOk(result, `Failed to list remote directory: ${path}`);
       return result.stdout.toString("utf-8").split("\n").filter(Boolean);
     },
@@ -339,10 +372,17 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
     ].join(" ");
     const result = await runner.run(command);
     assertOk(result, `Failed to stat remote path: ${path}`);
-    const [type = "other", sizeText = "0", mtimeText = "0"] = result.stdout.toString("utf-8").trim().split("\t");
+    const [type = "other", sizeText = "0", mtimeText = "0"] = result.stdout
+      .toString("utf-8")
+      .trim()
+      .split("\t");
     const size = Number(sizeText);
     const mtimeMs = Number(mtimeText);
-    return statFromType(type, Number.isFinite(size) ? size : 0, Number.isFinite(mtimeMs) ? mtimeMs : 0);
+    return statFromType(
+      type,
+      Number.isFinite(size) ? size : 0,
+      Number.isFinite(mtimeMs) ? mtimeMs : 0,
+    );
   };
   const readdirWithTypes = async (path: string): Promise<FileSystemDirent[]> => {
     const command =
@@ -385,15 +425,15 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
       const script = [
         "root=$1;",
         "emit_path() {",
-          "p=$1;",
-          "if [ -L \"$p\" ]; then type=symlink; elif [ -d \"$p\" ]; then type=directory; elif [ -f \"$p\" ]; then type=file; else return; fi;",
-          "size=0; if [ -f \"$p\" ]; then size=$(wc -c < \"$p\" | tr -d '[:space:]'); fi;",
-          "printf '%s\\0%s\\0%s\\0' \"$type\" \"$size\" \"$p\";",
+        "p=$1;",
+        'if [ -L "$p" ]; then type=symlink; elif [ -d "$p" ]; then type=directory; elif [ -f "$p" ]; then type=file; else return; fi;',
+        'size=0; if [ -f "$p" ]; then size=$(wc -c < "$p" | tr -d \'[:space:]\'); fi;',
+        'printf \'%s\\0%s\\0%s\\0\' "$type" "$size" "$p";',
         "};",
-        "if git -C \"$root\" rev-parse --is-inside-work-tree >/dev/null 2>&1; then",
-          "while IFS= read -r -d '' rel; do emit_path \"$root/$rel\"; done < <(git -C \"$root\" ls-files -co --exclude-standard -z);",
+        'if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then',
+        'while IFS= read -r -d \'\' rel; do emit_path "$root/$rel"; done < <(git -C "$root" ls-files -co --exclude-standard -z);',
         "else",
-          `while IFS= read -r -d '' p; do emit_path "$p"; done < <(find "$root" -mindepth 1 -maxdepth ${maxDepth} \\( -name .git -o -name node_modules -o -name .pi -o -name dist -o -name build \\) -prune -o -print0);`,
+        `while IFS= read -r -d '' p; do emit_path "$p"; done < <(find "$root" -mindepth 1 -maxdepth ${maxDepth} \\( -name .git -o -name node_modules -o -name .pi -o -name dist -o -name build \\) -prune -o -print0);`,
         "fi",
       ].join(" ");
       const command = `${shellQuote(config.shell)} -c ${shellQuote(script)} -- ${shellQuote(remoteRoot)}`;
@@ -417,7 +457,12 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
         const localPath = toLocalPath(remotePath);
         const relPath = relative(resolve(path), resolve(localPath));
         const isDirectory = type === "directory";
-        if (!relPath || relPath.startsWith("..") || ignored.ignores(isDirectory ? `${relPath}/` : relPath)) continue;
+        if (
+          !relPath ||
+          relPath.startsWith("..") ||
+          ignored.ignores(isDirectory ? `${relPath}/` : relPath)
+        )
+          continue;
         const size = Number(sizeText);
         const entryType = type === "directory" || type === "symlink" ? type : "file";
         const entrySize = Number.isFinite(size) ? size : 0;
@@ -440,9 +485,9 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
       const stdin = Buffer.from(`${remotePaths.join("\0")}\0`);
       const script = [
         "while IFS= read -r -d '' p; do",
-          "LC_ALL=C printf '%016x' \"${#p}\"; printf '%s' \"$p\";",
-          "if [ -f \"$p\" ]; then size=$(wc -c < \"$p\" | tr -d '[:space:]'); LC_ALL=C printf '%016x' \"$size\"; cat -- \"$p\";",
-          "else printf 'ffffffffffffffff'; fi;",
+        "LC_ALL=C printf '%016x' \"${#p}\"; printf '%s' \"$p\";",
+        'if [ -f "$p" ]; then size=$(wc -c < "$p" | tr -d \'[:space:]\'); LC_ALL=C printf \'%016x\' "$size"; cat -- "$p";',
+        "else printf 'ffffffffffffffff'; fi;",
         "done",
       ].join(" ");
       const command = `${shellQuote(config.shell)} -c ${shellQuote(script)}`;
@@ -456,7 +501,9 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
     exists: ls.exists,
     glob: async (pattern, cwd, options) => {
       const remoteCwd = toRemotePath(cwd);
-      const ignoreArgs = options.ignore.flatMap((item) => ["!", "-path", shellQuote(`*/${item}`)]).join(" ");
+      const ignoreArgs = options.ignore
+        .flatMap((item) => ["!", "-path", shellQuote(`*/${item}`)])
+        .join(" ");
       const limit = Math.max(1, options.limit);
       const command = [
         `cd -- ${shellQuote(remoteCwd)}`,
@@ -469,7 +516,9 @@ export function createRemoteSshOperations(config: RemoteSshConfig, runner = crea
         "| sed 's#^./##'",
         "| sort",
         `| head -n ${limit}`,
-      ].filter(Boolean).join(" ");
+      ]
+        .filter(Boolean)
+        .join(" ");
       const result = await runner.run(command);
       assertOk(result, `Failed to find remote files in: ${cwd}`);
       return result.stdout.toString("utf-8").split("\n").filter(Boolean);
@@ -549,7 +598,10 @@ function parseReadBatchFrames(
 
   return remotePaths.map((remotePath, index) => ({
     path: localByRemote.get(remotePath) ?? localPaths[index]!,
-    ...(parsed.get(remotePath) ?? { content: null, error: `Remote file missing from batch response: ${remotePath}` }),
+    ...(parsed.get(remotePath) ?? {
+      content: null,
+      error: `Remote file missing from batch response: ${remotePath}`,
+    }),
   }));
 }
 
@@ -586,7 +638,11 @@ async function runBufferedSsh(
     onStdout: (data) => chunks.push(data),
     onStderr: (data) => errChunks.push(data),
   });
-  return { exitCode: result.exitCode, stdout: Buffer.concat(chunks), stderr: Buffer.concat(errChunks) };
+  return {
+    exitCode: result.exitCode,
+    stdout: Buffer.concat(chunks),
+    stderr: Buffer.concat(errChunks),
+  };
 }
 
 async function runStreamingSsh(
