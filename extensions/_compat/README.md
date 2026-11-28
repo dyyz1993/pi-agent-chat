@@ -230,8 +230,64 @@ fork 扩展（23 个）实际用到的 `pi.on(...)` 事件名 × 上游 41 个�
 - 卡死的扩展进程会忽略 SIGTERM：`stop()` 已有 SIGTERM → 2s → SIGKILL 兜底；
   自写驱动脚本必须结尾 `process.exit`，并按 PID + SIGKILL 兜底清理。
 
+## jiti 副本与进程级单例（多扩展共存语义）
+
+上游 loader 对**每个** `-e` 扩展路径都新建一个 jiti 实例且 `moduleCache: false`
+（dist/core/extensions/loader.js 的 `loadExtensionModule`），所以 `_compat` 会
+被加载成 N 份模块副本。fork 里 runner 级共享的状态在兼容层是进程级单例，放在
+`globalThis` 的 `Symbol.for("pi-agent-chat.compat.shared-state")` 容器里跨副本
+共享：一根 fd 3 桥（`bridge.ts`）、一个 UI hub 与 bare ctx（`ui.ts`）——多个
+扩展的 `registerChannel` / `ctx.ui.askUserQuestion` / `pi.on("ui")` 落在同一份
+状态上（fork 语义）。测试注入/重置函数写同一容器。副作用：`agent.reload` /
+switch_session 重新执行扩展工厂时，hub 的 ui 处理器按引用去重（Set），但重新
+创建的闭包引用不同会累积（fork 是整个 runner 替换、旧处理器随之消失）；迁移
+扩展若在 reload 场景重复注册 ui 处理器，需要自行用返回的退订函数管理。
+
 ## 类型检查 / lint
 
 `bunx tsc -p tsconfig.extensions.json`（`npm run typecheck:extensions`）；
 `extensions/**` 已在 `eslint.config.mjs` 的 files glob 内，允许直接 import 上游
 包根入口（app `src/**` 的"只能经协议模块 import"规则不适用于扩展）。
+
+## 扩展测试工具包（`_compat/testing/`）
+
+`extensions/_compat/testing/index.ts` 是 fork `__shared__/testkit.ts` 的继任者：
+让迁移扩展的单测**不启动 CLI 进程**跑通"工厂 → createCompatApi → 事件分发 /
+工具执行 / UI 请求 → channel 帧"。放在 `_compat` 下（`_` 目录不会当成扩展、
+和被测兼容层同仓同类型检查、后续批次直接复用）。用法：
+
+```ts
+import { createExtensionTestRuntime, type ExtensionTestRuntime } from "<rel>/extensions/_compat/testing";
+
+let runtime: ExtensionTestRuntime | undefined;
+afterEach(() => runtime?.cleanup());   // 重置桥 / UI hub / warn-once 单例
+
+runtime = createExtensionTestRuntime();
+extensionFactory(runtime.pi);          // 扩展内部 createCompatApi(runtime.pi, …)
+
+runtime.llm.responses.push("标题");    // callLLM 假件（streamSimple；errors 队列测失败）
+await runtime.emit("turn_end", event, ctx);       // 按上游事件名派发；ctx 自动 forkCtx
+await runtime.callTool("preview", params, ctx);   // 直接执行注册工具
+await runtime.callCommand("file-time-status");    // 直接执行注册命令
+runtime.appendEntry / setSessionName / sendUserMessage / ui.notify …  // 全是 vi.fn
+runtime.host!.call("channel", "method", params)   // 宿主侧 call（fork channel.call 语义）
+runtime.host!.respondUI(id, answer)               // 对 `__ui` 注入回答
+runtime.host!.frames / pushes / channels          // 断言桥帧（hello / push / reply）
+runtime.emitUI(forkUiEvent, ctx)                  // 派发 ui 事件给 api.on("ui") 处理器
+```
+
+与 fork testkit 的差异：
+
+| fork testkit                          | 本工具包                                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 直接 mock `ctx.ui.askUserQuestion`    | `askUserQuestion` 由 forkCtx 挂载不可覆盖；回答走 UI hub 处理器（`getSharedUIHub().onUI`）或 `host.respondUI` |
+| 直接 mock `pi.callLLM`                | `runtime.llm.responses` 文本队列（`errors` 队列测失败）；调用记录在 `runtime.llm.calls`                       |
+| `runtime.handlers` 按 fork 事件名派发 | 按上游事件名派发（compat `on` 映射后的名字；fork-only 事件是 no-op 派发不到）                                 |
+| `emitUI` 直接调处理器                 | 经 `CompatUIHub.emitUIEventForTests`（兼容层只有 askUserQuestion 自然产生 ui 事件）                           |
+| 无桥                                  | 内存桥默认开启（`bridge: false` 也注入"恒不可用"单例——绝不探测真实 fd 3，vitest worker 持有它，碰了会挂死）   |
+| fork 事件名 / fork 形状断言           | 上游事件名；事件 ctx 是 fork 形状（compat 包装）                                                              |
+
+注意：用 `vi.resetModules()` 重载扩展模块图时（MESSAGE_BRIDGE_URL 这类模块级
+env），extension / `_compat` / `_compat/testing` 三个入口都要**动态重新
+import**，否则单例分属新旧两个模块实例（参见
+`test/unit/extensions/message-bridge/harness.test.ts` 的 `loadExtensionGraph`）。
