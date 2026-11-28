@@ -298,14 +298,15 @@ async function main() {
     // loop-scheduler / todo，ext-b4 rules-engine / hooks（pi-hooks 注册的真实名）/
     // lsp，ext-b5a coordinator / subagent（subagent-v2 注册的真实名），ext-b5b
     // learning（无条件注册；app 的 memory.* 方法也走 learning channel，fork 里
-    // 不存在名为 memory 的 channel）。其余 channel 仍应不可用（面板按能力
-    // 显隐）。todo 不在 ion 时代的静态清单里，由 upstreamBridgeCapabilities 作为
-    // 清单外 channel 追加。
+    // 不存在名为 memory 的 channel），ext-b5d goal（goal-vendor，空会话也注册）。
+    // 其余 channel 仍应不可用（面板按能力显隐）。todo 不在 ion 时代的静态清单里，
+    // 由 upstreamBridgeCapabilities 作为清单外 channel 追加。
     const expectedChannels = [
       "bash",
       "coordinator",
       "file-review",
       "file-snapshot",
+      "goal",
       "hooks",
       "learning",
       "loop-scheduler",
@@ -339,7 +340,7 @@ async function main() {
     const capsValues = Object.values(capsResult?.channels ?? {});
     const availableChannels = availableOf(capsResult);
     ok(
-      "channels: the 11 bundled bridge extensions available，其余不可用",
+      "channels: the 12 bundled bridge extensions available，其余不可用",
       capsValues.length > 0 &&
         JSON.stringify(availableChannels) === JSON.stringify(expectedChannels) &&
         capsValues.every((c) => typeof c.available === "boolean"),

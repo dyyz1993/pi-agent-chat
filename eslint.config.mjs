@@ -226,6 +226,11 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+      // fork 搬运的安全代码有意用控制字符正则做清洗/拒绝（redactText 的
+      // \u0000-\u001f 过滤、verification/authority 的 \u0000 argv 拒绝、
+      // browser_check 的 ANSI \x1b 剥离）；改写正则会改变 fork 行为，
+      // 按 no-empty 的同一处置在 extensions/test 范围关闭。
+      'no-control-regex': 'off',
     },
   },
   {
