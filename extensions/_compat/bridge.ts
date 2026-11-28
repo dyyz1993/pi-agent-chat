@@ -7,6 +7,11 @@
  * 子进程多开一根双工管道（stdio 第 4 根，子进程侧 fd 3），扩展侧用本模块
  * 与宿主交换 JSONL 帧。协议定义见 extensions/_compat/README.md。
  *
+ * 传输选择（ensureEndpoints）：本地 spawn 仍是 fd 3；远程（remote-agent-child）
+ * 下 app 经 `ssh -R` 把本机 TCP 监听反向转发到远端，扩展侧按环境变量
+ * `PI_AGENT_CHAT_BRIDGE=tcp://<host>:<port>`（BRIDGE_ENDPOINT_ENV）改用 TCP 连接。
+ * 两种传输的帧格式、握手（hello）、closed 语义完全一致。
+ *
  * 设计约束：
  *  - 模块级单例：整个 CLI 进程只开一个 fd 3 读取器（jiti 对同一绝对路径的
  *    import 有模块缓存，多个扩展共享同一实例）；
@@ -27,13 +32,64 @@
 
 import { createReadStream, fstatSync, write as fsWrite } from "node:fs";
 import { randomUUID } from "node:crypto";
-import type { Readable } from "node:stream";
+import { connect as netConnect, type Socket } from "node:net";
+import { Readable } from "node:stream";
 
 const DEFAULT_INVOKE_TIMEOUT_MS = 30_000;
 /** 写队列长度上限：超过说明宿主停读了，丢弃写入并告警（防止内存/日志失控）。 */
 const MAX_WRITE_QUEUE = 256;
 /** 单行（一帧）的字符上限；超过视为协议错乱，直接关闭桥。 */
 const MAX_LINE_CHARS = 4 * 1024 * 1024;
+
+/**
+ * 远程（remote-agent-child）桥传输：app 在本机监听 TCP，`ssh -R` 反向转发到远端，
+ * 远端 CLI 经该环境变量改用 TCP 连桥。本地（fd 3）路径不设它，行为不变。
+ */
+export const BRIDGE_ENDPOINT_ENV = "PI_AGENT_CHAT_BRIDGE";
+
+/** 桥传输目标：fd 3（本地 spawn）或 TCP（远程 ssh -R 反向转发）。 */
+export type BridgeTarget =
+  | { kind: "fd3" }
+  | { kind: "tcp"; host: string; port: number };
+
+/**
+ * 解析桥传输目标（纯函数，单测钉住）：
+ *  - 环境变量 `tcp://<host>:<port>` → TCP；
+ *  - 未设置 → fd 3；
+ *  - 设置了但不是合法 tcp:// URL → fd 3（保持本地行为，不静默切走）。
+ */
+export function resolveBridgeTarget(env: {
+  [key: string]: string | undefined;
+} = process.env): BridgeTarget {
+  const raw = env[BRIDGE_ENDPOINT_ENV]?.trim();
+  if (!raw) return { kind: "fd3" };
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return { kind: "fd3" };
+  }
+  if (parsed.protocol !== "tcp:") return { kind: "fd3" };
+  const port = Number.parseInt(parsed.port, 10);
+  if (!parsed.hostname || !Number.isFinite(port) || port <= 0 || port > 65535) {
+    return { kind: "fd3" };
+  }
+  return { kind: "tcp", host: parsed.hostname, port };
+}
+
+/** TCP 首连的重试参数：`ssh -R` 的转发监听与远端 CLI 建连之间有竞态窗口。 */
+const TCP_CONNECT_MAX_ATTEMPTS = 6;
+const TCP_CONNECT_RETRY_DELAY_MS = 500;
+/** 测试注入：覆盖首连重试参数（真实 loopback socket 上缩短等待）。 */
+const tcpConnectRetryOverride: { maxAttempts?: number; retryDelayMs?: number } = {};
+
+export function setBridgeTcpConnectRetryForTests(options: {
+  maxAttempts?: number;
+  retryDelayMs?: number;
+}): void {
+  tcpConnectRetryOverride.maxAttempts = options.maxAttempts;
+  tcpConnectRetryOverride.retryDelayMs = options.retryDelayMs;
+}
 
 /** app → 扩展 帧：调用扩展（data 是 fork 形状载荷 { __call?, invokeId, ...params }）。 */
 export interface BridgeCallFrame {
@@ -157,6 +213,15 @@ export class ExtensionBridge {
   private ensureEndpoints(): boolean {
     if (this.state === "active") return true;
     if (this.state !== "idle") return false;
+    // 传输选择：远程（remote-agent-child）经环境变量切到 TCP（ssh -R 反向转发）；
+    // 未设置时保持 fd 3，本地路径行为不变。
+    const target = resolveBridgeTarget();
+    if (target.kind === "tcp") {
+      this.endpoints = tcpEndpoints(target);
+      this.state = "active";
+      this.startReader();
+      return true;
+    }
     if (!this.probeAvailability()) {
       this.state = "unavailable";
       if (!this.warnedUnavailable) {
@@ -359,7 +424,7 @@ export class ExtensionBridge {
       if (this.state !== "active" && !this.ensureEndpoints()) {
         return Promise.reject(
           new Error(
-            "compat bridge unavailable (fd 3): channel invoke requires the pi-agent-chat app host",
+            "compat bridge unavailable: channel invoke requires the pi-agent-chat app host",
           ),
         );
       }
@@ -411,6 +476,112 @@ function fdEndpoints(fd: number): BridgeEndpoints {
     readStream: () => createReadStream("", { fd, encoding: "utf8", autoClose: false }),
     writeChunk: (chunk, callback) => {
       fsWrite(fd, chunk, (err) => callback(err ?? null));
+    },
+  };
+}
+
+/**
+ * TCP 端点（remote-agent-child）：连 app 侧经 `ssh -R` 转发回来的监听端口。
+ *
+ * 连接时序：app 先起监听、再 spawn ssh，所以远端 CLI 首次注册 channel 时转发
+ * 已就位；但 `-R` 转发监听在远端是惰性的（首连才转发），仍留一个有界首连重试
+ * （默认 6 次 × 500ms）。重试期间的写入缓存在端点层（有上限，超限按协议错乱
+ * 关闭），连上后按序冲出；重试耗尽则向读取流发 error，桥按既有 closed 语义
+ * 落定（pending 拒绝、后续写入丢弃）。连接建立后再断开同样是 terminal
+ * closed——桥的生命周期就是一次 CLI 进程的生命周期，与 fd 3 语义一致，不做
+ * 会话中途重连。
+ */
+const TCP_PENDING_MAX = 512;
+
+function tcpEndpoints(target: { host: string; port: number }): BridgeEndpoints {
+  // push 模式的桥接流：socket data → push，established 后 close → EOF，重试耗尽 → error
+  const stream = new Readable({ read: () => {} });
+  let socket: Socket | null = null;
+  let phase: "connecting" | "established" | "exhausted" = "connecting";
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let attempts = 0;
+  const pending: string[] = [];
+
+  const failClosed = (message: string): void => {
+    phase = "exhausted";
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    stream.emit("error", new Error(message));
+  };
+
+  const flushPending = (): void => {
+    const current = socket;
+    if (!current) return;
+    while (phase === "established" && pending.length > 0) {
+      const chunk = pending.shift();
+      if (chunk === undefined) break;
+      current.write(chunk);
+    }
+  };
+
+  const connectOnce = (): void => {
+    const created = netConnect({ host: target.host, port: target.port });
+    socket = created;
+    created.setEncoding("utf8");
+    created.on("connect", () => {
+      phase = "established";
+      attempts = 0;
+      flushPending();
+    });
+    created.on("data", (chunk: string) => {
+      stream.push(chunk);
+    });
+    created.on("error", (err: Error) => {
+      created.destroy();
+      if (phase === "established") return; // close 事件负责收尾
+      const maxAttempts = tcpConnectRetryOverride.maxAttempts ?? TCP_CONNECT_MAX_ATTEMPTS;
+      const retryDelayMs = tcpConnectRetryOverride.retryDelayMs ?? TCP_CONNECT_RETRY_DELAY_MS;
+      if (attempts + 1 >= maxAttempts) {
+        failClosed(`bridge tcp connect failed after ${maxAttempts} attempts: ${err.message}`);
+        return;
+      }
+      attempts += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        connectOnce();
+      }, retryDelayMs);
+    });
+    created.on("close", () => {
+      if (phase === "established") {
+        // established 后断开：EOF → 桥 markClosed（terminal，不重连）
+        stream.push(null);
+      }
+    });
+  };
+
+  return {
+    readStream: () => {
+      connectOnce();
+      return stream;
+    },
+    writeChunk: (chunk, callback) => {
+      if (phase === "exhausted") {
+        callback(new Error("bridge tcp connect failed"));
+        return;
+      }
+      if (phase === "connecting") {
+        if (pending.length >= TCP_PENDING_MAX) {
+          failClosed("bridge tcp pending write overflow during connect");
+          callback(null);
+          return;
+        }
+        pending.push(chunk);
+        callback(null);
+        return;
+      }
+      const current = socket;
+      if (!current || current.destroyed) {
+        callback(new Error("bridge tcp socket is not connected"));
+        return;
+      }
+      current.write(chunk, (err) => callback(err ?? null));
     },
   };
 }

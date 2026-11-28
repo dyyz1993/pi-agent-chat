@@ -59,6 +59,11 @@ import {
 } from "./upstream-commands";
 import { createUpstreamEventMapper, type UpstreamEventMapper } from "./upstream-event-map";
 import { UpstreamBridge, type BridgeTransport } from "./upstream-bridge";
+import { startTcpBridgeListener, type TcpBridgeListener } from "./upstream-bridge-listener";
+import {
+  buildRemoteSshCommandArgs,
+  type UpstreamRemoteSshOptions,
+} from "./upstream-remote-launch";
 import { upstreamBridgeCapabilities, upstreamCapabilities } from "./upstream-capability";
 import { APP_CONTROL_CHANNEL, UI_BRIDGE_CHANNEL, UpstreamUIChannel } from "./upstream-ui";
 import type { UpstreamEvent, UpstreamFrame, UpstreamTreeResult } from "./upstream-types";
@@ -111,6 +116,13 @@ export interface UpstreamRpcClientOptions {
   env?: Record<string, string>;
   readyTimeoutMs?: number;
   requestTimeoutMs?: number;
+  /**
+   * remote-agent-child：CLI 不在本机，经 `ssh <target> <remoteShell> -c <launch>`
+   * 在远端启动（参数拼装见 upstream-remote-launch.ts）。设置后 cliPath/cwd/nodePath
+   * 的本地检查被跳过（remoteCliPath/remoteCwd 由本选项给出），桥改走本机 TCP 监听
+   * + `ssh -R` 反向转发（见 upstream-bridge-listener.ts）。
+   */
+  remoteSsh?: UpstreamRemoteSshOptions;
 }
 
 interface PendingRequest {
@@ -175,6 +187,11 @@ function toBatchDiffs(value: unknown): BatchDiffs {
   };
 }
 
+/** 日志用：argv 预览（截断，避免失控日志）。 */
+function argsLogPreview(argv: string[]): string {
+  return argv.join(" ").slice(0, 600);
+}
+
 function steerPayload(
   messageOrOptions: string | { text?: string; images?: ImageContent[] },
   images?: ImageContent[],
@@ -196,6 +213,8 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   private eventListeners = new Set<(event: AppAgentEvent) => void>();
   private mapper: UpstreamEventMapper | null = null;
   private bridge: UpstreamBridge | null = null;
+  /** remote-agent-child 的本机桥监听（TCP + ssh -R）；本地 runtime 恒 null。 */
+  private bridgeListener: TcpBridgeListener | null = null;
   /**
    * extension UI 子协议 glue（stdout 原生帧 + 桥 `__ui` 保留 channel，见
    * upstream-ui.ts）。构造时用闭包接线，child/bridge 在 start 后才有值。
@@ -273,31 +292,47 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
 
   async start(): Promise<void> {
     if (this.started) return;
-    if (!this.clientOptions.cliPath || !existsSync(this.clientOptions.cliPath)) {
-      throw new Error(
-        `upstream backend: upstream pi CLI not found at "${this.clientOptions.cliPath}" ` +
-          `(set PI_CLI_PATH or install @earendil-works/pi-coding-agent)`,
-      );
+    const remote = this.clientOptions.remoteSsh;
+    let spawnArgv: string[];
+    let bridgeListener: TcpBridgeListener | null = null;
+    if (remote) {
+      // 远程：先起本机桥监听（随机回环端口），ssh 命令带 -R 反向转发；
+      // 远端 CLI 的扩展侧桥按 PI_AGENT_CHAT_BRIDGE 连回这个端口。
+      bridgeListener = await startTcpBridgeListener();
+      this.bridgeListener = bridgeListener;
+      spawnArgv = buildRemoteSshCommandArgs({
+        ...remote,
+        bridgePort: bridgeListener.port,
+        args: this.buildArgs(),
+      });
+    } else {
+      if (!this.clientOptions.cliPath || !existsSync(this.clientOptions.cliPath)) {
+        throw new Error(
+          `upstream backend: upstream pi CLI not found at "${this.clientOptions.cliPath}" ` +
+            `(set PI_CLI_PATH or install @earendil-works/pi-coding-agent)`,
+        );
+      }
+      // 与 fork 的 RpcClient 保持一致：用 PATH 上的 node 启动 CLI（app server 本身
+      // 可能跑在 bun 上，process.execPath 不一定是 node），环境原样继承不覆盖
+      // NODE_OPTIONS。第 4 根管道是 fd3 桥（子进程侧 fd 3，双工）。
+      const nodePath = this.clientOptions.nodePath ?? "node";
+      spawnArgv = [nodePath, this.clientOptions.cliPath, ...this.buildArgs()];
     }
-    // 与 fork 的 RpcClient 保持一致：用 PATH 上的 node 启动 CLI（app server 本身
-    // 可能跑在 bun 上，process.execPath 不一定是 node），环境原样继承不覆盖
-    // NODE_OPTIONS。第 4 根管道是 fd3 桥（子进程侧 fd 3，双工）。
-    const nodePath = this.clientOptions.nodePath ?? "node";
-    const args = this.buildArgs();
-    const child = spawn(nodePath, [this.clientOptions.cliPath, ...args], {
+    const child = spawn(spawnArgv[0], spawnArgv.slice(1), {
       cwd: this.clientOptions.cwd,
       env: {
         ...process.env,
         ...(this.clientOptions.env ?? {}),
       },
-      stdio: ["pipe", "pipe", "pipe", "pipe"],
+      stdio: remote ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
     });
     this.child = child;
     this.exited = false;
     this.exitCode = null;
     this.signalCode = null;
     this.mapper = createUpstreamEventMapper((event) => this.emit(event));
-    this.bridge = this.createBridge(child);
+    // 远程（remote-agent-child）没有 fd 3：桥稍后经 TCP 反向转发接入（attachRemoteBridge）
+    this.bridge = remote ? null : this.createBridge(child);
     this.queueState = { steering: [], followUp: [] };
     // 队列状态跟踪（fork get_queue 的替代来源，见 queueState 注释）
     this.queueTrackerOff?.();
@@ -325,6 +360,8 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       this.uiChannel.reset();
       // 桥随 CLI 退出关闭：拒绝所有 pending、清空 push 处理器与注册集合
       this.bridge?.close(`CLI exited (code=${code ?? "null"} signal=${signal ?? "null"})`);
+      // 远程桥监听随 ssh 进程退出关闭（幂等；stop 已关过则 no-op）
+      void bridgeListener?.close();
       const error = new Error(
         `upstream backend: CLI exited (code=${code ?? "null"} signal=${signal ?? "null"}) ` +
           `stderr: ${this.stderrTail.slice(-800)}`,
@@ -348,18 +385,29 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
           `(${message}); stderr tail: ${this.stderrTail.slice(-800)}`,
       );
     }
+    if (remote && bridgeListener) {
+      // get_state 就绪意味着扩展工厂已执行（extensions 在 RPC 循环前加载），
+      // 桥连接应已连入；等不到就保持桥 null（channel 调用按 not available 拒绝）。
+      this.bridge = await this.attachRemoteBridge(bridgeListener);
+    }
     this.started = true;
     log.info("[upstream] CLI ready", {
       cwd: this.clientOptions.cwd,
       pid: child.pid,
       startMs: Date.now() - spawnedAt,
-      args: args.join(" "),
+      mode: remote ? "remote-agent-child" : "local",
+      args: argsLogPreview(spawnArgv),
     });
   }
 
   async stop(): Promise<void> {
     const child = this.child;
-    if (!child) return;
+    if (!child) {
+      // 远程桥监听可能在 ssh 进程退出前就被关（幂等；这里兜底）
+      await this.bridgeListener?.close().catch(() => {});
+      this.bridgeListener = null;
+      return;
+    }
     if (this.stopWaiter) return this.stopWaiter;
     this.stopWaiter = new Promise<void>((resolve) => {
       const finish = () => {
@@ -392,7 +440,10 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       // 上游 orderly shutdown 应在数秒内完成；这里的 timeout 只是兜底
       setTimeout(finish, 8000).unref?.();
     });
-    return this.stopWaiter;
+    await this.stopWaiter;
+    // ssh 进程结束后关掉本机桥监听（socket destroy + server close，幂等）
+    await this.bridgeListener?.close().catch(() => {});
+    this.bridgeListener = null;
   }
 
   onEvent(listener: (event: AppAgentEvent) => void): () => void {
@@ -1003,6 +1054,48 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   // ── 壳模式：fd3 桥 channel + 能力表 ──
 
   /**
+   * 桥接线（本地 fd3 与远程 TCP 共用）：`__ui` 保留 channel 的 fork 私有 UI 请求
+   * 与 stdout 原生帧走同一事件出口；桥关闭时清 UI 记账与权限档位缓存。
+   */
+  private attachBridgeTransport(transport: BridgeTransport): UpstreamBridge {
+    const bridge = new UpstreamBridge(transport, {
+      onClose: () => {
+        // 桥关闭：清掉桥来源的 UI 请求记账（stdout 来源的不受影响）；
+        // 权限档位缓存与队列缓存同时失效（CLI 退出后没有真相源）。
+        this.uiChannel.resetBridge();
+        this.permissionModeCache = null;
+        this.queueState = { steering: [], followUp: [] };
+      },
+    });
+    bridge.onReceive(UI_BRIDGE_CHANNEL, (data) => {
+      const uiEvent = this.uiChannel.onBridgeFrame(data);
+      if (uiEvent) this.emit(uiEvent);
+    });
+    return bridge;
+  }
+
+  /**
+   * remote-agent-child：等远端扩展的桥连接连入本机监听（`ssh -R` 反向转发），
+   * 以它为传输建桥。get_state 就绪后扩展工厂已执行（hello 已发出），连接通常
+   * 已在；等不到（有界超时）保持 null——channel 调用按 not available 拒绝，
+   * 缺口可见。
+   */
+  private async attachRemoteBridge(listener: TcpBridgeListener): Promise<UpstreamBridge | null> {
+    let transport = listener.transport;
+    if (!transport) {
+      try {
+        transport = await listener.waitForConnection(Math.min(this.options.readyTimeoutMs, 15_000));
+      } catch (err) {
+        log.warn("[upstream] bridge tcp connection did not arrive; channels unavailable", {
+          err: err instanceof Error ? err.message : String(err),
+        });
+        return null;
+      }
+    }
+    return this.attachBridgeTransport(transport);
+  }
+
+  /**
    * child.stdio[3] 存在才启用桥；没有第 4 根管道（或类型上拿不到可写端）时
    * bridge 为 null，channel 维持"不可用"。
    */
@@ -1013,22 +1106,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       write: (chunk: string) => pipe.write(chunk),
       on: (event: string, listener: (...args: unknown[]) => void) => pipe.on(event, listener),
     };
-    const bridge = new UpstreamBridge(transport, {
-      onClose: () => {
-        // 桥关闭：清掉桥来源的 UI 请求记账（stdout 来源的不受影响）；
-        // 权限档位缓存与队列缓存同时失效（CLI 退出后没有真相源）。
-        this.uiChannel.resetBridge();
-        this.permissionModeCache = null;
-        this.queueState = { steering: [], followUp: [] };
-      },
-    });
-    // 桥上的 fork 私有 UI 请求（保留 channel __ui，见 upstream-ui.ts）：
-    // 与 stdout 原生帧走同一事件出口；respond 的 ack 帧在这里被忽略。
-    bridge.onReceive(UI_BRIDGE_CHANNEL, (data) => {
-      const uiEvent = this.uiChannel.onBridgeFrame(data);
-      if (uiEvent) this.emit(uiEvent);
-    });
-    return bridge;
+    return this.attachBridgeTransport(transport);
   }
 
   async getChannelCapabilities(): Promise<Record<string, unknown>> {

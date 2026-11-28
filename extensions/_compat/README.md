@@ -18,12 +18,41 @@ extensions/
   <name>/index.ts     迁移后的扩展
 ```
 
-## 桥协议（fd 3，JSONL）
+## 桥协议（fd 3 / TCP，JSONL）
 
 app spawn 上游 CLI 时多开一根双工管道：`stdio: ["pipe","pipe","pipe","pipe"]`，
 子进程侧是 fd 3。桥帧与 RPC stdout 上的上游协议帧完全独立（上游对 fd 3 无感知）。
 
-传输细节：
+### 传输选择（remote-agent-child 的 TCP 桥）
+
+本地 spawn 用 fd 3；远程（remote-agent-child）下 CLI 经 plain
+`ssh <target> <remoteShell> -c <launch>` 在远端启动，只有 3 根 stdio，桥帧改走
+TCP：app 先在本机 `127.0.0.1:<随机端口>` 起监听
+（`src/shared/agent/upstream-backend/upstream-bridge-listener.ts`），ssh 命令带
+`-R 127.0.0.1:<port>:127.0.0.1:<port>` 反向转发，并在远端 launch 脚本里注入
+
+```
+PI_AGENT_CHAT_BRIDGE=tcp://127.0.0.1:<port>
+```
+
+扩展侧桥按该环境变量改用 TCP 连接（`extensions/_compat/bridge.ts` 的
+`resolveBridgeTarget`；未设置/非法值一律回落 fd 3，本地行为不变）。两种传输的
+帧格式、hello 握手、closed 语义完全一致；app 侧 `UpstreamBridge` 对传输无感知。
+
+连接规则与重连语义（两种传输统一）：
+
+- fd 3 由 spawn 顺序保证；TCP 侧 app 先起监听再 spawn ssh，但 `-R` 转发监听在
+  远端是惰性的（首连才转发），所以扩展侧首连有**有界重试**（默认 6 次 × 500ms，
+  测试可经 `setBridgeTcpConnectRetryForTests` 缩短）；重试窗口内的写入在端点层
+  缓冲（上限 512 帧，超限按协议错乱关闭），连上后按序冲出。
+- 重试耗尽 → 桥按 closed 语义落定（pending invoke 拒绝、后续写入丢弃）。
+- 连接建立后再断开是 **terminal closed，不重连**——桥的生命周期就是一次 CLI
+  进程的生命周期（ssh 链路断开时远端 CLI 的 stdin 会收到 EOF 退出，进程随之
+  结束，不存在"换一条连接续用"的场景）。
+- app 侧监听只接受**第一个**连入的连接为桥传输，多余连接立即销毁并 warn 一次
+  （一个会话一个远端 CLI）；close() 销毁连接并关监听，幂等。
+
+### 传输细节（fd 3）
 
 - 读：`fs.createReadStream("", { fd: 3, encoding: "utf8" })`，按 `\n` 切帧（每轮
   循环重新查找换行位置）；单帧上限 4MB，超限关闭桥自保。
