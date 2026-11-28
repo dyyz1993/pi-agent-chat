@@ -44,7 +44,7 @@ import type {
   RpcExtension,
 } from "../runtime-client-api";
 import { createLogger } from "../../lib/logger";
-import { HOST_CONTROL_CHANNEL } from "./bridge-channels";
+import { HOST_BOOTSTRAP_COMMAND, HOST_CONTROL_CHANNEL } from "./bridge-channels";
 import {
   flattenUpstreamTree,
   mapAroundFromEntries,
@@ -574,7 +574,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
    * 模型回合。
    */
   private async bootstrapHostCommandContext(): Promise<void> {
-    await this.request("prompt", { message: "/__host_bootstrap" }, 60_000);
+    await this.request("prompt", { message: `/${HOST_BOOTSTRAP_COMMAND}` }, 60_000);
   }
 
   /**
@@ -909,7 +909,12 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
 
   async getCommands(): Promise<SlashCommands> {
     const data = await this.request<{ commands?: Array<Record<string, unknown>> }>("get_commands");
-    return (Array.isArray(data?.commands) ? data.commands : []) as unknown as SlashCommands;
+    const commands = Array.isArray(data?.commands) ? data.commands : [];
+    // `__host_bootstrap` 是 _host 扩展的内部引导命令（app 用来让它拿到命令上下文），
+    // 不是给用户用的：不进斜杠命令列表。
+    return commands.filter(
+      (command) => command.name !== HOST_BOOTSTRAP_COMMAND,
+    ) as unknown as SlashCommands;
   }
 
   // ── 原始协议出口 / 测试辅助 ──

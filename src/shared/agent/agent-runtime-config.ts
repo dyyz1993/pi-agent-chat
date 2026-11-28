@@ -26,11 +26,15 @@ export const EXCLUDED_EXTENSION_NAMES = new Set(["lsp"]);
 
 /**
  * app 自带目录里下划线开头的内部目录默认不当扩展加载（`_compat` 是扩展共享的
- * 兼容层模块，不是扩展）。按名字放行的例外只有压缩策略扩展：fork 时代的 app 就是
- * 显式加载它的（master 的 BUILTIN_INTERNAL_EXTENSION_NAMES），行为保持不变。
+ * 兼容层模块，不是扩展）。按名字放行的内置扩展只有两个：
+ *  - `_multi-compaction`：压缩策略扩展，fork 时代的 app 就是显式加载它的
+ *    （master 的 BUILTIN_INTERNAL_EXTENSION_NAMES），行为保持不变；
+ *  - `_host`：宿主面扩展，fork-only RPC 经它的 `__host` 控制通道重新提供；
+ *    上游后端的所有 spawn（主进程池 / 子代理 / runtime client）都要加载它。
  */
 export const BUILTIN_INTERNAL_EXTENSION_NAMES: ReadonlySet<string> = new Set([
   "_multi-compaction",
+  "_host",
 ]);
 
 interface ScanExtensionDirOptions {
@@ -196,10 +200,6 @@ export interface DiscoverExtensionPathsOptions {
  *  (b) app 自带扩展目录 <app 根>/extensions（存在才扫）。
  * 返回扩展入口路径列表；CLI 参数由各后端渲染（上游是 -ne -e <path>，
  * 见 upstreamExtensionArgs）。settings.json 里 `-path` 禁用项仍然生效。
- *
- * `_host`（extensions/_host，宿主面扩展：fork-only RPC 的 `__host` 控制通道）
- * 是内部扩展（`_` 目录不参与扫描），在这里显式追加——上游后端的所有 spawn
- * （主进程池 / 子代理 / runtime client）都要加载它。
  */
 export function discoverExtensionPaths(
   options?: DiscoverExtensionPathsOptions,
@@ -219,14 +219,6 @@ export function discoverExtensionPaths(
     scanExtensionDir(appExtDir, extensionPaths, {
       allowPrivateEntries: BUILTIN_INTERNAL_EXTENSION_NAMES,
     });
-  }
-
-  const hostEntry = path.join(appExtDir, "_host", "index.ts");
-  if (
-    existsSync(hostEntry) &&
-    !extensionPaths.some((existing) => path.normalize(existing) === path.normalize(hostEntry))
-  ) {
-    extensionPaths.push(hostEntry);
   }
 
   const filteredExtensionPaths = filterDisabledExtensionPaths(extensionPaths);

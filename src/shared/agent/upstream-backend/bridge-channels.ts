@@ -24,6 +24,14 @@ export const APP_CONTROL_CHANNEL = "__app";
 export const HOST_CONTROL_CHANNEL = "__host";
 
 /**
+ * `extensions/_host` 注册的内部引导命令：app 经上游 RPC `prompt "/__host_bootstrap"`
+ * 让扩展拿到 ExtensionCommandContext（navigateTree / reload 只在该上下文上）。
+ * 这是实现细节，不进用户的斜杠命令列表（app 侧 getCommands 会过滤掉）。
+ * 扩展侧的同名常量见 extensions/_host/index.ts 的 HOST_BOOTSTRAP_COMMAND。
+ */
+export const HOST_BOOTSTRAP_COMMAND = "__host_bootstrap";
+
+/**
  * 全部保留 channel：
  *  - `__ui`：fork UI 机制（见 upstream-ui.ts）；
  *  - `__app`：权限扩展的控制通道（见 extensions/permissions/index.ts）；

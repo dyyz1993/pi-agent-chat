@@ -286,6 +286,19 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     await expect(client.abortRetry()).resolves.toBeUndefined();
   }, 90_000);
 
+  it("内部引导命令不进斜杠命令列表（它是 app 与 _host 之间的实现细节）", async () => {
+    const commands = await client.getCommands();
+    const names = commands.map((command) => String((command as { name?: unknown }).name));
+    expect(names.length).toBeGreaterThan(0);
+    expect(names).not.toContain("__host_bootstrap");
+    // 命令确实注册在 CLI 里（getExtensions 的 commandNames 里也看不到它）
+    const extensions = await client.getExtensions();
+    const listedCommands = extensions.flatMap((extension) =>
+      Array.isArray(extension.commandNames) ? extension.commandNames.map(String) : [],
+    );
+    expect(listedCommands).not.toContain("__host_bootstrap");
+  }, 60_000);
+
   it("Agent 面板：builtins + 发现 + 详情与 fork 形状一致", async () => {
     const agents = await client.getAgents();
     // fork 的 summary 字段是可选集：undefined 字段在响应里省略（探针实录：
