@@ -289,19 +289,30 @@ async function main() {
       caps?.backend === "upstream",
       JSON.stringify(caps?.backend),
     );
-    // ext-b2 起 app 自带 file-review / file-snapshot 两个扩展（fd3 桥）；
-    // ext-b4 再加 rules-engine / pi-hooks（channel 名 hooks）/ lsp 三个。
-    // 其余 channel 仍应不可用（面板按能力显隐）。
+    // app 自带、经 fd3 桥注册的 channel（按 hello 通告的注册集合给 available）：
+    // ext-b2 file-review / file-snapshot，ext-b3 bash（bash-ext 注册的真实名）/
+    // loop-scheduler / todo，ext-b4 rules-engine / hooks（pi-hooks 注册的真实名）/
+    // lsp。其余 channel 仍应不可用（面板按能力显隐）。todo 不在 ion 时代的静态
+    // 清单里，由 upstreamBridgeCapabilities 作为清单外 channel 追加。
     const capsValues = Object.values(caps?.channels ?? {});
     const availableChannels = Object.entries(caps?.channels ?? {})
       .filter(([, c]) => c.available === true)
       .map(([name]) => name)
       .sort();
     ok(
-      "channels: file-review/file-snapshot/rules-engine/hooks/lsp available，其余不可用",
+      "channels: the 8 bundled bridge extensions available，其余不可用",
       capsValues.length > 0 &&
         JSON.stringify(availableChannels) ===
-          JSON.stringify(["file-review", "file-snapshot", "hooks", "lsp", "rules-engine"]) &&
+          JSON.stringify([
+            "bash",
+            "file-review",
+            "file-snapshot",
+            "hooks",
+            "loop-scheduler",
+            "lsp",
+            "rules-engine",
+            "todo",
+          ]) &&
         capsValues.every((c) => typeof c.available === "boolean"),
     );
 
