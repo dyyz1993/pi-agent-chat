@@ -112,18 +112,21 @@ frontmatter 只用 `extensions/_host/agents.ts` 的 `KNOWN_FIELDS` 支持的字�
 
 `PI_CODING_AGENT_DIR` 控制 agent root；未设置时是 `~/.pi/agent`：
 
-| 路径                                                   | 说明                                                                                                                                                 |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `~/.pi/agent/settings.json`                            | Pi 全局设置（`agent.getSettings`/`setSettings` scope="global"）                                                                                      |
-| `~/.pi/agent/models.json` / `auth.json` / `oauth.json` | 模型注册/凭据（机密，沙盒默认不复制）                                                                                                                |
-| `~/.pi/agent/sessions/`                                | JSONL 会话（上游 CLI 写标准 v3；fork-era `leaf_pointer`/`step-snapshot`/`channel_data` 只存在于历史会话，接上游前跑 `scripts/migrate-sessions.mjs`） |
-| `~/.pi/agent/extensions/`                              | 全局扩展                                                                                                                                             |
-| `~/.pi/agent/agents/` / `skills/`                      | 全局 Agent / skills                                                                                                                                  |
-| `~/.pi/agent/projects/<PROJECT_KEY>/`                  | 项目私有用户态（trust、path-permissions 等）                                                                                                         |
-| `<project>/.pi/settings.json`                          | 项目共享配置（trust 后才可写；权限"记住"规则在这里的 `permissions.rules`）                                                                           |
-| `~/.pi/chat/config.json`                               | app 级 UI 索引（recent/tabs/收藏/`tierModels`/`sessionTierConfigs`），不放权限/trust                                                                 |
+| 路径                                                   | 说明                                                                                                                                                                                               |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `~/.pi/agent/settings.json`                            | Pi 全局设置（`agent.getSettings`/`setSettings` scope="global"）                                                                                                                                    |
+| `~/.pi/agent/models.json` / `auth.json` / `oauth.json` | 模型注册/凭据（机密，沙盒默认不复制）                                                                                                                                                              |
+| `~/.pi/agent/sessions/`                                | JSONL 会话（上游 CLI 写标准 v3；fork-era `leaf_pointer` / `channel_data` 只存在于历史会话，接上游前跑 `scripts/migrate-sessions.mjs`；`step-snapshot` 现在仍由 `extensions/file-snapshot` 每轮写） |
+| `~/.pi/agent/file-store/<项目hash>/`                   | 每轮文件快照的对象库（`objects/` + `metadata/`，新对象 gzip 成 `.gz`）。**有保留策略**，见下                                                                                                       |
+| `~/.pi/agent/extensions/`                              | 全局扩展                                                                                                                                                                                           |
+| `~/.pi/agent/agents/` / `skills/`                      | 全局 Agent / skills                                                                                                                                                                                |
+| `~/.pi/agent/projects/<PROJECT_KEY>/`                  | 项目私有用户态（trust、path-permissions 等）                                                                                                                                                       |
+| `<project>/.pi/settings.json`                          | 项目共享配置（trust 后才可写；权限"记住"规则在这里的 `permissions.rules`）                                                                                                                         |
+| `~/.pi/chat/config.json`                               | app 级 UI 索引（recent/tabs/收藏/`tierModels`/`sessionTierConfigs`），不放权限/trust                                                                                                               |
 
 扩展数据目录四个标准入口：`ctx.sessionDataDir` / `ctx.projectDataDir` / `ctx.cwdDataDir` / `ctx.globalDataDir`（`_compat/storage.ts` 提供，`encodeProjectPath` 与 fork 逐字节兼容）。不要手拼 `~/.pi/agent/...` 变体；新写入路径先登记进 `AGENTS.md` 的持久化路径表。
+
+**file-store 体积控制**（`extensions/_compat/file-store/retention.ts`；用户要求快照库"体积可控、能压缩、只留最近版本"）：全局 `settings.json` 的 `fileStore` 键配置，缺省 `retentionDays` 30、`keepLastPerSession` 20、`maxBytesPerProject` 100MB、`maxBytesTotal` 500MB、`orphanStoreDays` 90、`minKeepDays` 2、`compress` true、`autoMaintenanceHours` 24（大小可写 `"100MB"` 这样的字符串）。留的是：每个会话最近 N 个快照、保留期内的、这一轮还有文件没审完的、审批 / 撤销回滚点引用的、刚写入不久的。目录层面优先：空壳直接删；项目目录已经不在的 store 超过 `retentionDays` 没动就删；`orphanStoreDays`（90）天没动的项目整个删——**即使项目目录还在、会话还引用着旧快照**（想保住老项目的回滚就把 `orphanStoreDays` 设 0）。CLI 每次会话启动后在后台按节流跑一次；手动 / 离线用 `node scripts/file-store-maintain.mjs`（默认 dry-run，`--write` 执行，`--archive` 先归档）。**`InternalGit.gc` 自 2026-11-28 起真的会删东西**：活跃集合必须由 `retention.ts` 从全部会话文件算，不能拿"当前会话的树"去调 gc。
 
 ## App / Preview / Proxy
 

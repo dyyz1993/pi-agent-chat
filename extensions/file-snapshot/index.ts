@@ -31,6 +31,14 @@ import {
   type GCResult,
   type ModifiedFileInfo,
 } from "../_compat/index.ts";
+import { getAgentDir } from "../_compat/storage.ts";
+import {
+  projectHashFor,
+  resolveRetentionPolicy,
+  runFileStoreMaintenance,
+  type MaintenanceReport,
+  type RetentionPolicy,
+} from "../_compat/file-store/retention.ts";
 
 /** 上游 SessionTreeEvent 没有 fork 的 skipFiles/preview 字段（读到的恒为 undefined）。 */
 type TreeEventWithForkFlags = SessionTreeEvent & { skipFiles?: boolean; preview?: boolean };
@@ -66,7 +74,11 @@ function getInternal(mgr: unknown): FileSnapshotManagerInternal {
 /**
  * Scan all JSONL files in a session directory for step-snapshot hashes.
  * Returns a Set of snapshotTreeHash and baselineTreeHash values found.
- * Exported for testing.
+ *
+ * 2026-11-28 起不再用于 GC：按"某个会话目录里出现过的全部哈希"当活跃集合，一是保不住
+ * 同项目其它 worktree 桶里的会话（同一个项目 store、不同的 sessions 桶），二是永远
+ * 清不掉旧快照。体积控制见下方 runMaintenance（_compat/file-store/retention.ts）。
+ * 保留导出给测试和需要枚举单个目录的场景。
  */
 export function collectSnapshotHashesFromDir(sessionDir: string, into?: Set<string>): Set<string> {
   const hashes = into ?? new Set<string>();
@@ -105,14 +117,26 @@ export function collectSnapshotHashesFromDir(sessionDir: string, into?: Set<stri
   return hashes;
 }
 
-const DEFAULT_GC_CONFIG = {
-  // Auto GC on session shutdown
-  autoGCOnShutdown: true,
-  // Enforce disk limit (default 100MB)
-  maxStoreSizeBytes: 100 * 1024 * 1024,
-  // Prune objects older than 30 days
-  pruneAgeMs: 30 * 24 * 60 * 60 * 1000,
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 通道回复：fork 的 GCResult 形状（deletedObjects / freedBytes / deletedHashes）+ 几个附加字段 */
+type MaintenanceReply = GCResult & {
+  /** 整个删掉的项目 store 个数（空壳 / 久未使用 / 总量上限） */
+  storesRemoved: number;
+  throttled: boolean;
+  durationMs: number;
 };
+
+function toMaintenanceReply(report: MaintenanceReport): MaintenanceReply {
+  return {
+    deletedObjects: report.projects.reduce((sum, project) => sum + project.objectsDeleted, 0),
+    freedBytes: report.projects.reduce((sum, project) => sum + project.bytesFreed, 0),
+    deletedHashes: report.projects.flatMap((project) => project.deletedHashes),
+    storesRemoved: report.stores.removed.length,
+    throttled: report.throttled,
+    durationMs: report.durationMs,
+  };
+}
 
 export default function fileSnapshot(pi: ExtensionAPI) {
   const api = createCompatApi(pi, undefined, "file-snapshot");
@@ -224,20 +248,48 @@ export default function fileSnapshot(pi: ExtensionAPI) {
     };
   });
 
-  channel?.handle("snapshot.gc", () => {
-    const mgr = ctx ? api.fileSnapshotManager : null;
-    if (!mgr) return { deletedObjects: 0, freedBytes: 0 };
-    const activeHashes = mgr.getActiveTreeHashes();
-    return getGitApi(getInternal(mgr)).gc(activeHashes);
+  /**
+   * 体积控制统一走保留策略（_compat/file-store/retention.ts）：扫全部会话文件算出
+   * "哪些快照还活着"，清掉其余的，再处理久未使用的项目 store。只做当前会话所属项目的
+   * 快照清理，且这个项目在目录层面受保护。手动调用不受自动维护的节流限制。
+   */
+  const runMaintenance = (
+    context: ExtensionContext,
+    overrides: Partial<RetentionPolicy> = {},
+    options: { dryRun?: boolean; force?: boolean } = {},
+  ): Promise<MaintenanceReport> => {
+    const projectHash = projectHashFor(context.cwd);
+    return runFileStoreMaintenance({
+      agentDir: getAgentDir(),
+      projectHashes: projectHash ? new Set([projectHash]) : undefined,
+      protect: projectHash ? new Set([projectHash]) : undefined,
+      policy: { ...resolveRetentionPolicy(pi.getSettings()), ...overrides },
+      dryRun: options.dryRun,
+      force: options.force ?? true,
+      log: (message) => console.log(`[file-snapshot] ${message}`),
+    });
+  };
+  const noContext = (): MaintenanceReply => ({
+    deletedObjects: 0,
+    freedBytes: 0,
+    deletedHashes: [],
+    storesRemoved: 0,
+    throttled: false,
+    durationMs: 0,
   });
 
-  channel?.handle("snapshot.prune", (params: unknown) => {
-    const mgr = ctx ? api.fileSnapshotManager : null;
-    if (!mgr) return { deletedObjects: 0, freedBytes: 0 };
+  channel?.handle("snapshot.gc", async () => {
+    if (!ctx) return noContext();
+    return toMaintenanceReply(await runMaintenance(ctx));
+  });
+
+  channel?.handle("snapshot.prune", async (params: unknown) => {
+    if (!ctx) return noContext();
     const { maxAgeMs } = params as { maxAgeMs?: number };
-    const activeHashes = mgr.getActiveTreeHashes();
-    const age = maxAgeMs ?? DEFAULT_GC_CONFIG.pruneAgeMs;
-    return getGitApi(getInternal(mgr)).pruneOldObjects(age, activeHashes);
+    // fork 语义：maxAgeMs 之内的快照不动
+    const overrides: Partial<RetentionPolicy> =
+      typeof maxAgeMs === "number" && maxAgeMs >= 0 ? { retentionDays: maxAgeMs / DAY_MS } : {};
+    return toMaintenanceReply(await runMaintenance(ctx, overrides));
   });
 
   channel?.handle("snapshot.stats", () => {
@@ -246,13 +298,12 @@ export default function fileSnapshot(pi: ExtensionAPI) {
     return getGitApi(getInternal(mgr)).getStats();
   });
 
-  channel?.handle("snapshot.enforceLimit", (params: unknown) => {
-    const mgr = ctx ? api.fileSnapshotManager : null;
-    if (!mgr) return { deletedObjects: 0, freedBytes: 0 };
+  channel?.handle("snapshot.enforceLimit", async (params: unknown) => {
+    if (!ctx) return noContext();
     const { maxBytes } = params as { maxBytes?: number };
-    const activeHashes = mgr.getActiveTreeHashes();
-    const limit = maxBytes ?? DEFAULT_GC_CONFIG.maxStoreSizeBytes;
-    return getGitApi(getInternal(mgr)).enforceLimit(limit, activeHashes);
+    const overrides: Partial<RetentionPolicy> =
+      typeof maxBytes === "number" && maxBytes >= 0 ? { maxBytesPerProject: maxBytes } : {};
+    return toMaintenanceReply(await runMaintenance(ctx, overrides));
   });
 
   api.on("session_start", async (_event: unknown, context: ExtensionContext) => {
@@ -320,45 +371,29 @@ export default function fileSnapshot(pi: ExtensionAPI) {
     return { restored: result.restored, deleted: result.deleted, skipped: result.skipped };
   });
 
-  // Auto GC on session shutdown
-  api.on("session_shutdown", async (_event: unknown, _ctx: ExtensionContext) => {
-    if (!DEFAULT_GC_CONFIG.autoGCOnShutdown) return;
-
-    const mgr = api.fileSnapshotManager;
-    if (!mgr) return;
-
-    try {
-      const activeHashes =
-        typeof mgr.getActiveTreeHashes === "function"
-          ? mgr.getActiveTreeHashes()
-          : new Set<string>();
-
-      // Scan all JSONL files in the project session directory to collect
-      // snapshot hashes from other sessions (delegates, etc.) so GC
-      // doesn't delete objects still in use by those sessions.
-      const sessionDir = _ctx.sessionManager.getSessionDir();
-      collectSnapshotHashesFromDir(sessionDir, activeHashes);
-
-      const git = getGitApi(getInternal(mgr));
-
-      // Run GC to clean up unreferenced objects
-      const gcResult = await git.gc(activeHashes);
-      if (gcResult.deletedObjects > 0) {
-        console.log(
-          `[file-snapshot] GC: deleted ${gcResult.deletedObjects} objects, freed ${gcResult.freedBytes} bytes`,
-        );
-      }
-
-      // Enforce disk limit
-      const limitResult = await git.enforceLimit(DEFAULT_GC_CONFIG.maxStoreSizeBytes, activeHashes);
-      if (limitResult.deletedObjects > 0) {
-        console.log(
-          `[file-snapshot] Limit: deleted ${limitResult.deletedObjects} objects, freed ${limitResult.freedBytes} bytes`,
-        );
-      }
-    } catch (error) {
-      console.error("[file-snapshot] GC failed:", error);
-    }
+  // 自动维护：会话启动后在后台跑一次保留策略（默认 24 小时最多一次），不阻塞启动。
+  //
+  // fork 是在 session_shutdown 里做 gc + enforceLimit(100MB)：一是把"当前会话目录里出现
+  // 过的全部哈希"当活跃集合，永远清不掉旧快照；二是关闭时进程可能等不到扫完会话文件。
+  // 现在活跃集合按保留策略从全部会话文件里算（_compat/file-store/retention.ts）。
+  api.on("session_start", (_event: unknown, context: ExtensionContext) => {
+    setTimeout(() => {
+      runMaintenance(context, {}, { force: false })
+        .then((report) => {
+          if (report.throttled) return;
+          const reply = toMaintenanceReply(report);
+          if (reply.deletedObjects > 0 || reply.storesRemoved > 0) {
+            console.log(
+              `[file-snapshot] 维护：清掉 ${reply.deletedObjects} 个对象（${reply.freedBytes} 字节内容），整个删除 ${reply.storesRemoved} 个项目 store`,
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn(
+            `[file-snapshot] 维护失败（不影响会话）：${error instanceof Error ? error.message : String(error)}`,
+          );
+        });
+    }, 0).unref?.();
   });
 
   // 每轮快照提交（fork 是核心 agent-session.ts:1232 的 turn_end 钩子做的）。

@@ -20,7 +20,7 @@
  *                `() => toolOperationsProvider?.fs`，上游没有 toolOperationsProvider）
  *   manager.rebuildIndex(sessionManager.getEntries(), sessionManager.getLeafId())
  *   manager.initialize(cwd)
- *   void git.enforceLimit(100MB, activeHashes)（后台，失败只告警）
+ *   （fork 还有 void git.enforceLimit(100MB, activeHashes)；这里不接，见函数内注释）
  */
 
 import { join } from "node:path";
@@ -112,12 +112,10 @@ export function getSessionFileSnapshotManager(ctx: ExtensionContext): FileSnapsh
   const manager = new FileSnapshotManager(git);
   manager.rebuildIndex(ctx.sessionManager.getEntries(), ctx.sessionManager.getLeafId());
   manager.initialize(ctx.cwd);
-  void git.enforceLimit(100 * 1024 * 1024, manager.getActiveTreeHashes()).catch((err: unknown) => {
-    console.warn(
-      "[pi-agent-chat-compat] file store cleanup failed:",
-      err instanceof Error ? err.message : String(err),
-    );
-  });
+  // fork 这里还有一句 `void git.enforceLimit(100MB, manager.getActiveTreeHashes())`：
+  // 活跃集合只有当前会话的树，在 gc 真正会删东西之后（2026-11-28）等于"超过 100 MB 就把
+  // 同项目其它会话的旧快照清掉"。体积控制改由 file-snapshot 扩展按保留策略做
+  // （_compat/file-store/retention.ts，会扫全部会话文件算活跃集合）。
   registryMap().set(key, { manager });
   return manager;
 }

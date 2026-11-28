@@ -29,8 +29,45 @@ export type {
   FileSystemWalkResult,
 } from "./filesystem-capability";
 export { createLocalFileSystemCapability } from "./filesystem-capability";
-export type { GCResult, ObjectMetadata, StepDiff, TreeEntry, TreeSnapshot } from "./internal-git";
+export type {
+  CompressionOptions,
+  GCResult,
+  ObjectMetadata,
+  StepDiff,
+  SweepOptions,
+  TreeEntry,
+  TreeSnapshot,
+} from "./internal-git";
 export { computeProjectHash, InternalGit } from "./internal-git";
+// app 侧新增（fork 没有）：保留策略 / 体积控制，见 retention.ts 头注释
+export {
+  applyStoreRemovals,
+  collectSnapshotsByProject,
+  DEFAULT_RETENTION_POLICY,
+  listStores,
+  parseSizeLimit,
+  planStoreSweep,
+  projectHashFor,
+  pruneProjectStore,
+  resolveRetentionPolicy,
+  runFileStoreMaintenance,
+  SCAN_CACHE_FILE,
+  selectLiveTrees,
+  sessionScanCacheFromJson,
+  sessionScanCacheToJson,
+  sweepOrphanStores,
+  UNKNOWN_PROJECT,
+} from "./retention";
+export type {
+  MaintenanceReport,
+  ProjectPruneReport,
+  RetentionPolicy,
+  SessionScanCache,
+  SessionSnapshots,
+  SnapshotRef,
+  StoreEntry,
+  StoreSweepReport,
+} from "./retention";
 export {
   appendEntryReturningId,
   getSessionFileSnapshotManager,

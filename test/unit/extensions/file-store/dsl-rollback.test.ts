@@ -667,8 +667,8 @@ describe("FileSnapshotManager", () => {
   });
 
   describe("InternalGit GC", () => {
-    it("gc deletes orphaned blobs not referenced by any tree", async () => {
-      // GC protects ALL trees + their referenced blobs; only orphaned blobs are deleted
+    it("gc keeps the active tree and collects inactive trees plus orphaned blobs", async () => {
+      // 2026-11-28 起只有活跃集合受保护。fork 的实现保护"所有"树，等于什么都清不掉
       const tree1 = git.writeTree(new Map([["a.txt", "content-a"]]));
       const tree2 = git.writeTree(new Map([["a.txt", "content-b"]]));
 
@@ -679,16 +679,17 @@ describe("FileSnapshotManager", () => {
       expect(beforeObjects.length).toBeGreaterThan(0);
       expect(git.hasObject(orphanHash)).toBe(true);
 
-      // GC with tree1 as active — but ALL trees are protected by gc()
-      const result = await git.gc(new Set([tree1.treeHash]));
-      expect(result.deletedObjects).toBeGreaterThan(0);
+      // GC with tree1 as the only active tree
+      const result = await git.gc(new Set([tree1.treeHash]), { minKeepMs: 0 });
+      expect(result.deletedObjects).toBe(3);
 
-      // Orphaned blob deleted (not referenced by any tree)
+      // Orphaned blob deleted
       expect(git.hasObject(orphanHash)).toBe(false);
 
-      // Both trees survive (GC protects all trees, not just active ones)
+      // The active tree survives with its blob; the inactive tree and its blob are gone
       expect(git.hasObject(tree1.treeHash)).toBe(true);
-      expect(git.hasObject(tree2.treeHash)).toBe(true);
+      expect(git.readTree(tree1.treeHash)!.get("a.txt")).toBe("content-a");
+      expect(git.hasObject(tree2.treeHash)).toBe(false);
     });
 
     it("getStoreSize returns total bytes", () => {

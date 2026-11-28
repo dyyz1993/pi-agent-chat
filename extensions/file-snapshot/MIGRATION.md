@@ -50,6 +50,16 @@ fork 里 step-snapshot 是核心 `agent-session.ts:1232` 在 turn_end 事件后�
    `reinitializeWorkspaceAsync` 保留在 manager 上备用。
 4. **channel 可用性**：fork 在非 RPC 模式 `registerChannel` 抛错（入口有 try/catch）；
    桥在无宿主（终端直启 pi）时降级为不可用而非抛错。
+5. **体积控制换成保留策略**（2026-11-28）：fork 在 `session_shutdown` 里做
+   `gc` + `enforceLimit(100MB)`，活跃集合取"当前会话目录里出现过的全部哈希"——
+   保不住同项目其它 worktree 桶里的会话，而且 fork 的 gc 把所有树都当受保护对象，
+   实际上什么都清不掉（真实机器 2.4 GB / 27 万个文件 / 4.2 万个项目目录）。
+   现在：`session_start` 之后在后台跑
+   `runFileStoreMaintenance`（`_compat/file-store/retention.ts`，按
+   `settings.json` 的 `fileStore` 策略扫全部会话文件算活跃集合，默认 24 小时
+   最多一次）；通道 `snapshot.gc / snapshot.prune / snapshot.enforceLimit`
+   走同一套策略（回复形状不变，多几个字段）；`snapshot.stats` 形状不变。
+   `collectSnapshotHashesFromDir` 保留导出但不再用于 GC。
 
 ## 未覆盖的 fork 用法
 

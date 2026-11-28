@@ -525,3 +525,27 @@ fork 语义还原要点（详见扩展头注释与 `extensions/_host/agents.ts`�
 两个运行时各跑一次，输出形状摘要并逐命令对比；夹具
 `test/fixtures/extensions/host/fork-shapes.json`）。真实 CLI 集成测试：
 `test/integration/extensions/host/upstream-host-live.test.ts`。
+
+## 文件快照存储（`_compat/file-store/`，2026-11-28 起有保留策略）
+
+`internal-git.ts` / `file-snapshot-manager.ts` / `registry.ts` 是 fork 核心逐字节搬来的
+内容寻址对象库 + 快照管理器；存储格式（fnv1a-32 哈希、`path\0hash` 树序列化、
+`objects/` + `metadata/` 布局）没有变，fork 写下的对象照样能读。有三处有意偏离：
+
+1. **`gc / pruneOldObjects / enforceLimit` 是真正的标记-清除**：只有活跃集合能到达的
+   对象受保护（外加 `minKeepMs` 之内刚写入的）。fork 的实现把所有树都当成受保护，
+   等于什么都清不掉。**所以活跃集合必须由 `retention.ts` 从全部会话文件里按策略算**
+   ——同一个项目 store 被多个 worktree 的会话桶共用，拿"当前会话的树"或"某个会话
+   目录里出现过的哈希"去调 gc 会误删别的会话的快照。
+2. **压缩**：不小于 `compressMinBytes` 的新对象以 gzip 落盘（`<hash>.gz`），读取时
+   明文 / `.gz` 都认；`compressExistingObjects()` 把存量明文就地压一遍。fork 时代的
+   运行时只认不带后缀的明文对象，看不到 `.gz`（读不到，不会读出乱码）。
+3. **fork 在创建 manager 时的 `enforceLimit(100MB, activeTreeHashes)` 不再接**（理由同 1）。
+
+`retention.ts` 是保留策略：全局 `settings.json` 的 `fileStore` 键（缺省值、每个键的
+含义、什么快照会留见 `AGENTS.md`「file-store 体积控制」）。入口：
+`runFileStoreMaintenance({ agentDir, projectHashes?, protect?, policy?, dryRun?, force? })`
+——扫会话 → 目录层面（空壳 / 项目目录已不在 / 久未使用 / 总量上限；目录层面优先，
+久未使用的项目即使会话还引用着旧快照也整个删）→ 项目级 gc + 上限淘汰 + 压缩。
+`extensions/file-snapshot` 在 `session_start` 后台调用（节流）；离线入口是
+`scripts/file-store-maintain.mjs`。

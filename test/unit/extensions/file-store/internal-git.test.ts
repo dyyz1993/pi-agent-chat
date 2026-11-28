@@ -547,6 +547,9 @@ describe("scanWorkingDir", () => {
 // gc (garbage collection)
 // ═══════════════════════════════════════════════════════════════════════
 
+// 2026-11-28 起 gc 是真正的标记-清除：只有活跃集合能到达的对象受保护（外加刚写入不久的）。
+// fork 的实现把所有树都当成受保护，结果什么都删不掉，store 无限长大。
+
 describe("gc", () => {
   it("deletes unreferenced objects", async () => {
     const git = makeGit();
@@ -557,12 +560,13 @@ describe("gc", () => {
     const { treeHash } = git.writeTree(new Map([["a.txt", "content A"]]));
 
     // GC keeping only the tree
-    const result = await git.gc(new Set([treeHash]));
+    const result = await git.gc(new Set([treeHash]), { minKeepMs: 0 });
 
-    expect(result.deletedObjects).toBeGreaterThan(0);
+    expect(result.deletedObjects).toBe(1);
     expect(git.hasObject(orphanHash)).toBe(false);
     // Tree and its referenced blob should survive
     expect(git.hasObject(treeHash)).toBe(true);
+    expect(git.readTree(treeHash)!.get("a.txt")).toBe("content A");
   });
 
   it("preserves all objects referenced by active trees", async () => {
@@ -581,20 +585,20 @@ describe("gc", () => {
     expect(read!.get("b.txt")).toBe("content B");
   });
 
-  it("deletes orphan blobs not referenced by any tree", async () => {
+  it("deletes orphan blobs not referenced by any active tree", async () => {
     const git = makeGit();
     // Write an orphan blob (not part of any tree)
-    const _orphanHash = git.writeObject("orphan blob");
+    const orphanHash = git.writeObject("orphan blob");
 
     // Write a tree (this creates tree + its file blobs)
     const { treeHash } = git.writeTree(new Map([["a.txt", "tree content"]]));
 
     // GC with the tree as active
-    const _result = await git.gc(new Set([treeHash]));
+    const _result = await git.gc(new Set([treeHash]), { minKeepMs: 0 });
 
     // The orphan blob should be deleted
-    expect(git.hasObject(_orphanHash)).toBe(false);
-    // Tree should survive (GC preserves all trees)
+    expect(git.hasObject(orphanHash)).toBe(false);
+    // The active tree survives
     expect(git.hasObject(treeHash)).toBe(true);
   });
 
@@ -603,8 +607,62 @@ describe("gc", () => {
     const { treeHash } = git.writeTree(new Map([["a.txt", "A"]]));
     const activeHashes = new Set([treeHash]);
 
-    const _result = await git.gc(activeHashes);
+    const _result = await git.gc(activeHashes, { minKeepMs: 0 });
     expect(git.hasObject(treeHash)).toBe(true);
+  });
+
+  it("collects a tree that is no longer active together with blobs only it referenced", async () => {
+    const git = makeGit();
+    const active = git.writeTree(
+      new Map([
+        ["a.txt", "same in both"],
+        ["only-active.txt", "x"],
+      ]),
+    );
+    const stale = git.writeTree(
+      new Map([
+        ["a.txt", "same in both"],
+        ["only-stale.txt", "old version"],
+      ]),
+    );
+    const sharedBlob = git.hashContent("same in both");
+    const staleOnlyBlob = git.hashContent("old version");
+    expect(git.hasObject(stale.treeHash)).toBe(true);
+
+    const result = await git.gc(new Set([active.treeHash]), { minKeepMs: 0 });
+
+    expect(git.hasObject(stale.treeHash)).toBe(false);
+    expect(git.hasObject(staleOnlyBlob)).toBe(false);
+    // 两个树共用的 blob 留着
+    expect(git.hasObject(sharedBlob)).toBe(true);
+    expect(git.hasObject(active.treeHash)).toBe(true);
+    expect(result.deletedObjects).toBe(2);
+  });
+
+  it("keeps freshly written objects even when nothing references them yet", async () => {
+    // 并发的另一个会话进程可能刚写下快照、还没把 step-snapshot 条目落到会话文件里；
+    // 默认 2 天内写入的对象一律不动
+    const git = makeGit();
+    const justWritten = git.writeObject("written a moment ago");
+
+    const result = await git.gc(new Set());
+
+    expect(result.deletedObjects).toBe(0);
+    expect(git.hasObject(justWritten)).toBe(true);
+  });
+
+  it("dryRun reports what would go without deleting it", async () => {
+    const git = makeGit();
+    const orphanHash = git.writeObject("orphan content");
+    git.writeTree(new Map([["a.txt", "content A"]]));
+
+    const dry = await git.gc(new Set(), { minKeepMs: 0, dryRun: true });
+    expect(dry.deletedObjects).toBeGreaterThan(0);
+    expect(git.hasObject(orphanHash)).toBe(true);
+
+    const real = await git.gc(new Set(), { minKeepMs: 0 });
+    expect(git.hasObject(orphanHash)).toBe(false);
+    expect(real.deletedObjects).toBe(dry.deletedObjects);
   });
 });
 
@@ -624,13 +682,16 @@ describe("pruneOldObjects", () => {
   it("prunes objects older than maxAgeMs", async () => {
     const git = makeGit();
     // Write an orphan (unreferenced by any tree)
-    const _orphanHash = git.writeObject("old orphan");
+    const orphanHash = git.writeObject("old orphan");
+    const { treeHash } = git.writeTree(new Map([["a.txt", "kept by the active tree"]]));
 
-    // Prune with maxAge=0 → everything is "old"
-    const result = await git.pruneOldObjects(0, new Set());
+    // Prune with maxAge=0 and no fresh-object grace → everything is "old"
+    const result = await git.pruneOldObjects(0, new Set([treeHash]), { minKeepMs: 0 });
 
-    // Orphan should be pruned (it's not in a tree, not in activeHashes)
-    expect(result.deletedObjects).toBeGreaterThanOrEqual(0);
+    // Orphan pruned; the active tree and its blob stay
+    expect(result.deletedObjects).toBe(1);
+    expect(git.hasObject(orphanHash)).toBe(false);
+    expect(git.readTree(treeHash)!.get("a.txt")).toBe("kept by the active tree");
   });
 
   it("protects active tree hashes even if old", async () => {
@@ -641,6 +702,17 @@ describe("pruneOldObjects", () => {
     await git.pruneOldObjects(0, new Set([treeHash]));
 
     expect(git.hasObject(treeHash)).toBe(true);
+  });
+
+  it("no longer protects trees merely for being trees", async () => {
+    // fork 的实现把所有树都加进保护集合，于是永远清不掉旧快照
+    const git = makeGit();
+    const { treeHash } = git.writeTree(new Map([["a.txt", "A"]]));
+
+    const result = await git.pruneOldObjects(0, new Set(), { minKeepMs: 0 });
+
+    expect(result.deletedObjects).toBeGreaterThan(0);
+    expect(git.hasObject(treeHash)).toBe(false);
   });
 });
 
@@ -664,6 +736,35 @@ describe("enforceLimit", () => {
 
     const result = await git.enforceLimit(size);
     expect(result.deletedObjects).toBe(0);
+  });
+
+  it("brings an oversized store back under the limit by dropping stale snapshots", async () => {
+    // fork 时代这条上限从未生效：所有树都被保护，366 MB 的项目 store 照样留着
+    const git = makeGit();
+    const active = git.writeTree(new Map([["keep.txt", "still referenced"]]));
+    for (let index = 0; index < 5; index += 1) {
+      git.writeTree(new Map([["stale.txt", `old snapshot ${index} ${"x".repeat(2048)}`]]));
+    }
+    const activeBytes =
+      git.storedSizeOf(active.treeHash) + git.storedSizeOf(git.hashContent("still referenced"));
+    // 上限卡在"活跃部分 + 旧快照的一半"：必须清掉一部分旧快照才降得下来
+    const limit = activeBytes + Math.floor((git.getStoreSize() - activeBytes) / 2);
+
+    const result = await git.enforceLimit(limit, new Set([active.treeHash]), { minKeepMs: 0 });
+
+    expect(result.deletedObjects).toBeGreaterThan(0);
+    expect(git.getStoreSize()).toBeLessThanOrEqual(limit);
+    expect(git.readTree(active.treeHash)!.get("keep.txt")).toBe("still referenced");
+  });
+
+  it("never enforces the limit against active or freshly written objects", async () => {
+    const git = makeGit();
+    git.writeTree(new Map([["a.txt", "A"]]));
+
+    const result = await git.enforceLimit(1, new Set());
+
+    expect(result.deletedObjects).toBe(0);
+    expect(git.getStoreSize()).toBeGreaterThan(1);
   });
 });
 

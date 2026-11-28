@@ -1,11 +1,20 @@
 /**
- * fork 的 InternalGit 内容寻址对象存储 —— 逐字节搬运（除本头注释与依赖路径外未改动）。
+ * fork 的 InternalGit 内容寻址对象存储。
  *
  * 来源：fork（@dyyz1993/pi-coding-agent 0.78，标签 fork-final-0.78.14）
  *   src/core/file-store/internal-git.ts
  * npm 依赖：ignore（与上游 @earendil-works/pi-coding-agent 1.6.1 自带的 7.0.8 同精确版本）。
  * 哈希算法（fnv1a-32）与树序列化（path\0hash 按 \n 连接）必须与 fork 逐字节一致，
  * 否则 fork 写下的 file-store 对象与 step-snapshot 哈希全部失配。
+ *
+ * 与 fork 的三处有意偏离（2026-11-28，用户要求 file-store"体积可控、只留最近版本"）：
+ *  1. gc / pruneOldObjects / enforceLimit 是真正的标记-清除：只有活跃集合里的树（及它们
+ *     能到达的 blob）受保护。fork 的实现把**所有**树都当成受保护，于是什么都删不掉——
+ *     真实机器上 store 长到 2.4 GB / 27 万个文件 / 4.2 万个项目目录，100 MB 上限从未生效。
+ *     活跃集合由 retention.ts 按保留策略算出来，这里只管清。
+ *  2. 新对象可以 gzip 压缩存储（文件名多个 `.gz` 后缀）；读取时两种都在。fork 时代的
+ *     运行时只认不带后缀的明文对象，看不到 `.gz` 对象——不会读出乱码，只是读不到。
+ *  3. 刚写入不久的对象（minKeepMs）一律不清：并发的其它会话进程可能还在用。
  */
 import {
   type Dirent,
@@ -18,6 +27,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import ignore from "ignore";
 import type { FileSystemCapability } from "./filesystem-capability";
 
@@ -43,6 +53,8 @@ export interface ObjectMetadata {
   createdAt: number;
   accessedAt: number;
   type: "file" | "tree";
+  /** 落盘的是不是 gzip 压缩件（内存里的 size 仍是解压后的长度） */
+  compressed?: boolean;
 }
 
 export interface GCResult {
@@ -51,7 +63,24 @@ export interface GCResult {
   deletedHashes: string[];
 }
 
+export interface SweepOptions {
+  /** 这么多毫秒内写入的对象一律不动；默认 2 天 */
+  minKeepMs?: number;
+  /** 只算不删 */
+  dryRun?: boolean;
+}
+
+export interface CompressionOptions {
+  /** 新对象是否 gzip 压缩落盘；默认 true */
+  compress?: boolean;
+  /** 小于这么多字节的对象不压（小文件省不出磁盘块，白费 CPU）；默认 1024 */
+  compressMinBytes?: number;
+}
+
 const METADATA_DIR = "metadata";
+const COMPRESSED_SUFFIX = ".gz";
+/** fork 写下的对象没有这个选项；给一个保守默认值，免得误删并发写入 */
+const DEFAULT_MIN_KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 
 const SCAN_MAX_TOTAL_SIZE = 50 * 1024 * 1024;
 const SCAN_MAX_FILE_COUNT = 5000;
@@ -143,29 +172,64 @@ export function computeProjectHash(projectRoot: string): string {
 }
 
 export class InternalGit {
+  private readonly storeDir: string;
   private readonly objectsDir: string;
   private readonly metadataDir: string;
+  private readonly compression: Required<CompressionOptions>;
 
-  constructor(storeDir: string) {
+  constructor(storeDir: string, options?: CompressionOptions) {
+    this.storeDir = storeDir;
     this.objectsDir = join(storeDir, "objects");
     this.metadataDir = join(storeDir, METADATA_DIR);
+    this.compression = {
+      compress: options?.compress ?? true,
+      compressMinBytes: options?.compressMinBytes ?? 1024,
+    };
     mkdirSync(this.objectsDir, { recursive: true });
     mkdirSync(this.metadataDir, { recursive: true });
   }
 
+  /** store 目录（file-store/<projectKey>） */
+  get dir(): string {
+    return this.storeDir;
+  }
+
+  private plainObjectPath(hash: string): string {
+    return join(this.objectsDir, hash.slice(0, 2), hash.slice(2));
+  }
+
+  private compressedObjectPath(hash: string): string {
+    return `${this.plainObjectPath(hash)}${COMPRESSED_SUFFIX}`;
+  }
+
+  /** 对象实际落在哪个文件；两份都在时以明文为准（fork 写的）；都没有返回 null */
+  private findObjectFile(hash: string): string | null {
+    const plain = this.plainObjectPath(hash);
+    if (existsSync(plain)) return plain;
+    const compressed = this.compressedObjectPath(hash);
+    return existsSync(compressed) ? compressed : null;
+  }
+
   writeObject(content: string, type: "file" | "tree" = "file"): string {
     const hash = fnv1a(content);
-    const file = join(this.objectsDir, hash.slice(0, 2), hash.slice(2));
     const now = Date.now();
-    if (!existsSync(file)) {
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, content, "utf-8");
+    const existing = this.findObjectFile(hash);
+    if (!existing) {
+      mkdirSync(dirname(this.plainObjectPath(hash)), { recursive: true });
+      const shouldCompress =
+        this.compression.compress && content.length >= this.compression.compressMinBytes;
+      writeFileSync(
+        shouldCompress ? this.compressedObjectPath(hash) : this.plainObjectPath(hash),
+        shouldCompress ? gzipSync(Buffer.from(content, "utf-8")) : content,
+        shouldCompress ? undefined : "utf-8",
+      );
       this.saveMetadata(hash, {
         hash,
         size: content.length,
         createdAt: now,
         accessedAt: now,
         type,
+        ...(shouldCompress ? { compressed: true } : {}),
       });
     } else {
       this.updateAccessTime(hash, now);
@@ -195,21 +259,48 @@ export class InternalGit {
     }
   }
 
+  private metadataPath(hash: string): string {
+    return join(this.metadataDir, hash.slice(0, 2), hash.slice(2));
+  }
+
   private deleteMetadata(hash: string): void {
-    rmSync(join(this.metadataDir, hash.slice(0, 2), hash.slice(2)), { force: true });
+    rmSync(this.metadataPath(hash), { force: true });
   }
 
   private deleteObject(hash: string): void {
-    rmSync(join(this.objectsDir, hash.slice(0, 2), hash.slice(2)), { force: true });
+    rmSync(this.plainObjectPath(hash), { force: true });
+    rmSync(this.compressedObjectPath(hash), { force: true });
     this.deleteMetadata(hash);
   }
 
+  /** 对象在磁盘上实际占的字节数（压缩件是压缩后的大小）；对象不存在返回 0 */
+  storedSizeOf(hash: string): number {
+    const file = this.findObjectFile(hash);
+    if (!file) return 0;
+    try {
+      return statSync(file).size;
+    } catch {
+      return 0;
+    }
+  }
+
   readObject(hash: string): string {
-    return readFileSync(join(this.objectsDir, hash.slice(0, 2), hash.slice(2)), "utf-8");
+    const file = this.findObjectFile(hash) ?? this.plainObjectPath(hash);
+    const raw = readFileSync(file);
+    // UTF-8 文本不可能以 1f 8b 开头（1f 是控制符，8b 只会作为多字节序列的后续字节出现），
+    // 所以这个魔数可以无歧义地区分 gzip 件和 fork 写的明文对象
+    if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
+      return gunzipSync(raw).toString("utf-8");
+    }
+    return raw.toString("utf-8");
   }
 
   hasObject(hash: string): boolean {
-    return existsSync(join(this.objectsDir, hash.slice(0, 2), hash.slice(2)));
+    return this.findObjectFile(hash) !== null;
+  }
+
+  isCompressed(hash: string): boolean {
+    return !existsSync(this.plainObjectPath(hash)) && existsSync(this.compressedObjectPath(hash));
   }
 
   scanWorkingDir(cwd: string): Map<string, string> {
@@ -445,59 +536,73 @@ export class InternalGit {
     return fnv1a(content);
   }
 
-  async gc(activeTreeHashes: Set<string>): Promise<GCResult> {
-    const result: GCResult = { deletedObjects: 0, freedBytes: 0, deletedHashes: [] };
-    const allObjects = this.scanAllObjects();
-    const allTreeHashes = new Set<string>();
-
-    for (const object of allObjects) {
-      if (object.type === "tree") {
-        allTreeHashes.add(object.hash);
-      }
-    }
-
-    const referencedHashes = new Set<string>([...allTreeHashes, ...activeTreeHashes]);
-    const toScan = [...referencedHashes];
-    while (toScan.length > 0) {
-      const treeHash = toScan.shift();
-      if (!treeHash || !this.hasObject(treeHash)) continue;
-      const treeData = this.readObject(treeHash);
-      for (const line of treeData.split("\n")) {
+  /** 从给定树出发能到达的全部对象（树本身 + blob）；retention 按上限淘汰快照时要用 */
+  reachableFrom(treeHashes: Iterable<string>): Set<string> {
+    const reachable = new Set<string>();
+    const pending = [...treeHashes];
+    while (pending.length > 0) {
+      const hash = pending.pop() as string;
+      if (reachable.has(hash) || !this.hasObject(hash)) continue;
+      reachable.add(hash);
+      if (this.loadMetadata(hash)?.type !== "tree") continue;
+      for (const line of this.readObject(hash).split("\n")) {
         if (!line) continue;
         const sep = line.indexOf("\0");
-        if (sep === -1) continue;
-        const hash = line.slice(sep + 1);
-        if (referencedHashes.has(hash) || !this.hasObject(hash)) continue;
-        referencedHashes.add(hash);
-        if (this.loadMetadata(hash)?.type === "tree") {
-          toScan.push(hash);
-        }
+        if (sep !== -1) pending.push(line.slice(sep + 1));
       }
     }
+    return reachable;
+  }
 
-    for (const object of allObjects) {
-      if (referencedHashes.has(object.hash)) continue;
-      this.deleteObject(object.hash);
+  private sweep(
+    shouldKeep: (object: ObjectMetadata, ageMs: number, graceMs: number) => boolean,
+    options: SweepOptions,
+  ): GCResult {
+    // minKeepMs 为 0 = 不给宽限（测试 / 显式强制清理用）
+    const graceMs = options.minKeepMs ?? DEFAULT_MIN_KEEP_MS;
+    const result: GCResult = { deletedObjects: 0, freedBytes: 0, deletedHashes: [] };
+    for (const object of this.scanAllObjects()) {
+      if (shouldKeep(object, Date.now() - object.createdAt, graceMs)) continue;
+      if (!options.dryRun) this.deleteObject(object.hash);
       result.deletedObjects++;
       result.freedBytes += object.size;
       result.deletedHashes.push(object.hash);
     }
-
     return result;
+  }
+
+  /**
+   * 标记-清除：只保留 activeTreeHashes 能到达的对象，再加上刚写入不久的（minKeepMs）。
+   * 不在活跃集合里的树，连同只有它引用的 blob，一起清掉。
+   */
+  async gc(activeTreeHashes: Set<string>, options: SweepOptions = {}): Promise<GCResult> {
+    const keep = this.reachableFrom(activeTreeHashes);
+    return this.sweep(
+      (object, ageMs, graceMs) => keep.has(object.hash) || (graceMs > 0 && ageMs < graceMs),
+      options,
+    );
   }
 
   scanAllObjects(): ObjectMetadata[] {
     const objects: ObjectMetadata[] = [];
+    const seen = new Set<string>();
     try {
       const prefixDirs = readdirSync(this.objectsDir, { withFileTypes: true });
       for (const prefixDir of prefixDirs) {
         if (!prefixDir.isDirectory()) continue;
         const prefix = prefixDir.name.toString();
         const suffixFiles = readdirSync(join(this.objectsDir, prefix), { withFileTypes: true });
-        for (const suffixFile of suffixFiles) {
-          if (!suffixFile.isFile()) continue;
-          const metadata = this.loadMetadata(prefix + suffixFile.name.toString());
+        // 同一个哈希可能同时有明文和 .gz 两份（并发写入的瞬间）：按文件名排序，明文在前
+        const names = suffixFiles
+          .filter((suffixFile) => suffixFile.isFile())
+          .map((suffixFile) => suffixFile.name.toString())
+          .sort();
+        for (const name of names) {
+          const hash = prefix + name.replace(/\.gz$/, "");
+          if (seen.has(hash)) continue;
+          const metadata = this.loadMetadata(hash);
           if (metadata) {
+            seen.add(hash);
             objects.push(metadata);
           }
         }
@@ -509,40 +614,17 @@ export class InternalGit {
   async pruneOldObjects(
     maxAgeMs = 30 * 24 * 60 * 60 * 1000,
     activeTreeHashes: Set<string> = new Set(),
+    options: SweepOptions = {},
   ): Promise<GCResult> {
-    const cutoff = Date.now() - maxAgeMs;
-    const result: GCResult = { deletedObjects: 0, freedBytes: 0, deletedHashes: [] };
-    const allObjects = this.scanAllObjects();
-    const protectedHashes = new Set<string>(activeTreeHashes);
-
-    for (const object of allObjects) {
-      if (object.type === "tree") {
-        protectedHashes.add(object.hash);
-      }
-    }
-
-    for (const object of allObjects) {
-      if (object.type !== "tree") continue;
-      const treeData = this.readObject(object.hash);
-      for (const line of treeData.split("\n")) {
-        if (!line) continue;
-        const sep = line.indexOf("\0");
-        if (sep === -1) continue;
-        protectedHashes.add(line.slice(sep + 1));
-      }
-    }
-
-    for (const object of allObjects) {
-      if (protectedHashes.has(object.hash) || object.createdAt >= cutoff) continue;
-      this.deleteObject(object.hash);
-      result.deletedObjects++;
-      result.freedBytes += object.size;
-      result.deletedHashes.push(object.hash);
-    }
-
-    return result;
+    const keep = this.reachableFrom(activeTreeHashes);
+    return this.sweep(
+      (object, ageMs, graceMs) =>
+        keep.has(object.hash) || (graceMs > 0 && ageMs < graceMs) || ageMs < maxAgeMs,
+      options,
+    );
   }
 
+  /** store 里对象文件在磁盘上的总字节数（压缩件按压缩后算） */
   getStoreSize(): number {
     let size = 0;
     try {
@@ -562,36 +644,91 @@ export class InternalGit {
     return size;
   }
 
+  /** 删除指定的对象（树或 blob），不管新不新；给"按上限逐个淘汰旧快照"用 */
+  deleteObjects(hashes: Iterable<string>): GCResult {
+    const result: GCResult = { deletedObjects: 0, freedBytes: 0, deletedHashes: [] };
+    for (const hash of hashes) {
+      const metadata = this.loadMetadata(hash);
+      if (!metadata) continue;
+      this.deleteObject(hash);
+      result.deletedObjects++;
+      result.freedBytes += metadata.size;
+      result.deletedHashes.push(hash);
+    }
+    return result;
+  }
+
   async enforceLimit(
     maxBytes = 100 * 1024 * 1024,
     activeTreeHashes: Set<string> = new Set(),
+    options: SweepOptions = {},
   ): Promise<GCResult> {
     if (this.getStoreSize() <= maxBytes) {
       return { deletedObjects: 0, freedBytes: 0, deletedHashes: [] };
     }
 
     const result: GCResult = { deletedObjects: 0, freedBytes: 0, deletedHashes: [] };
+    const absorb = (partial: GCResult) => {
+      result.deletedObjects += partial.deletedObjects;
+      result.freedBytes += partial.freedBytes;
+      result.deletedHashes.push(...partial.deletedHashes);
+    };
     for (const maxAgeMs of [7 * 24 * 60 * 60 * 1000, 24 * 60 * 60 * 1000]) {
       if (this.getStoreSize() <= maxBytes) break;
-      const pruned = await this.pruneOldObjects(maxAgeMs, activeTreeHashes);
-      result.deletedObjects += pruned.deletedObjects;
-      result.freedBytes += pruned.freedBytes;
-      result.deletedHashes.push(...pruned.deletedHashes);
+      absorb(await this.pruneOldObjects(maxAgeMs, activeTreeHashes, options));
     }
     if (this.getStoreSize() > maxBytes) {
-      const collected = await this.gc(activeTreeHashes);
-      result.deletedObjects += collected.deletedObjects;
-      result.freedBytes += collected.freedBytes;
-      result.deletedHashes.push(...collected.deletedHashes);
+      absorb(await this.gc(activeTreeHashes, options));
     }
     return result;
   }
 
+  /**
+   * 把磁盘上已有的明文对象压成 .gz（不小于 minBytes 的）。fork 时代写下的对象都是明文，
+   * 迁移 / 例行维护时调一次。压了不省的反而不压。
+   */
+  compressExistingObjects(
+    minBytes = this.compression.compressMinBytes,
+    options: { dryRun?: boolean } = {},
+  ): { compressed: number; savedBytes: number } {
+    let compressed = 0;
+    let savedBytes = 0;
+    for (const object of this.scanAllObjects()) {
+      const plain = this.plainObjectPath(object.hash);
+      if (!existsSync(plain) || object.size < minBytes) continue;
+      const before = statSync(plain).size;
+      const gzipped = gzipSync(Buffer.from(readFileSync(plain, "utf-8"), "utf-8"));
+      if (gzipped.length >= before) continue;
+      if (!options.dryRun) {
+        writeFileSync(this.compressedObjectPath(object.hash), gzipped);
+        rmSync(plain, { force: true });
+        this.saveMetadata(object.hash, { ...object, compressed: true });
+      }
+      compressed++;
+      savedBytes += before - gzipped.length;
+    }
+    return { compressed, savedBytes };
+  }
+
+  /** 形状与 fork 一致（snapshot.stats 的通道回复就是这个，契约夹具按 4 个键对账） */
   getStats(): {
     totalObjects: number;
     totalBytes: number;
     treeObjects: number;
     fileObjects: number;
+  } {
+    const { totalObjects, totalBytes, treeObjects, fileObjects } = this.getStoreStats();
+    return { totalObjects, totalBytes, treeObjects, fileObjects };
+  }
+
+  /** getStats 再加磁盘口径：压缩件个数、压缩后的磁盘占用 */
+  getStoreStats(): {
+    totalObjects: number;
+    totalBytes: number;
+    treeObjects: number;
+    fileObjects: number;
+    compressedObjects: number;
+    storedBytes: number;
   } {
     const objects = this.scanAllObjects();
     return {
@@ -599,6 +736,8 @@ export class InternalGit {
       totalBytes: objects.reduce((sum, object) => sum + object.size, 0),
       treeObjects: objects.filter((object) => object.type === "tree").length,
       fileObjects: objects.filter((object) => object.type === "file").length,
+      compressedObjects: objects.filter((object) => this.isCompressed(object.hash)).length,
+      storedBytes: this.getStoreSize(),
     };
   }
 

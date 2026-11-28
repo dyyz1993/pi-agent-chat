@@ -80,9 +80,12 @@ extensions/       # global extensions
 agents/           # global agent .md files
 skills/           # global skills
 projects/<key>/   # project-private user state
+file-store/       # per-turn file snapshots, one object store per project; size-bounded by the retention policy
 ```
 
-Session files are written by the upstream CLI in the standard v3 format. Fork-era entry types (`leaf_pointer`, `step-snapshot`, `channel_data`) still exist in historical sessions; use `scripts/migrate-sessions.mjs` before mounting a pre-upstream session library on the upstream backend.
+Session files are written by the upstream CLI in the standard v3 format. Fork-era entry types (`leaf_pointer`, `channel_data`) still exist in historical sessions; use `scripts/migrate-sessions.mjs` before mounting a pre-upstream session library on the upstream backend. `step-snapshot` entries are still written today by `extensions/file-snapshot` on every turn.
+
+**File snapshot store (`file-store/`, `extensions/_compat/file-store/`).** The store is content-addressed (`objects/<xx>/<hash>` + `metadata/<xx>/<hash>`, keyed by `computeProjectHash(resolveProjectIdentity(cwd))`); new objects of 1 KB or more are gzipped (`<hash>.gz`) and the fork-era runtime cannot read those. It is size-bounded by the retention policy in `retention.ts`, configured through the `fileStore` key of the global `settings.json` (defaults: 30 days, keep the last 20 snapshots per session, 100 MB per project, 500 MB in total, drop project stores untouched for 90 days — even when their directory still exists and sessions still reference old snapshots; set `orphanStoreDays` to 0 to keep those — drop stores whose project directory is gone after 30 idle days, never touch objects written in the last 2 days). `extensions/file-snapshot` runs the maintenance in the background after session start (at most once per `autoMaintenanceHours`); `node scripts/file-store-maintain.mjs` is the manual / offline entry (dry-run by default, `--write`, `--archive`). Since 2026-11-28 `InternalGit.gc()` is a real mark-and-sweep: the live set must come from `retention.ts` (it scans every session file), never from the current session's trees.
 
 ### App Server
 
