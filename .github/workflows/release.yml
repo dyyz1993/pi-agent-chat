@@ -31,9 +31,7 @@ jobs:
           bun-version: "1.3.11"
 
       - name: Install dependencies
-        run: |
-          node scripts/ci-hydrate-yalc.mjs
-          rm -f bun.lockb && bun install
+        run: bun install --frozen-lockfile
 
       - name: Build server bundle (bun build --target=bun)
         run: |
@@ -59,16 +57,17 @@ jobs:
       - name: Install CLI runtime deps (pi-coding-agent + ws + strip-ansi)
         run: |
           # Create an isolated dir with a minimal package.json that pulls in the
-          # CLI and its transitive deps. bun install resolves pi-tui to the
-          # latest published version (0.78.2), which is compatible — avoids the
-          # npm 0.78.5 gap documented in AGENTS.md.
+          # CLI and its transitive deps for the platform-independent runtime
+          # node_modules shipped in pi-chat-web.tar.gz. The version below must
+          # stay in sync with @earendil-works/pi-coding-agent in the app's
+          # package.json (exact pin, no range).
           mkdir -p /tmp/web-deps && cd /tmp/web-deps
           cat > package.json << 'PKGJSON'
           {
             "name": "pi-chat-web-deps",
             "private": true,
             "dependencies": {
-              "@dyyz1993/pi-coding-agent": "latest",
+              "@earendil-works/pi-coding-agent": "1.6.1",
               "@dyyz1993/rpc-core": "^2.2.0",
               "ws": "^8.18.0",
               "strip-ansi": "^7.0.0"
@@ -93,18 +92,22 @@ jobs:
           cp -R /tmp/web-deps/node_modules "$STAGE/node_modules"
 
           # remote-child binaries for Standard SSH targets (cross-compiled
-          # from the same fork source as the CLI deps; candidates are probed
-          # at <cliDir>/pi-<platform>-<arch>).
+          # from the upstream CLI source; candidates are probed at
+          # <cliDir>/pi-<platform>-<arch>).
           # Compile inside the web-deps tree so bun resolves the CLI's
-          # transitive deps (pi-ai, chalk, cross-spawn...) from
-          # /tmp/web-deps/node_modules; the app repo's node_modules does not
-          # contain them under the npm-fallback install.
+          # transitive deps from /tmp/web-deps/node_modules; the app repo's
+          # node_modules is not reused here.
+          # UNVERIFIED: `bun build --compile` against the upstream
+          # @earendil-works/pi-coding-agent dist has not been validated on a
+          # real runner (the fork-built binary was; the upstream dist layout
+          # and its bun runtime hooks may differ). Keep this step until SSH
+          # remote runtime is rebuilt on top of upstream, then verify or drop.
           BUN_ENTRY="/tmp/web-deps/pi-src-entry"
-          cp -R /tmp/web-deps/node_modules/@dyyz1993/pi-coding-agent/dist "$BUN_ENTRY"
+          cp -R /tmp/web-deps/node_modules/@earendil-works/pi-coding-agent/dist "$BUN_ENTRY"
           # The worker entry is the compiled dist JS: npm tarballs ship no src/.
-          bun build --compile "$BUN_ENTRY/bun/cli.js" \
+          bun build --compile "$BUN_ENTRY/cli.js" \
             "$BUN_ENTRY/utils/image-resize-worker.js" \
-            --target=bun-linux-x64 --outfile "$STAGE/node_modules/@dyyz1993/pi-coding-agent/dist/pi-linux-x64"
+            --target=bun-linux-x64 --outfile "$STAGE/node_modules/@earendil-works/pi-coding-agent/dist/pi-linux-x64"
           rm -rf "$BUN_ENTRY"
 
           # Package as tar.gz
