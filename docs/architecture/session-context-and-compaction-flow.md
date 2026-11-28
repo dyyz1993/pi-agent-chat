@@ -1,8 +1,12 @@
 # Session Context And Compaction Flow
 
 > 状态（2026-11-28）：本文描述的 materialization/compaction 语义实现在已卸载的 fork runtime
-> （`@dyyz1993/pi-coding-agent`）里。上游后端当前没有这套 hooks，压缩/树导航/回滚待扩展桥接层迁移
-> （见 `docs/plans/2026-11-28-upstream-pi-rebuild.md`）。本文保留为迁移时的语义契约参考。
+> （`@dyyz1993/pi-coding-agent`）里。上游后端（`@earendil-works/pi-coding-agent` 1.6.1）自带
+> 同语义的压缩准备（`prepareCompaction` / `session_before_compact` 的 `preparation`）与
+> threshold/overflow 自动压缩、`context_edit` 条目；fork 独有的 `deletion` 条目在上游的等价物是
+> `context_edit(replacement: null)`。fork 的 `_multi-compaction` 扩展已迁到仓库根
+> `extensions/_multi-compaction/`（迁移说明与钩子对账见该目录 `MIGRATION.md`），其
+> `session_before_compact` 处理器同样只消费 `preparation`。本文保留为语义契约参考。
 
 This document is the contract for how Pi turns a persisted session into model input, and how manual or automatic compaction must reuse the same effective-history semantics.
 
@@ -170,6 +174,13 @@ Extensions that implement richer compaction, such as multi-compaction, must obey
 - If an extension needs raw entries for diagnostics, treat them as audit data, not model input.
 - If an extension returns a `compaction` result, it becomes the persisted compaction entry and should set `firstKeptEntryId` to an entry that exists in the effective branch.
 - After compaction, rely on `session_compact` and `buildSessionContext()` to refresh runtime chat state.
+
+Upstream (1.6.1) specifics that the migrated `extensions/_multi-compaction` follows:
+
+- Upstream `session_before_compact` provides the same `preparation` (effective-history compaction input, produced by `prepareCompaction()` over the current branch) plus raw `branchEntries`, `reason` (`manual` / `threshold` / `overflow`), `willRetry`, and `signal`. Handlers return `{ cancel?, compaction? }`; a later handler's non-null result replaces an earlier one, and the core marks the persisted entry `fromHook: true` when the summary came from an extension.
+- Upstream has no `pi.deleteEntries`. Hiding entries from model context is the append-only `context_edit` entry (`targetId` + `replacement: null`); the extension-usable path is the `turn_end` boundary event, where a handler returns `SessionBoundaryDraft[]` (custom entries and `context_edit` drafts) that the core commits atomically and the "already hidden" skip sets are derived from `context_edit` entries with `replacement: null`.
+- Upstream threshold auto-compaction triggers from the last assistant `usage.totalTokens` (`_checkCompaction`), not from the model-visible payload after extension `context` hooks; view-level trimming (microcompact/snip/budget) therefore does not change the trigger input. This matches fork behavior.
+- Upstream pi-generated compaction entries persist `details: { readFiles, modifiedFiles }`, which post-compaction recovery consumes; extension-provided compaction results carry whatever `details` the extension returns.
 
 ## Summary, Segment Summary, And Deletion
 
