@@ -298,18 +298,52 @@ async function main() {
   server.stderr.on("data", (chunk) => logStream.push(chunk.toString()));
 
   let ws = null;
-  const cleanup = () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** server 日志里每个起来的 CLI 进程的 pid（会话进程 + 预热池待命进程） */
+  const cliPids = () =>
+    [
+      ...new Set(
+        [...logStream.join("").matchAll(/CLI ready \{[^\n]*?"pid":(\d+)/g)].map((match) =>
+          Number(match[1]),
+        ),
+      ),
+    ];
+  const cleanup = async () => {
     if (ws) ws.close();
-    if (server.pid && !server.killed) {
+    // 先等 app server 真的退出（它会顺手停掉会话进程），再删现场目录。以前发完 SIGTERM
+    // 就直接 rmSync：CLI 子进程还在往 agentdir 里落最后几行，CI 上撞出过
+    // ENOTEMPTY（递归删除边遍历边删，中间冒出新文件）。
+    if (server.pid && server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise((resolve) => server.once("exit", resolve));
       server.kill("SIGTERM");
-      setTimeout(() => server.kill("SIGKILL"), 3000).unref?.();
-      console.log(`cleanup: killed app server pid=${server.pid}`);
+      await Promise.race([exited, sleep(3000)]);
+      if (server.exitCode === null && server.signalCode === null) {
+        server.kill("SIGKILL");
+        await Promise.race([exited, sleep(3000)]);
+      }
+      const how =
+        server.exitCode !== null
+          ? `exit ${server.exitCode}`
+          : server.signalCode !== null
+            ? server.signalCode
+            : "still running";
+      console.log(`cleanup: stopped app server pid=${server.pid} (${how})`);
     }
+    // CLI 子进程的 stdin 随 server 一起关了，正常会自己退；还活着的按 pid 收掉
+    for (const pid of cliPids()) {
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        // 已经退出
+      }
+    }
+    await sleep(200);
     mock.close().catch(() => {});
     if (values.keep || process.env.KEEP === "1") {
       console.log(`KEEP=1 → 现场保留: ${testDir}`);
     } else {
-      rmSync(testDir, { recursive: true, force: true });
+      // 带退避重试：子进程的收尾写入可能还在进行
+      rmSync(testDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   };
 
@@ -933,7 +967,12 @@ async function main() {
     console.error("=== server.log tail ===");
     console.error(logStream.join("").split("\n").slice(-25).join("\n"));
   } finally {
-    cleanup();
+    try {
+      await cleanup();
+    } catch (error) {
+      fail += 1;
+      console.error(`  FAIL cleanup — ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   console.log(`\ne2e-app-upstream: ${pass} ok, ${fail} failed`);
