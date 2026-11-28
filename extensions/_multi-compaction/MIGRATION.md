@@ -124,6 +124,15 @@ boundary drafts 只追加 custom / context_edit 条目。唯一值得注意的�
 4. 上游 `session_compact_failed` / `session_compact` 事件带
    `fromExtension`：扩展提供的压缩结果会把 compaction 条目标成
    `fromHook: true`（JSONL 可观察，live 测试钉住）。
+5. **tool-result 落盘目录有了保留上限**（有意的行为修正）：fork 每次
+   持久化都写一个新文件、从不清理，`<tmpdir>/pi-tool-results/<项目>/` 只增
+   不减（违反"任何落盘/缓存结构必须有上限 + 裁剪 + 恢复路径"的设计铁律）。
+   现在写新文件前先清：超过 7 天的删掉；剩下的多于 500 个时删最旧的
+   （`pruneSpillDir`，常量 `TOOL_RESULT_RETENTION_MS` /
+   `TOOL_RESULT_MAX_FILES_PER_PROJECT`）。会话里 `[persisted-output: …]`
+   引用的都是近期文件，不受影响。`budgetToolResults` 多了一个可选的
+   `env` 参数（cwd / tmpDir / now，测试注入用），调用方不变。
+   测试：`test/unit/extensions/multi-compaction/tool-result-budget-retention.test.ts`。
 
 ## 未覆盖的 fork 用法
 
