@@ -295,6 +295,11 @@ export function setToolOperationsProviderForTests(provider: unknown): void {
   getSharedToolOpsHolder().provider = provider;
 }
 
+/** 测试用：读取当前 provider 槽（断言 remote-ssh 的 set/clear 等接线）。 */
+export function getToolOperationsProviderForTests(): unknown {
+  return getSharedToolOpsHolder().provider;
+}
+
 export function createCompatApi(
   pi: ExtensionAPI,
   ctx?: ExtensionContext,
