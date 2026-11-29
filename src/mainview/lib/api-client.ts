@@ -74,6 +74,18 @@ export function isDesktopRemoteMode(): boolean {
   }
 }
 
+/**
+ * 桌面 app 的本地模式：渲染层经 IPC（`__electrobunBunBridge`）直连自己进程里的引擎，
+ * 没有 WebSocket、没有 HTTP 网关，自然也不需要 Auth Token。只有连远程网关的桌面远程模式
+ * 和浏览器端才需要 token——所以本地模式不显示 Token 输入页
+ * （bundled views 没有 Vite 注入的 `VITE_AUTH_TOKEN`，以前每次首开都会卡在那一页）。
+ */
+export function isDesktopLocalMode(): boolean {
+  if (typeof window === "undefined") return false;
+  if (!window.__electrobunBunBridge) return false;
+  return !isDesktopRemoteMode();
+}
+
 /** Normalize a user-entered remote server URL; returns null when invalid. */
 export function normalizeRemoteWsUrl(raw: string): string | null {
   const trimmed = raw.trim();
