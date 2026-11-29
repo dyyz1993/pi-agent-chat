@@ -3,9 +3,10 @@
  * 远端扩展参数映射、上游包目录解析（upstream-remote-child）。全部不触网、不
  * spawn 进程；扩展参数用临时目录夹具。
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -16,6 +17,7 @@ import {
   buildRemoteLaunchCommand,
   buildRemoteLaunchSshArgs,
   buildRemoteSshCommandArgs,
+  splitRemoteShell,
 } from "../../../src/shared/agent/upstream-backend/upstream-remote-launch";
 import {
   buildRemoteExtensionArgs,
@@ -74,15 +76,80 @@ describe("upstream-remote-launch", () => {
     expect(command.indexOf("export PI_RUNTIME_KIND")).toBeLessThan(command.indexOf("exec 'node'"));
   });
 
-  it("builds the full ssh argv: ssh [options] target shell -c <command>", () => {
+  it("builds the full ssh argv: ssh [options] target '<one remote command>'", () => {
     const argv = buildRemoteSshCommandArgs(baseOptions);
     expect(argv[0]).toBe("ssh");
-    expect(argv[argv.length - 2]).toBe("-c");
-    const command = argv[argv.length - 1];
-    expect(command).toContain("cd '/srv/project'");
-    // shell 包装：remoteShell "sh -lc" → sh -lc -c '<command>'
-    expect(argv.slice(-4, -1).join(" ")).toBe("sh -lc -c");
-    expect(command).toContain("--session-id");
+    // target 之后只有一个元素：ssh 会把多个远端参数用空格拼起来交给远端登录 shell，
+    // 启动脚本自带单引号，拆开就会被截断
+    expect(argv[argv.length - 2]).toBe("user@remote-host");
+    expect(argv).toHaveLength(argv.indexOf("user@remote-host") + 2);
+    const remoteCommand = argv[argv.length - 1];
+    // shell 包装：remoteShell "sh -lc" → 'sh' '-l' '-c' '<launch>'（-c 只出现一次，由我们追加）
+    expect(remoteCommand.startsWith("'sh' '-l' '-c' ")).toBe(true);
+    // 内层脚本的单引号已按 POSIX 转义成 '\''，登录 shell 解析后还原成 cd '/srv/project'
+    expect(remoteCommand).toContain("cd '\\''/srv/project'\\''");
+    expect(remoteCommand).toContain("--session-id");
+  });
+
+  it("splits the shell wrapper and drops the combined -c", () => {
+    expect(splitRemoteShell("sh -lc")).toEqual({ binary: "sh", flags: ["-l"] });
+    expect(splitRemoteShell("  /bin/bash  ")).toEqual({ binary: "/bin/bash", flags: [] });
+    expect(splitRemoteShell("zsh -l -f -x")).toEqual({ binary: "zsh", flags: ["-l", "-f", "-x"] });
+    expect(splitRemoteShell("")).toEqual({ binary: "sh", flags: [] });
+  });
+
+  // 真实 shell 回放：远端登录 shell 拿到的是 ssh 拼出来的那一条字符串，这里用本机的
+  // sh / bash / zsh 各解析一遍，证明带单引号、空格、$ 和 ~ 的值都能原样到达。
+  describe("remote command survives the login shell", () => {
+    let home: string;
+
+    beforeEach(() => {
+      home = mkdtempSync(join(tmpdir(), "pi remote 'home' "));
+    });
+
+    afterEach(() => {
+      rmSync(home, { recursive: true, force: true });
+    });
+
+    const loginShells = ["/bin/sh", "/bin/bash", "/bin/zsh"].filter((shell) => existsSync(shell));
+
+    const replay = (
+      shell: string,
+      overrides: Partial<typeof baseOptions>,
+    ): ReturnType<typeof spawnSync> =>
+      spawnSync(
+        shell,
+        ["-c", buildRemoteSshCommandArgs({ ...baseOptions, ...overrides }).at(-1) as string],
+        {
+          env: { HOME: home, PATH: process.env.PATH },
+          encoding: "utf8",
+        },
+      );
+
+    it.each(loginShells)("%s: env values with quotes, spaces and $ arrive intact", (shell) => {
+      const result = replay(shell, {
+        remoteCwd: home,
+        remoteNodePath: "/usr/bin/printenv",
+        remoteCliPath: "PI_REMOTE_VALUE",
+        args: [],
+        env: { PI_REMOTE_VALUE: `it's "q" $HOME; rm -rf /` },
+      });
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trim()).toBe(`it's "q" $HOME; rm -rf /`);
+    });
+
+    it.each(loginShells)("%s: cd runs in a ~ path that contains a space", (shell) => {
+      mkdirSync(join(home, "my project"));
+      const result = replay(shell, {
+        remoteCwd: "~/my project",
+        remoteNodePath: "/bin/sh",
+        remoteCliPath: "-c",
+        args: ["pwd"],
+        env: {},
+      });
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trim()).toBe(join(home, "my project"));
+    });
   });
 
   it("builds the bridge endpoint env value", () => {
@@ -119,6 +186,9 @@ describe("upstream-remote-child helpers", () => {
     writeFileSync(join(localDir, "_compat", "bridge.ts"), "export {};\n");
     mkdirSync(join(localDir, "beta"), { recursive: true });
     writeFileSync(join(localDir, "beta", "index.ts"), "export default () => {};\n");
+    // 内置扩展跟着上传（_host 是远端 __host 通道的来源）
+    mkdirSync(join(localDir, "_host"), { recursive: true });
+    writeFileSync(join(localDir, "_host", "index.ts"), "export default () => {};\n");
 
     const args = buildRemoteExtensionArgs(localDir, "/remote/runtime/extensions");
     // 与本地 spawn 一致：不传 -ne（远端 runtime 自己发现用户扩展 / 包 / 项目级扩展）
@@ -127,6 +197,7 @@ describe("upstream-remote-child helpers", () => {
     expect(args).toContain("-e");
     expect(args).toContain("/remote/runtime/extensions/alpha/index.ts");
     expect(args).toContain("/remote/runtime/extensions/beta/index.ts");
+    expect(args).toContain("/remote/runtime/extensions/_host/index.ts");
     // `_compat` 是私有目录，不作为扩展加载
     expect(args.join(" ")).not.toContain("_compat");
   });

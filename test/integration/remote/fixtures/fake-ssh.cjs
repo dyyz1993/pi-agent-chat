@@ -9,7 +9,9 @@
  * here too) and PI_TEST_FAKE_REMOTE=1 is injected so tests can tell the two sides
  * apart. Three invocation shapes are recognised:
  *
- *   1. launch      ssh [options] -R 127.0.0.1:<port>:127.0.0.1:<port> <target> <shell> [flags] -c '<command>'
+ *   1. launch      ssh [options] -R 127.0.0.1:<port>:127.0.0.1:<port> <target> '<shell> [flags] -c <command>'
+ *                  Like real ssh, everything after <target> is joined with spaces and
+ *                  handed to a shell for word splitting (never executed at this point).
  *                  Starts a local TCP listener on the -R port that forwards to
  *                  FAKE_SSH_BRIDGE_TARGET (the app-side bridge listener) — the stand-in
  *                  for ssh's reverse tunnel — then runs <command> with inherited stdio.
@@ -23,7 +25,7 @@
  */
 "use strict";
 
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const net = require("node:net");
 
 const argv = process.argv.slice(2);
@@ -146,15 +148,22 @@ function main() {
 
   const { operands, reverseSpec } = splitArgv(argv);
 
-  // 1. launch form: a -R spec plus "<target> <shell> [flags] -c <command>"
+  // 1. launch form: a -R spec plus "<target> '<shell> [flags] -c <command>'"
   if (reverseSpec !== null) {
-    const commandIndex = operands.indexOf("-c", 2);
-    if (operands.length < 4 || commandIndex === -1 || commandIndex + 1 >= operands.length) {
+    // 真 ssh 把 target 之后的参数用空格拼成一条字符串，交给远端用户的登录 shell 解析。
+    // 这里照做：拼接后用真实 shell 切词（不执行），拿到 shell / flags / 启动脚本。
+    // 以前这里假设 argv 是 <shell> [flags] -c <command> 四段分开的——真 ssh 做不到，
+    // 所以 2026-11-29 之前启动脚本自带的单引号在真实主机上会把命令截断而测试发现不了。
+    const joined = operands.slice(1).join(" ");
+    const parsed = spawnSync("/bin/sh", ["-c", `printf '%s\\0' ${joined}`], { encoding: "utf8" });
+    const words = parsed.status === 0 ? parsed.stdout.split("\0").slice(0, -1) : [];
+    const commandIndex = words.indexOf("-c");
+    if (words.length < 2 || commandIndex === -1 || commandIndex + 1 >= words.length) {
       console.error("fake-ssh: launch form without a -c command");
       process.exit(96);
     }
-    const shell = operands[1];
-    const shellArgs = operands.slice(2, commandIndex + 1);
+    const shell = words[0];
+    const shellArgs = words.slice(1, commandIndex + 1);
     // The launch shell is usually a *login* shell ("sh -lc"): on macOS its profile
     // runs path_helper, which puts /usr/bin back in front of PATH, so an `ssh` the
     // remote CLI starts would be the real one. Re-assert the fake bin dir inside the
@@ -163,7 +172,7 @@ function main() {
       ? `export PATH=${shellQuote(process.env.FAKE_SSH_BIN_DIR)}:"$PATH"; `
       : "";
     startReverseForward(reverseSpec);
-    runWithInheritedStdio(shell, [...shellArgs, pathPrefix + operands[commandIndex + 1]]);
+    runWithInheritedStdio(shell, [...shellArgs, pathPrefix + words[words.length - 1]]);
     return;
   }
 

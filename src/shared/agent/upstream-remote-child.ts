@@ -26,7 +26,11 @@ import {
   applyExecutionSandboxEnv,
   readProjectExecutionSandbox,
 } from "../lib/execution-sandbox-config";
-import { getAppExtensionsDir, scanExtensionDir } from "./agent-runtime-config";
+import {
+  BUILTIN_INTERNAL_EXTENSION_NAMES,
+  getAppExtensionsDir,
+  scanExtensionDir,
+} from "./agent-runtime-config";
 import { attachRemoteSessionMirror, getRemoteChildSessionDir } from "./remote-session-mirror";
 import {
   getRemoteProjectTrustArgs,
@@ -85,7 +89,12 @@ export function buildRemoteExtensionArgs(
     return head;
   }
   const localPaths: string[] = [];
-  scanExtensionDir(localExtensionsDir, localPaths);
+  // 与本地发现同一份放行名单：`_host`（fork-only RPC 的 __host 通道）和 `_multi-compaction`
+  // 是内置扩展，必须跟着上传——漏了 `_host`，远端会话的 getExtensions / getTools / getSkills
+  // 等全部报"_host extension is not loaded"（2026-11-29 真实主机实测）。
+  scanExtensionDir(localExtensionsDir, localPaths, {
+    allowPrivateEntries: BUILTIN_INTERNAL_EXTENSION_NAMES,
+  });
   return [
     ...head,
     ...localPaths.flatMap((localPath) => {

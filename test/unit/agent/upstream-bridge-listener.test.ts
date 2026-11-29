@@ -65,6 +65,38 @@ describe("startTcpBridgeListener", () => {
     socket.destroy();
   });
 
+  it("replays frames that arrived before the consumer attached its data listener", async () => {
+    // 真实主机时序（2026-11-29）：远端在扩展工厂里就连进来并发出 hello 帧，而 app 要等
+    // get_state 就绪后才挂桥。这期间到达的帧不能丢，否则所有通道都显示"未加载"。
+    const listener = await startTcpBridgeListener();
+    listeners.push(listener);
+    const connected = listener.waitForConnection(5000);
+    const remote = await connectRaw(listener.port);
+    const transport = await connected;
+    remote.write('{"t":"hello","channels":["a"]}\n');
+    remote.write('{"t":"hello","channels":["a","b"]}\n');
+    // 等帧确实到达监听侧之后再挂消费者
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const received: string[] = [];
+    transport.on("data", (...args: unknown[]) => {
+      const chunk = args[0];
+      received.push(
+        typeof chunk === "string" ? chunk : Buffer.from(chunk as Uint8Array).toString("utf8"),
+      );
+    });
+    remote.write('{"t":"push","channel":"a"}\n');
+    await waitForCondition(
+      () => received.join("").includes('"t":"push"'),
+      5000,
+      "live frame after attaching",
+    );
+    const joined = received.join("");
+    expect(joined).toContain('{"t":"hello","channels":["a","b"]}');
+    // 先回放早到的帧，再是实时帧
+    expect(joined.indexOf('"channels":["a","b"]')).toBeLessThan(joined.indexOf('"t":"push"'));
+    remote.destroy();
+  });
+
   it("destroys extra connections (bounded) and keeps serving the first", async () => {
     const listener = await startTcpBridgeListener();
     listeners.push(listener);
