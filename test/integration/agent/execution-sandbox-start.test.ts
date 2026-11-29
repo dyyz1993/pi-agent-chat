@@ -92,8 +92,29 @@ describe("AgentProcessManager execution sandbox start env", () => {
     expect(rpcClientConstructors[0]?.env).toMatchObject({
       PI_SANDBOX_RUNTIME: "1",
       NODE_OPTIONS: "--max-old-space-size=8192",
-      PI_SKIP_MCP: "1",
     });
+  });
+
+  it("names the built-in MCP extensions for the main process and leaves them out for subagents", async () => {
+    const projectPath = join(tempRoot, "project");
+    await mkdir(projectPath, { recursive: true });
+    const manager = new AgentProcessManager(makeServer() as never);
+
+    await manager.start("session-main", projectPath, join(tempRoot, "session-main.jsonl"));
+    await manager.start("session-sub", projectPath, join(tempRoot, "session-sub.jsonl"), {
+      forceNewProcess: true,
+    });
+
+    const argsOf = (index: number) => rpcClientConstructors[index]?.extraArgs as string[];
+    // -ne 关掉了上游内置扩展，MCP 连接器是其中之一：主进程必须显式点名加回来
+    expect(argsOf(0)[0]).toBe("-ne");
+    expect(argsOf(0)).toContain("builtin:mcp");
+    expect(argsOf(0)).toContain("builtin:codemode");
+    expect(argsOf(0)).toContain("builtin:tool-search");
+    // 子代理不连 MCP（多个进程抢同一个 stdio server）
+    expect(argsOf(1)[0]).toBe("-ne");
+    expect(argsOf(1)).not.toContain("builtin:mcp");
+    expect(argsOf(1).some((arg) => arg.startsWith("builtin:"))).toBe(false);
   });
 
   it("removes PI_SANDBOX_RUNTIME for off mode", async () => {

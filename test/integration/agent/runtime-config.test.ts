@@ -152,15 +152,39 @@ describe("agent runtime config", () => {
     expect(filterDisabledExtensionPaths([linkedIndex], [`-${targetIndex}`])).toEqual([]);
   });
 
-  it("renders upstream CLI extension args: -ne plus explicit -e entries", () => {
-    expect(upstreamExtensionArgs([])).toEqual(["-ne"]);
+  it("renders upstream CLI extension args: -ne, the built-in MCP set, then explicit -e entries", () => {
+    // -ne 连上游内置扩展一起关；MCP 连接器是内置扩展，所以要显式点名加回来
+    expect(upstreamExtensionArgs([])).toEqual([
+      "-ne",
+      "-e",
+      "builtin:mcp",
+      "-e",
+      "builtin:codemode",
+      "-e",
+      "builtin:tool-search",
+    ]);
     expect(upstreamExtensionArgs(["/ext/a/index.ts", "/ext/b/index.ts"])).toEqual([
       "-ne",
+      "-e",
+      "builtin:mcp",
+      "-e",
+      "builtin:codemode",
+      "-e",
+      "builtin:tool-search",
       "-e",
       "/ext/a/index.ts",
       "-e",
       "/ext/b/index.ts",
     ]);
+  });
+
+  it("includeMcp=false leaves the built-ins out (subagent processes)", () => {
+    expect(upstreamExtensionArgs(["/ext/a/index.ts"], { includeMcp: false })).toEqual([
+      "-ne",
+      "-e",
+      "/ext/a/index.ts",
+    ]);
+    expect(upstreamExtensionArgs([], { includeMcp: false })).toEqual(["-ne"]);
   });
 
   it("extracts extension directory names and excludes the subagent-blocked list", () => {

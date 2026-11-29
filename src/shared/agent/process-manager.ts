@@ -220,16 +220,19 @@ const extensionArgsCache = new Map<string, string[]>();
 /**
  * 扩展发现已收口到 agent-runtime-config（唯一实现）：
  * discoverExtensionPaths 扫用户目录 + app 自带目录，upstreamExtensionArgs
- * 渲染成上游 CLI 的 `-ne -e <path>` 参数；名单排除用共享的
+ * 渲染成上游 CLI 的 `-ne -e builtin:<…> -e <path>` 参数；名单排除用共享的
  * EXCLUDED_EXTENSION_NAMES（fork 时代"子代理跳过 lsp"语义的集中表）。
  * includeUser=false：仅 app 自带目录（ssh-command runtime 沿用原语义）。
+ * excludeLsp（子代理进程）同时不带内置 MCP 三件套：见 UPSTREAM_BUILTIN_EXTENSIONS。
  */
 function getExtensionArgs(excludeLsp = false, includeUser = true): string[] {
   const cacheKey = `${excludeLsp ? "no-lsp" : "all"}:${includeUser ? "user" : "builtin"}`;
   let args = extensionArgsCache.get(cacheKey);
   if (args === undefined) {
     const paths = discoverExtensionPaths({ includeUser });
-    args = upstreamExtensionArgs(excludeLsp ? filterExtensionPathsByExcludedNames(paths) : paths);
+    args = upstreamExtensionArgs(excludeLsp ? filterExtensionPathsByExcludedNames(paths) : paths, {
+      includeMcp: !excludeLsp,
+    });
     extensionArgsCache.set(cacheKey, args);
   }
   return args;
@@ -325,16 +328,14 @@ async function createRpcClient(
   // ssh-command 沿用 fork 语义：仅 app 自带扩展（includeUser=false），
   // 本机扫描到的用户 skill/memory/plugin 路径不进入临时远程执行 runtime。
   const extensionArgs = getExtensionArgs(excludeLsp, runtime.kind !== "ssh-command");
-  // 子代理进程（forceNewProcess → excludeLsp）跳过 MCP 连接，避免多进程竞争同一个 stdio MCP server
+  // 子代理进程（forceNewProcess → excludeLsp）不加载内置 MCP 扩展（getExtensionArgs 里
+  // includeMcp=false），避免多进程竞争同一个 stdio MCP server
   const childEnv: Record<string, string> = {
     ...applyExecutionSandboxEnv(process.env, readProjectExecutionSandbox(cwd).mode),
     NODE_OPTIONS: "--max-old-space-size=8192",
     ...(runtime.kind === "ssh-command" ? buildSshCommandRuntimeEnv(runtime.remoteProject) : {}),
     ...(extraEnv ?? {}),
   };
-  if (excludeLsp) {
-    childEnv.PI_SKIP_MCP = "1";
-  }
 
   const upstreamClient = new upstreamModule.UpstreamRpcClient({
     cliPath,

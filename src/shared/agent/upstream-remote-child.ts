@@ -26,7 +26,11 @@ import {
   applyExecutionSandboxEnv,
   readProjectExecutionSandbox,
 } from "../lib/execution-sandbox-config";
-import { getAppExtensionsDir, scanExtensionDir } from "./agent-runtime-config";
+import {
+  UPSTREAM_BUILTIN_EXTENSIONS,
+  getAppExtensionsDir,
+  scanExtensionDir,
+} from "./agent-runtime-config";
 import { attachRemoteSessionMirror, getRemoteChildSessionDir } from "./remote-session-mirror";
 import {
   getRemoteProjectTrustArgs,
@@ -71,20 +75,25 @@ export function getSessionIdFromSessionPath(sessionPath: string | undefined): st
 }
 
 /**
- * 远端 -e 参数：扫描本地扩展目录，把每个入口映射到远端布局的相对路径。
- * 本地目录不存在时返回仅 `-ne`（无扩展，可见降级）。
+ * 远端 -e 参数：扫描本地扩展目录，把每个入口映射到远端布局的相对路径；
+ * 内置 MCP 三件套与本地 spawn 一致（`builtin:<name>`，远端是同一份上游 CLI）。
+ * 本地目录不存在时只有 `-ne` + 内置部分（可见降级）。
  */
 export function buildRemoteExtensionArgs(
   localExtensionsDir: string,
   remoteExtensionsDir: string | undefined,
+  options: { includeMcp?: boolean } = {},
 ): string[] {
+  const builtinArgs =
+    options.includeMcp === false ? [] : UPSTREAM_BUILTIN_EXTENSIONS.flatMap((p) => ["-e", p]);
+  const head = ["-ne", ...builtinArgs];
   if (!remoteExtensionsDir || !existsSync(localExtensionsDir)) {
-    return ["-ne"];
+    return head;
   }
   const localPaths: string[] = [];
   scanExtensionDir(localExtensionsDir, localPaths);
   return [
-    "-ne",
+    ...head,
     ...localPaths.flatMap((localPath) => {
       const relativePath = relative(localExtensionsDir, localPath);
       return ["-e", `${remoteExtensionsDir}/${relativePath.split(sep).join("/")}`];
@@ -159,7 +168,9 @@ export async function createUpstreamRemoteChildClient(
     sessionId: remoteSessionId,
     sessionDir: remoteSessionDir,
     extraArgs: [
-      ...buildRemoteExtensionArgs(localExtensionsDir, remoteExtensionsDir),
+      ...buildRemoteExtensionArgs(localExtensionsDir, remoteExtensionsDir, {
+        includeMcp: !excludeLsp,
+      }),
       ...getRemoteProjectTrustArgs({ runtime, cwd }),
     ],
     env: sshEnv,
@@ -175,7 +186,6 @@ export async function createUpstreamRemoteChildClient(
       env: buildRemoteAgentChildRuntimeEnv({
         remotePiAgentDir,
         nodeOptions: config.remoteChildNodeOptions,
-        skipMcp: excludeLsp,
       }),
     },
   });
