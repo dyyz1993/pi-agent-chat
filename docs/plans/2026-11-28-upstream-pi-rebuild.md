@@ -4,6 +4,34 @@
 > 本文是该 change set 的 validation packet：自动测试、人工验收、证据、边界用例、未测风险。
 > 耗时数字旁的"负载 N"是 `uptime` 的 1 分钟均值（12 核机器，当天长期 250–800），不能当基线。
 
+## 现状（2026-11-29 晚核对；下面各节的"明确没做 / 下一步"是当时的记录，以本节为准）
+
+标准：最终产物里 fork 不存在。按层核对：
+
+| 层                   | 状态                                                                | 证据                                                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 依赖                 | **干净**                                                            | `package.json` / `bun.lock` / `packaging/web-deps.package.json` 没有 `@dyyz1993/pi-*`；`node_modules` 里同 scope 只剩 `@dyyz1993/rpc-core`（自己的 RPC 库，不是 pi fork）；上游 `@earendil-works/pi-*` 锁 1.7.0                                                |
+| 源码引用             | **干净**                                                            | `src/` `extensions/` `scripts/` 没有 import fork 包；唯一出现是 `extensions/_compat/index.ts` 的一行注释和 fork 时代的契约夹具数据                                                                                                                             |
+| 护栏                 | 有                                                                  | ESLint `no-restricted-imports` + `test/unit/utils/no-fork-dependency.test.ts`                                                                                                                                                                                  |
+| 启动路径             | **干净**                                                            | `PI_BACKEND` 只有 `upstream` \| `ion`；历史值 `pi` 启动即抛错                                                                                                                                                                                                  |
+| fork 的私有 API      | 以兼容层形式保留                                                    | `extensions/_compat/`（41 个文件提到 fork）给 23 个扩展提供等价物；是自己的代码，不是依赖，但属于 fork 遗产                                                                                                                                                    |
+| fork 独有命令        | 9 条仍不可用                                                        | `continue` / `setCwd` / `switchAgent` / `deleteEntries` / `summarizeEntries` / `promoteQueuedFollowUp` / `clearQueue(item)` / `toggleMcpServer` / `restartMcpServer`，外加 `sendRemoteToolResult`；调用即抛 `not implemented`，原因见 `upstream-rpc-client.ts` |
+| 压缩 / 分叉 / 树导航 | 已迁                                                                | 上游自带 `session_before_compact` 等事件，`_multi-compaction` 已对账；`fork` / `compact` / `navigateTree` / `getTree` 已实现（端到端未单独验过）                                                                                                               |
+| 扩展                 | 已迁                                                                | 仓库根 `extensions/`：20 个产品扩展 + `_multi-compaction` + `permissions`，fd 3 桥                                                                                                                                                                             |
+| 远程 SSH             | `remote-agent-child` 真实主机验收过；`ssh-command` 只有模拟传输验证 | 见 AGENTS.md                                                                                                                                                                                                                                                   |
+| 档位 / 权限          | 已迁到 app 层 / 扩展                                                | Step 2.1 / 2.2                                                                                                                                                                                                                                                 |
+| 桌面包               | 1.1.2 已签名公证                                                    | `~/Downloads/pi-agent-chat-desktop-1.1.2/`                                                                                                                                                                                                                     |
+
+还没做（按"最终产物里 fork 不存在"的标准都算缺口）：
+
+1. **线上四端还在跑重构前的构建**：web 版没有按上游重发过（没有打 tag）。
+2. **旧会话没在真实数据上迁移**：`scripts/migrate-sessions.mjs` 只在样本上跑过；用户真实的 `~/.pi/agent/sessions` 没做 dry-run 体检，更没迁移（要用户点头）。
+3. **用户验收**：验收 worktree（3101 / 5174）开着，但还没有用户按用例走一遍的记录。
+4. **性能对照**：没有新旧对照数字（进会话、首字、长会话内存 p50/p95）。
+5. **长会话分页**：`getFullMessages` 基于 `get_entries` 的映射只在集成测试里覆盖过。
+6. fork 的 model-proxy 反代认证在上游没有等价物（远端 agent dir 要自配 auth / models）。
+7. npm 上已发布的 fork 包（`@dyyz1993/pi-coding-agent@0.78.x`）还在，是否标记 deprecated 待定。
+
 ## 目标与范围
 
 把底层运行时从 pi 的 fork 换成**上游原装 `@earendil-works/pi-coding-agent`**，fork 的功能改成一个独立的扩展包，核心零补丁。本验收包只覆盖：
