@@ -173,49 +173,31 @@ fork 独有 9 条命令里最先补齐的一块：Fast / Pro / Max 档位映射�
 
 ## 人工验收用例
 
-状态全部为 **pending**，需要你本人执行。
+状态全部为 **pending**，需要你本人执行。2026-11-29 晚按"fork 已移除、扩展已迁到上游"的现状重写；原来 Step 1 那版（"插件面板被隐藏""回到 fork 后端"）已作废。
 
 ### Setup
 
-全程用隔离的配置目录和 agent 目录：脚本会把凭据、模型配置和 skills / agents 软链进来，但**不会拷贝旧会话**，所以不会碰 `~/.pi/chat/config.json` 和 `~/.pi/agent/sessions`。
+验收栈已经在跑，用隔离的配置目录和 agent 目录，不碰 `~/.pi/chat/config.json` 和 `~/.pi/agent/sessions`：
 
-```bash
-W=~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi
-
-# 1. 生成 .env 和端口登记（不启动）
-"$W/scripts/worktree-dev.sh" "$W" --no-start
-
-# 2. 在 worktree 的 .env（已 gitignore）末尾加两行
-printf '\nPI_BACKEND=upstream\nPI_WARM_POOL=off\n' >> "$W/.env"
-
-# 3. 启动（API 3101，页面 5174）；重启会重写 .env，但这两行会被保留
-"$W/scripts/worktree-dev.sh" "$W"
-```
-
-打开 <http://localhost:5174/>。这套栈由 launchd 托管，停止用启动时打印的那条命令：
-
-```bash
-xargs -n1 launchctl remove < "$W/.worktree-dev.labels"
-```
-
-这份 Setup 已由主会话在 2026-11-28 实际走通：`worktree-dev.sh` 健康检查通过，经 WS 调 `session.create` → `agent.start` → `agent.getChannelCapabilities`，返回 `backend=upstream`、可用 channel 数 0，`logs/dev.log` 出现 `[createRpcClient] upstream mode`，CLI 1.1s 就绪，无 ERROR。
+- 页面 <http://localhost:5174/>，API `http://localhost:3101`；worktree `~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi`。
+- 重启：`scripts/worktree-dev.sh ~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi`；停止：`xargs -n1 launchctl remove < ~/.pi/worktrees/pi-agent-chat-rebuild_upstream-pi/.worktree-dev.labels`。
+- 证据不用截图：做完告诉主会话一声，它从 `logs/dev.log` 和隔离 agent 目录里的会话文件核对（会话是否创建、条目是否落盘、压缩 / fork 记录是否存在）。只有和预期不符的地方才需要你说一句。
 
 ### 用例
 
-| #   | 步骤                                                     | 预期                                                                                                 | 证据                  | 状态    |
-| --- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------- | ------- |
-| A1  | 新建会话，发一条普通消息                                 | 回复逐段流式出现，没有整段一次性蹦出，也没有空白                                                     | 截图 + `logs/dev.log` | pending |
-| A2  | 让模型调用一次工具（例如"列出当前目录"）                 | 工具卡出现，结束后输出可见                                                                           | 截图                  | pending |
-| A3  | 回复进行中点停止                                         | 立即停下，状态回到空闲，没有卡在"生成中"                                                             | 截图                  | pending |
-| A4  | 对话几轮后刷新页面                                       | 历史完整恢复，顺序正确，不丢首条                                                                     | 截图                  | pending |
-| A5  | 看右侧面板                                               | Goal / Learning / Rules / 变更审查 / 快照 / Hooks / Loops / LSP / MCP 等插件面板被隐藏；Git 面板仍在 | 截图                  | pending |
-| A6  | 切换模型再发一条                                         | 生效，回复正常                                                                                       | 截图                  | pending |
-| A7  | 侧栏切换到另一个会话再切回                               | 历史正确，不串会话                                                                                   | 截图                  | pending |
-| A8  | 手机视口（390×844）重复 A1                               | 右侧图标栏在，发送可点                                                                               | 截图                  | pending |
-| N1  | 把 `.env` 里的 `PI_BACKEND=upstream` 删掉重启            | 回到 fork 后端，插件面板全部回来，行为和现在线上一致                                                 | 截图                  | pending |
-| N2  | 把 `UPSTREAM_PI_CLI_PATH` 指到一个不存在的路径再新建会话 | `agent.start` 报"upstream pi CLI not found"，页面不白屏                                              | 截图 + 日志           | pending |
+按顺序做就是一条连续的会话流，每条一分钟以内。
 
-验收完执行上面的 launchctl 停止命令，并把 `.env` 里的 `PI_BACKEND=upstream` 删掉，这套栈就回到 fork 后端。
+| #   | 步骤                                                                                                                       | 预期                                                                                                      | 状态    |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------- |
+| A1  | 新建会话，发一条普通消息                                                                                                   | 回复逐段流式出现，不空白、不整段蹦出；侧栏出现这个会话                                                    | pending |
+| A2  | 发"列出当前目录的文件"                                                                                                     | 出现工具卡和结果；若弹出审批卡，点允许后继续                                                              | pending |
+| A3  | 回复进行中点停止；然后切到另一个模型或档位（Fast / Pro / Max）再发一条                                                     | 立即停、状态回到空闲；切换后的回复正常，会话里出现「A→B」的切换记录                                       | pending |
+| A4  | 在一条消息上点 Fork →「Fork 会话」→ 确认                                                                                   | 生成一个带着之前历史的新会话（提示「已 Fork 为新会话」），原会话不变                                      | pending |
+| A5  | 输入 `/compact` 回车；完成后问一句之前聊过的内容                                                                           | 出现「上下文压缩」的摘要卡；之后仍答得上之前的内容                                                        | pending |
+| A6  | 刷新页面；在侧栏切到另一个会话再切回来                                                                                     | 历史完整恢复、顺序正确、不串会话                                                                          | pending |
+| A7  | 看右侧：资源 tab、两三个扩展面板（Goal / Rules / Hooks / Todo 等）；再把窗口缩到手机宽度（390×844）                        | 资源 tab 列出 AGENTS.md / Agents / Skills / MCP；扩展面板能打开、不报错；手机宽度下右侧图标栏在、发送可点 | pending |
+| A8  | （可选，桌面版）打开 `~/Downloads/pi-agent-chat-desktop-1.1.2/` 里的 app：新建会话发一句、按 Cmd+R、点聊天里的一个外部链接 | 能对话；刷新后历史在；外部链接在系统浏览器里打开，app 没有被带跳走                                        | pending |
+| N1  | （可选）用上面的 launchctl 命令停掉 API，刷新页面；再用 `worktree-dev.sh` 拉起来                                           | 停掉时是明确的断线提示而不是白屏；拉起来后自动恢复                                                        | pending |
 
 ## 边界与反向用例（已自动覆盖）
 
