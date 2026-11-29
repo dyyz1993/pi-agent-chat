@@ -113,6 +113,11 @@ function ScopeBadge({ scope }: { scope: ResourceScope }) {
   );
 }
 
+/** 有归属才画徽标（扩展 / 提示词不说明显归属） */
+function MaybeScopeBadge({ scope }: { scope?: ResourceScope }) {
+  return scope ? <ScopeBadge scope={scope} /> : null;
+}
+
 function Counts({ item }: { item: ResourceItem }) {
   const { t } = useTranslation("resources");
   const counts = item.counts;
@@ -136,7 +141,7 @@ function ResourceRow({ item, onOpen }: { item: ResourceItem; onOpen: (item: Reso
       className="w-full text-left px-2.5 py-1.5 hover:bg-surface-hover/30 dark:hover:bg-surface-dim/20 transition-colors min-h-[32px]"
     >
       <div className="flex items-center gap-1.5 min-w-0">
-        <ScopeBadge scope={item.scope} />
+        <MaybeScopeBadge scope={item.scope} />
         <span className="text-[11px] text-text-primary truncate min-w-0" title={item.name}>
           {item.name}
         </span>
@@ -214,7 +219,7 @@ function ResourceViewer({
         </IconButton>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <ScopeBadge scope={item.scope} />
+            <MaybeScopeBadge scope={item.scope} />
             <span className="text-[11px] text-text-primary truncate" title={item.name}>
               {item.name}
             </span>

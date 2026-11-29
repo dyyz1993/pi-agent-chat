@@ -8,10 +8,22 @@ import {
   buildPromptSection,
   buildResourceInventory,
   buildSettingsSection,
+  scopeByPath,
   scopeOfAgentSource,
 } from "../../../src/mainview/components/resources-panel/resource-model";
 
 describe("resource-model", () => {
+  it("scopeByPath: agent dir → global, project dir → project, anything else → external", () => {
+    const roots = { agentDir: "/home/me/.pi/agent", projectPath: "/repo" };
+    expect(scopeByPath("/home/me/.pi/agent/skills/a/SKILL.md", roots)).toBe("global");
+    expect(scopeByPath("/repo/.pi/skills/b/SKILL.md", roots)).toBe("project");
+    expect(scopeByPath("/home/me/.agents/skills/c/SKILL.md", roots)).toBe("unknown");
+    // 根目录本身带不带尾斜杠、根不知道、路径不知道——都不能误判成"在根下"
+    expect(scopeByPath("/repo/x.ts", { agentDir: "/repo/", projectPath: undefined })).toBe("global");
+    expect(scopeByPath("/repository/x.ts", roots)).toBe("unknown");
+    expect(scopeByPath(undefined, roots)).toBe("unknown");
+    expect(scopeByPath("/home/me/.pi/agent/x.md", undefined)).toBe("unknown");
+  });
   it("context files keep the runtime's order and carry their scope", () => {
     const section = buildContextFileSection([
       { path: "/home/me/.pi/agent/AGENTS.md", content: "# global", scope: "global" },

@@ -20,13 +20,36 @@ export interface ResourceItem {
   id: string;
   name: string;
   description?: string;
-  scope: ResourceScope;
+  /** 归属徽标；不说明显归属的分区（扩展 / 提示词）不设 */
+  scope?: ResourceScope;
   /** 这项对应的文件；内置项 / 斜杠命令没有 */
   path?: string;
   /** 能不能用 agent.readResourceFile 看内容（范围由运行时把关） */
   readable: boolean;
   /** 条目数（扩展：工具 / 命令 / channel；MCP：工具）；文案在界面里拼 */
   counts?: { tools: number; commands: number; channels: number; disabled?: boolean };
+}
+
+/** 按路径判断归属时用的两个根（运行时经 agent.getContextFiles 告诉界面的） */
+export interface ResourceRoots {
+  agentDir?: string;
+  projectPath?: string;
+}
+
+function isUnder(filePath: string | undefined, root: string | undefined): boolean {
+  if (!filePath || !root) return false;
+  const normalizedRoot = root.endsWith("/") ? root : `${root}/`;
+  return filePath.startsWith(normalizedRoot);
+}
+
+/** 技能 / 扩展这类"只知道路径"的资源：agent 目录下 = 全局，项目目录下 = 项目，其余 = 外部（如 ~/.agents/skills） */
+export function scopeByPath(
+  filePath: string | undefined,
+  roots: ResourceRoots | undefined,
+): ResourceScope {
+  if (isUnder(filePath, roots?.agentDir)) return "global";
+  if (isUnder(filePath, roots?.projectPath)) return "project";
+  return "unknown";
 }
 
 export interface ResourceSection {
@@ -137,16 +160,17 @@ export function buildAgentSection(agents: AgentSummaryLike[]): ResourceSection {
   };
 }
 
-export function buildSkillSection(skills: SkillLike[]): ResourceSection {
+export function buildSkillSection(
+  skills: SkillLike[],
+  roots?: ResourceRoots,
+): ResourceSection {
   return {
     id: "skills",
     items: skills.map((skill) => ({
       id: skill.filePath,
       name: skill.name,
       description: skill.description,
-      // baseDir 是技能目录；它在 agent 目录下还是项目 / 外部目录，交给界面用路径字面判断不了，
-      // 这里不猜，统一标 unknown（路径本身会显示出来）
-      scope: "unknown",
+      scope: scopeByPath(skill.filePath, roots),
       path: skill.filePath,
       readable: true,
     })),
@@ -163,7 +187,6 @@ export function buildPromptSection(commands: CommandLike[]): ResourceSection {
         id: `prompt:${command.name}`,
         name: command.name.startsWith("/") ? command.name : `/${command.name}`,
         description: command.description,
-        scope: "unknown",
         readable: false,
       })),
   };
@@ -178,7 +201,6 @@ export function buildExtensionSection(extensions: ExtensionLike[]): ResourceSect
         id: extension.path,
         name: lastSegment(dir) || lastSegment(extension.path),
         description: extension.path,
-        scope: "unknown",
         path: extension.resolvedPath || extension.path,
         // 扩展入口不在 read_resource_file 的放行范围里（它只放行上下文文件 / Agent / 技能 / 设置）
         readable: false,
@@ -230,10 +252,11 @@ export function buildSettingsSection(agentDir?: string, projectPath?: string): R
 }
 
 export function buildResourceInventory(input: ResourceInventoryInput): ResourceSection[] {
+  const roots: ResourceRoots = { agentDir: input.agentDir, projectPath: input.projectPath };
   return [
     buildContextFileSection(input.files),
     buildAgentSection(input.agents),
-    buildSkillSection(input.skills),
+    buildSkillSection(input.skills, roots),
     buildPromptSection(input.commands),
     buildExtensionSection(input.extensions),
     buildMcpSection(input.mcpServers),
