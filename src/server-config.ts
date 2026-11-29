@@ -140,8 +140,8 @@ export function ensureNodeOnPath(
 ensureNodeOnPath();
 
 /**
- * 上游 pi 包身份（app node_modules 里的安装产物）。沙箱安装（sandbox-box）、
- * SSH bootstrap 默认路径都以这个包名为准；版本以 app package.json 声明为准。
+ * 上游 pi 包身份（app node_modules 里的安装产物）。CLI 缺省路径、Standard SSH
+ * bootstrap 的包目录都以这个包名为准；版本以 app package.json 声明为准。
  */
 export const UPSTREAM_PI_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
 
@@ -188,8 +188,6 @@ export const config = {
   proxyApiUrl: process.env.PROXY_API_URL ?? "",
   /** 代理服务的公网域名（如 shanbox.19930810.xyz:8443），用于构造公网 URL */
   proxyPublicDomain: process.env.PROXY_PUBLIC_DOMAIN ?? "",
-  /** 沙箱模式：启用后 agent 在隔离沙箱中运行 */
-  sandboxEnabled: process.env.SANDBOX_ENABLED === "true",
   /**
    * 预热进程池：session 启动后后台预 spawn 一个 CLI 进程，下次进会话
    * 通过快速 switchSession 秒绑（省掉 1-2s 冷启动）。默认开启。
@@ -204,30 +202,6 @@ export const config = {
   agentBackend: resolveAgentBackend(process.env.PI_BACKEND),
   /** ion 后端：socket 不在时自动 spawn `ion serve`（ION_BIN 可覆盖二进制） */
   ionAutoSpawnHost: process.env.ION_AUTO_SPAWN !== "off",
-  /** 沙盒/远程后端类型: local | sandbox-box | ssh | cloudflare */
-  sandboxProvider: (process.env.SANDBOX_PROVIDER ?? "local") as
-    | "local"
-    | "sandbox-box"
-    | "ssh"
-    | "cloudflare",
-  /** 沙箱基础端口（local provider） */
-  sandboxBasePort: parseInt(process.env.SANDBOX_BASE_PORT ?? "3200", 10),
-  /** sandbox-box SSH 连接地址 */
-  sandboxBoxSshHost: process.env.SANDBOX_BOX_SSH_HOST ?? "192.168.0.29",
-  /** sandbox-box SSH 端口 */
-  sandboxBoxSshPort: parseInt(process.env.SANDBOX_BOX_SSH_PORT ?? "2201", 10),
-  /** sandbox-box SSH 用户 */
-  sandboxBoxSshUser: process.env.SANDBOX_BOX_SSH_USER ?? "root",
-  /** sandbox-box SSH 密钥路径 */
-  sandboxBoxSshKey: process.env.SANDBOX_BOX_SSH_KEY ?? "",
-  /** sandbox-box models.json 路径 */
-  sandboxBoxModelsJson: process.env.SANDBOX_BOX_MODELS_JSON ?? "",
-  /** sandbox-box settings.json 路径 */
-  sandboxBoxSettingsJson: process.env.SANDBOX_BOX_SETTINGS_JSON ?? "",
-  /** sandbox-box 扩展路径 */
-  sandboxBoxExtensionsPath: process.env.SANDBOX_BOX_EXTENSIONS_PATH ?? "",
-  /** 沙箱空闲超时（秒） */
-  sandboxIdleTimeout: parseInt(process.env.SANDBOX_IDLE_TIMEOUT ?? "1800", 10),
   /** 轻量 SSH runtime 连接目标，支持 ~/.ssh/config Host 或 user@host */
   remoteSshTarget: process.env.REMOTE_SSH_TARGET ?? "",
   /** 轻量 SSH runtime 端口，不填则使用 ssh config 默认值 */
@@ -236,32 +210,17 @@ export const config = {
     : undefined,
   /** 轻量 SSH runtime 私钥路径，不填则使用 ssh config 默认值 */
   remoteSshKey: process.env.REMOTE_SSH_KEY ?? "",
-  /** 远端真实项目目录 */
-  remoteProjectPath: process.env.REMOTE_PROJECT_PATH ?? "",
-  /** 远端 bridge/agent bundle 存放目录 */
+  /** 远端 runtime 根目录（bridge / agent bundle / 资源同步的父目录） */
   remoteAgentDir: process.env.REMOTE_AGENT_DIR ?? "~/.pi/agent/remote-runtime",
-  /** 远端 pi CLI 路径，可为 pi 或具体 cli.js */
-  remotePiCliPath: process.env.REMOTE_PI_CLI_PATH ?? "pi",
   /** 远端 node 路径 */
   remoteNodePath: process.env.REMOTE_NODE_PATH ?? "node",
   /** 远端启动命令使用的 shell 包装；默认使用 POSIX sh，避免要求远端安装 zsh */
   remoteShell: process.env.REMOTE_SHELL ?? "sh -lc",
   /** 远端 PI_CODING_AGENT_DIR；不填则使用远端 pi 默认值 */
   remotePiAgentDir: process.env.REMOTE_PI_AGENT_DIR ?? "",
-  /** 远端 bridge 监听端口，仅监听 127.0.0.1 后通过 SSH tunnel 访问 */
-  remoteBridgePort: parseInt(process.env.REMOTE_BRIDGE_PORT ?? "3101", 10),
-  /** 本地 tunnel 基础端口 */
-  remoteLocalBasePort: parseInt(process.env.REMOTE_LOCAL_BASE_PORT ?? "3300", 10),
   /** 远端 pi 子进程 Node 内存上限，默认偏轻量 */
   remoteChildNodeOptions: process.env.REMOTE_CHILD_NODE_OPTIONS ?? "--max-old-space-size=1536",
-  /** 远端没有 pi 命令时，是否上传本地包到远端私有目录 */
-  remoteBootstrapPiPackage: process.env.REMOTE_BOOTSTRAP_PI_PACKAGE !== "false",
-  /** 本地 pi-coding-agent 包目录（上游包），用于 SSH runtime 私有 bootstrap */
-  remoteLocalPiPackagePath:
-    process.env.REMOTE_LOCAL_PI_PACKAGE_PATH ?? join("node_modules", UPSTREAM_PI_PACKAGE_NAME),
-  /** 本地上游运行时依赖所在目录；提供时连同依赖闭包一起同步，而不是只带 pi-coding-agent 一个包 */
-  remoteLocalPiWorkspacePackagesPath: process.env.REMOTE_LOCAL_PI_WORKSPACE_PACKAGES_PATH ?? "",
-  /** Remote child MVP：直接通过 SSH 启动远端 pi --mode rpc，而不是本地 CLI 或 sandbox bridge */
+  /** Remote child MVP：直接通过 SSH 启动远端 pi --mode rpc，而不是本地 CLI */
   remoteChildEnabled: process.env.REMOTE_CHILD_ENABLED === "true",
   /** Remote child 工作目录；默认复用 REMOTE_PROJECT_PATH */
   remoteChildProjectPath:

@@ -1,6 +1,4 @@
 import { existsSync, readFileSync } from "fs";
-
-import * as path from "path";
 import type { RPCServer } from "@dyyz1993/rpc-core";
 import type {
   AgentEvent,
@@ -109,13 +107,6 @@ import {
   resolveActiveRuntimeSelection,
 } from "./remote-runtime-selection";
 import { ionCapabilities } from "./ion-backend/capability";
-
-// 沙箱模式
-import { SandboxManager } from "../../sandbox/sandbox-manager";
-import { SandboxBoxProvider } from "../../sandbox/providers/sandbox-box";
-import { RemoteSshProvider } from "../../sandbox/providers/ssh";
-import type { ISandboxProvider } from "../../sandbox/types";
-import { SandboxRpcClient } from "../../sandbox/sandbox-rpc-client";
 
 type McpServerInfo = Awaited<ReturnType<RpcClientInstance["getMcpServers"]>>[number];
 
@@ -252,86 +243,10 @@ interface ManagedClient {
 
 import type { AgentProcessInfo } from "../modules/agent";
 
-// 全局沙箱管理器（在 sandbox 模式下初始化）
-let globalSandboxManager: SandboxManager | null = null;
-
-export function initSandboxManager(projectsRoot: string): SandboxManager {
-  let provider: ISandboxProvider;
-  const providerType = config.sandboxProvider ?? "local";
-
-  if (providerType === "sandbox-box") {
-    provider = new SandboxBoxProvider({
-      sshHost: config.sandboxBoxSshHost ?? "192.168.0.29",
-      sshPort: config.sandboxBoxSshPort ?? 2201,
-      sshUser: config.sandboxBoxSshUser ?? "root",
-      sshKeyPath: config.sandboxBoxSshKey ?? "~/.ssh/id_rsa",
-      sandboxPort: 3200,
-      bridgePort: 3101,
-      baseLocalPort: config.sandboxBasePort,
-      piCliPath: config.piCliPath,
-      projectSourcePath: projectsRoot,
-      modelsJsonPath: config.sandboxBoxModelsJson,
-      settingsJsonPath: config.sandboxBoxSettingsJson,
-      extensionsPath: config.sandboxBoxExtensionsPath,
-    });
-  } else if (providerType === "ssh") {
-    provider = new RemoteSshProvider({
-      target: config.remoteSshTarget,
-      port: config.remoteSshPort,
-      keyPath: config.remoteSshKey || undefined,
-      localBasePort: config.remoteLocalBasePort,
-      remoteBridgePort: config.remoteBridgePort,
-      remoteProjectPath: config.remoteProjectPath,
-      remoteAgentDir: config.remoteAgentDir,
-      remotePiCliPath: config.remotePiCliPath,
-      remoteNodePath: config.remoteNodePath,
-      remoteShell: config.remoteShell,
-      remotePiAgentDir: config.remotePiAgentDir || undefined,
-      childNodeOptions: config.remoteChildNodeOptions,
-      bootstrapPiPackage: config.remoteBootstrapPiPackage,
-      localPiPackagePath: path.resolve(config.remoteLocalPiPackagePath),
-      localWorkspacePackagesPath: config.remoteLocalPiWorkspacePackagesPath
-        ? path.resolve(config.remoteLocalPiWorkspacePackagesPath)
-        : undefined,
-    });
-  } else {
-    throw new Error(
-      `Unknown sandbox provider: ${providerType}. Supported providers: "sandbox-box", "ssh".`,
-    );
-  }
-
-  globalSandboxManager = new SandboxManager(provider, {
-    idleTimeoutMs: (config.sandboxIdleTimeout ?? 1800) * 1000,
-    gcIntervalMs: 60_000,
-    providerConfig: {
-      idleTimeout: `${config.sandboxIdleTimeout ?? 1800}s`,
-      enableInternet: true,
-    },
-  });
-
-  if (providerType === "sandbox-box" && provider instanceof SandboxBoxProvider) {
-    provider.cleanupStaleSandboxes([]).catch((err) => {
-      log.warn("startup sandbox cleanup failed (non-fatal)", { error: String(err) });
-    });
-  }
-
-  return globalSandboxManager;
-}
-
-export function getSandboxEndpoint(userId: string): string | null {
-  if (!globalSandboxManager) return null;
-  return globalSandboxManager.getEndpoint(userId) ?? null;
-}
-
-export function getSandboxManager(): SandboxManager | null {
-  return globalSandboxManager;
-}
-
 async function createRpcClient(
   cliPath: string,
   cwd: string,
   sessionPath: string | undefined,
-  userId?: string,
   excludeLsp = false,
   extraEnv?: Record<string, string>,
 ): Promise<{
@@ -360,17 +275,6 @@ async function createRpcClient(
   }
 
   const runtime = await resolveActiveRuntimeSelection(cwd);
-
-  // 沙箱模式：通过 SandboxRpcClient 转发到沙箱容器（分支位置与语义不变；
-  // 沙箱内安装的上游包见 sandbox-box provider）。
-  if (runtime.kind === "local" && config.sandboxEnabled && globalSandboxManager && userId) {
-    const sandbox = await globalSandboxManager.getOrCreate(userId);
-    const client = new SandboxRpcClient(sandbox.endpoint) as unknown as RpcClientInstance;
-    const t1 = performance.now();
-    const timings = { dynamicImport: Math.round(t1 - t0), construct: 0 };
-    perfLog.info("[createRpcClient] sandbox mode", { userId, endpoint: sandbox.endpoint });
-    return { client, timings };
-  }
 
   // remote-agent-child：上游 CLI 跑在远端主机（ssh 启动命令模板 + -R 桥转发 +
   // 远端 bootstrap + 会话镜像），装配集中在 upstream-remote-child.ts。
@@ -563,8 +467,8 @@ export class AgentProcessManager {
     }
   }
 
-  private getPoolKey(projectPath: string, userId?: string): string {
-    return makeProcessPoolKey(projectPath, userId, config.sandboxEnabled);
+  private getPoolKey(projectPath: string): string {
+    return makeProcessPoolKey(projectPath);
   }
 
   /**
@@ -573,13 +477,10 @@ export class AgentProcessManager {
    * never blocks the current start. Safe to call repeatedly: deduped per
    * poolKey while a spawn is in flight or a warm entry already exists.
    */
-  preforkForProject(projectPath: string, userId?: string): void {
+  preforkForProject(projectPath: string): void {
     if (!config.piCliPath) return;
     if (!config.warmProcessPoolEnabled) return;
-    // Sandbox/user-pool keys have their own lifecycle; keep the warm pool
-    // only for plain project sessions.
-    if (config.sandboxEnabled) return;
-    const poolKey = this.getPoolKey(projectPath, userId);
+    const poolKey = this.getPoolKey(projectPath);
     if (this.warmPending.has(poolKey)) return;
     const existing = this.warmPool.get(poolKey);
     if (existing && existing.some((e) => e.cwd === projectPath)) return;
@@ -587,16 +488,9 @@ export class AgentProcessManager {
     this.warmPending.add(poolKey);
     void (async () => {
       try {
-        const { client, pid } = await createRpcClient(
-          config.piCliPath,
-          projectPath,
-          "",
-          undefined,
-          false,
-          {
-            PI_WARM_STANDBY: "1",
-          },
-        );
+        const { client, pid } = await createRpcClient(config.piCliPath, projectPath, "", false, {
+          PI_WARM_STANDBY: "1",
+        });
         const managed = {
           client,
           info: {
@@ -804,11 +698,9 @@ export class AgentProcessManager {
     this.messageReader = new SessionMessageReader({
       getActiveManaged: (sessionId) => this.getActiveManaged(sessionId) ?? undefined,
       resolveSessionPath: (sessionId) => this.resolveSessionPath(sessionId),
-      _getSandboxUserId: (sessionId) => this._getSandboxUserId(sessionId) ?? undefined,
       sessionPaths: this.sessionPaths,
       sessionProjectPaths: this.sessionProjectPaths,
       clients: this.clients,
-      getSandboxManager: () => globalSandboxManager,
       leafIds: this.leafIds,
     });
     this.eventHandler = new AgentEventHandler({
@@ -957,7 +849,7 @@ export class AgentProcessManager {
     sessionId: string,
     projectPath: string,
     sessionPath: string,
-    options?: { forceNewProcess?: boolean; userId?: string; delegateParentSessionId?: string },
+    options?: { forceNewProcess?: boolean; delegateParentSessionId?: string },
   ): Promise<AgentStartResult> {
     const inFlightStart = this._startPromises.get(sessionId);
     if (inFlightStart) {
@@ -986,7 +878,7 @@ export class AgentProcessManager {
     sessionId: string,
     projectPath: string,
     sessionPath: string,
-    options?: { forceNewProcess?: boolean; userId?: string; delegateParentSessionId?: string },
+    options?: { forceNewProcess?: boolean; delegateParentSessionId?: string },
   ): Promise<AgentStartResult> {
     const existing = this.clients.get(sessionId);
     const connectingStatus =
@@ -1010,17 +902,17 @@ export class AgentProcessManager {
       processByCwd: this.processByCwd,
       sessionPaths: this.sessionPaths,
       sessionProjectPaths: this.sessionProjectPaths,
-      getPoolKey: (p, u) => this.getPoolKey(p, u),
+      getPoolKey: (p) => this.getPoolKey(p),
       evictLRU: (k) => this.evictLRU(k),
       addToPool: (k, m) => this.addToPool(k, m),
       takeWarmProcess: (k, p) => takeWarmProcess(this.warmPool, k, p),
-      // NOTE: createRpcClient's 5th parameter is excludeLsp, NOT a
+      // NOTE: createRpcClient's 4th parameter is excludeLsp, NOT a
       // restart-process flag. forceNewProcess callers (fork dialog,
       // coordinator delegates, subagent focus) therefore spawn WITHOUT LSP —
       // long-standing behavior, kept intentionally. It does not kill an
       // existing process; same-session dedup is handled by _startPromises.
-      createRpcClient: (cliPath, cwd, sp, userId) =>
-        createRpcClient(cliPath, cwd, sp, userId, options?.forceNewProcess === true),
+      createRpcClient: (cliPath, cwd, sp) =>
+        createRpcClient(cliPath, cwd, sp, options?.forceNewProcess === true),
       registerAgentChannels: (args) => registerAgentChannels(args),
       handleEvent: (sid, event) => this.handleEvent(sid, event),
       handleCoordinatorCall: (sid, data, channelName) =>
@@ -1043,7 +935,7 @@ export class AgentProcessManager {
     // A start consumed (or lacked) a warm process — refill the pool in the
     // background so the next session start finds one ready.
     if (result.status === "started" && !options?.forceNewProcess) {
-      this.preforkForProject(projectPath, options?.userId);
+      this.preforkForProject(projectPath);
     }
     const persistedAgent = options?.delegateParentSessionId
       ? null
@@ -1226,7 +1118,7 @@ export class AgentProcessManager {
       subagentSyncChildren: this.coordinatorHandler.subagentSyncChildren,
       syncDelegateLastText: this.coordinatorHandler.syncDelegateLastText,
       leafIds: this.leafIds,
-      getPoolKey: (cwd, userId) => this.getPoolKey(cwd, userId),
+      getPoolKey: (cwd) => this.getPoolKey(cwd),
       removeFromPool: (k, m) => this.removeFromPool(k, m),
       stopChild: (sid) => this.stop(sid),
       emitAgentEvent: (sid, event) => this.emitAgentEvent(sid, event),
@@ -1292,36 +1184,9 @@ export class AgentProcessManager {
       sessionProjectPaths: this.sessionProjectPaths,
       sessionPaths: this.sessionPaths,
       findSessionById,
-      sandboxEnabled: config.sandboxEnabled,
-      getSandboxUserId: (sid) => this._getSandboxUserId(sid),
-      start: (sid, projectPath, sessionPath, options) =>
-        this.start(sid, projectPath, sessionPath, {
-          forceNewProcess: false,
-          userId: options.userId,
-        }),
+      start: (sid, projectPath, sessionPath) =>
+        this.start(sid, projectPath, sessionPath, { forceNewProcess: false }),
     });
-  }
-
-  private _getSandboxUserId(sessionId: string): string | null {
-    if (!config.sandboxEnabled) return null;
-    for (const [key, pool] of this.processByCwd) {
-      for (const mc of pool) {
-        if (mc._activeSessionId === sessionId && key.includes("::")) {
-          return key.split("::")[1] ?? null;
-        }
-      }
-    }
-    for (const [, mc] of this.clients) {
-      if (mc._activeSessionId === sessionId) {
-        const projectPath = mc.info.projectPath;
-        for (const [key] of this.processByCwd) {
-          if (key.startsWith(`${projectPath}::`)) {
-            return key.split("::")[1] ?? null;
-          }
-        }
-      }
-    }
-    return null;
   }
 
   /**

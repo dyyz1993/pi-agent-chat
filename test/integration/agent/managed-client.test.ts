@@ -3,10 +3,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  ensureManagedClientOperation,
-  findSandboxUserIdForSession,
-} from "../../../src/shared/agent/agent-managed-client-operations";
+import { ensureManagedClientOperation } from "../../../src/shared/agent/agent-managed-client-operations";
 
 interface TestManagedClient {
   info: {
@@ -38,8 +35,6 @@ describe("agent managed client operations", () => {
         sessionProjectPaths: new Map(),
         sessionPaths: new Map(),
         findSessionById: vi.fn(),
-        sandboxEnabled: false,
-        getSandboxUserId: vi.fn(),
         start,
       }),
     ).resolves.toBe(managed);
@@ -67,8 +62,6 @@ describe("agent managed client operations", () => {
           projectPath: "/project",
           sessionPath: "/sessions/sess-1.jsonl",
         }),
-        sandboxEnabled: true,
-        getSandboxUserId: () => "sandbox-user",
         start,
       }),
     ).resolves.toBe(managed);
@@ -77,7 +70,6 @@ describe("agent managed client operations", () => {
     expect(sessionPaths.get("sess-1")).toBe("/sessions/sess-1.jsonl");
     expect(start).toHaveBeenCalledWith("sess-1", "/project", "/sessions/sess-1.jsonl", {
       forceNewProcess: false,
-      userId: "sandbox-user",
     });
   });
 
@@ -89,8 +81,6 @@ describe("agent managed client operations", () => {
         sessionProjectPaths: new Map(),
         sessionPaths: new Map(),
         findSessionById: vi.fn().mockResolvedValue(null),
-        sandboxEnabled: false,
-        getSandboxUserId: vi.fn(),
         start: vi.fn(),
       }),
     ).resolves.toBeNull();
@@ -102,32 +92,9 @@ describe("agent managed client operations", () => {
         sessionProjectPaths: new Map([["sess-1", "/project"]]),
         sessionPaths: new Map([["sess-1", "/sessions/sess-1.jsonl"]]),
         findSessionById: vi.fn(),
-        sandboxEnabled: false,
-        getSandboxUserId: vi.fn(),
         start: vi.fn().mockRejectedValue(new Error("start failed")),
       }),
     ).resolves.toBeNull();
-  });
-
-  it("finds sandbox user ids from process pool keys", () => {
-    const managed = makeManaged("sess-1", "/project");
-    expect(
-      findSandboxUserIdForSession({
-        sessionId: "sess-1",
-        sandboxEnabled: true,
-        processByCwd: new Map([["/project::user-1", new Set([managed])]]),
-        clients: new Map(),
-      }),
-    ).toBe("user-1");
-
-    expect(
-      findSandboxUserIdForSession({
-        sessionId: "sess-1",
-        sandboxEnabled: false,
-        processByCwd: new Map([["/project::user-1", new Set([managed])]]),
-        clients: new Map([["sess-1", managed]]),
-      }),
-    ).toBeNull();
   });
 
   describe("concurrent dedup", () => {
@@ -153,8 +120,6 @@ describe("agent managed client operations", () => {
             sessionProjectPaths: new Map([["sess-dedup", "/project"]]),
             sessionPaths: new Map([["sess-dedup", "/sessions/sess-dedup.jsonl"]]),
             findSessionById: vi.fn(),
-            sandboxEnabled: false,
-            getSandboxUserId: vi.fn(),
             start,
           }),
         ),
@@ -186,8 +151,6 @@ describe("agent managed client operations", () => {
           sessionProjectPaths: new Map([["sess-a", "/project-a"]]),
           sessionPaths: new Map([["sess-a", "/sessions/a.jsonl"]]),
           findSessionById: vi.fn(),
-          sandboxEnabled: false,
-          getSandboxUserId: vi.fn(),
           start,
         }),
         ensureManagedClientOperation({
@@ -196,8 +159,6 @@ describe("agent managed client operations", () => {
           sessionProjectPaths: new Map([["sess-b", "/project-b"]]),
           sessionPaths: new Map([["sess-b", "/sessions/b.jsonl"]]),
           findSessionById: vi.fn(),
-          sandboxEnabled: false,
-          getSandboxUserId: vi.fn(),
           start,
         }),
       ]);
@@ -228,8 +189,6 @@ describe("agent managed client operations", () => {
         sessionProjectPaths: new Map([["sess-retry", "/project"]]),
         sessionPaths: new Map([["sess-retry", "/sessions/retry.jsonl"]]),
         findSessionById: vi.fn(),
-        sandboxEnabled: false,
-        getSandboxUserId: vi.fn(),
         start,
       });
       expect(r1).toBeNull();
@@ -241,8 +200,6 @@ describe("agent managed client operations", () => {
         sessionProjectPaths: new Map([["sess-retry", "/project"]]),
         sessionPaths: new Map([["sess-retry", "/sessions/retry.jsonl"]]),
         findSessionById: vi.fn(),
-        sandboxEnabled: false,
-        getSandboxUserId: vi.fn(),
         start,
       });
       expect(r2).toBeTruthy();

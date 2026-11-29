@@ -11,7 +11,6 @@ import {
   readJsonlFromLine as readJsonlFromLineRaw,
   readJsonlTreeEntries,
   readJsonlFully,
-  parseJsonlFromText,
   type ParsedMessageEntry,
   type ParsedCustomEntry,
   type ParsedDeletionEntry,
@@ -70,18 +69,12 @@ interface ManagedClient {
   _activeSessionId: string;
 }
 
-interface SandboxManagerLike {
-  execInSandbox(userId: string, command: string): Promise<string>;
-}
-
 export interface SessionMessageReaderDeps {
   getActiveManaged: (sessionId: string) => ManagedClient | undefined;
   resolveSessionPath: (sessionId: string) => string;
-  _getSandboxUserId: (sessionId: string) => string | undefined;
   sessionPaths: Map<string, string>;
   sessionProjectPaths: Map<string, string>;
   clients: Map<string, ManagedClient>;
-  getSandboxManager: () => SandboxManagerLike | null;
   leafIds: Map<string, string | null>;
 }
 
@@ -405,75 +398,8 @@ export class SessionMessageReader {
       data: unknown;
       timestamp: number;
     }> = [];
-    const isSandboxSessionPath = resolvedSessionPath?.startsWith("/root/workspace/sessions/");
 
-    if (isSandboxSessionPath && !managed) {
-      const sandboxManager = this.deps.getSandboxManager();
-      if (sandboxManager) {
-        try {
-          const userId = this.deps._getSandboxUserId(sessionId);
-          if (userId) {
-            const raw = await sandboxManager.execInSandbox(userId, `cat ${resolvedSessionPath}`);
-            const lines = raw.split("\n");
-            for (const line of lines) {
-              if (!line.trim()) continue;
-              try {
-                const parsed = JSON.parse(line) as Record<string, unknown>;
-                if (parsed.type === "custom") {
-                  if (
-                    activePathIds &&
-                    typeof parsed.id === "string" &&
-                    !activePathIds.has(parsed.id)
-                  )
-                    continue;
-                  customEntries.push({
-                    id: (parsed.id as string) ?? `custom-${Date.now()}`,
-                    customType: (parsed.customType as string) ?? "unknown",
-                    data: parsed.data,
-                    timestamp: new Date(
-                      (parsed.timestamp as string | number | Date) ?? 0,
-                    ).getTime(),
-                  });
-                } else if (parsed.type === "compaction") {
-                  if (
-                    activePathIds &&
-                    typeof parsed.id === "string" &&
-                    !activePathIds.has(parsed.id)
-                  )
-                    continue;
-                  messages.push({
-                    id: parsed.id,
-                    role: "compactionSummary",
-                    summary: parsed.summary ?? "",
-                    tokensBefore: parsed.tokensBefore,
-                    timestamp: new Date(
-                      (parsed.timestamp as string | number | Date) ?? 0,
-                    ).getTime(),
-                  });
-                } else if (parsed.type === "message" && parsed.message) {
-                  if (
-                    activePathIds &&
-                    typeof parsed.id === "string" &&
-                    !activePathIds.has(parsed.id)
-                  )
-                    continue;
-                  messages.push(parsed.message);
-                }
-              } catch (err: unknown) {
-                log.debug("skipping malformed JSONL entry (sandbox getMessages)", {
-                  err: err instanceof Error ? err.message : String(err),
-                });
-              }
-            }
-          }
-        } catch (err: unknown) {
-          log.warn("Failed to read sandbox JSONL in getMessages", {
-            sessionPath: resolvedSessionPath,
-            err: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
-    } else if (resolvedSessionPath && existsSync(resolvedSessionPath)) {
+    if (resolvedSessionPath && existsSync(resolvedSessionPath)) {
       try {
         const { createReadStream } = await import("fs");
         const readline = await import("readline");
@@ -580,34 +506,8 @@ export class SessionMessageReader {
     // entry (incl. leaf_pointer). Used to recover the true active leaf when the
     // on-disk leaf_pointer is stale (rollback + continued chat scenario).
     let activeJsonlLeafId: string | null = null;
-    const isSandboxSessionPath = resolvedSessionPath?.startsWith("/root/workspace/sessions/");
 
-    if (isSandboxSessionPath) {
-      const sandboxManager = this.deps.getSandboxManager();
-      if (sandboxManager) {
-        try {
-          const userId = this.deps._getSandboxUserId(sessionId);
-          if (userId) {
-            const raw = await sandboxManager.execInSandbox(userId, `cat ${resolvedSessionPath}`);
-            const parsed = parseJsonlFromText(raw);
-            allMessages.push(...parsed.messages);
-            allCustomEntries.push(...parsed.customEntries);
-            allCompactionEntries.push(...parsed.compactionEntries);
-            allDeletionEntries.push(...parsed.deletionEntries);
-            for (const [k, v] of parsed.parentById) {
-              parentById.set(k, v);
-            }
-            lastJsonlLeafPointer = parsed.lastLeafPointer;
-            activeJsonlLeafId = parsed.activeJsonlLeafId;
-          }
-        } catch (err: unknown) {
-          log.warn("Failed to read sandbox JSONL", {
-            sessionPath: resolvedSessionPath,
-            err: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
-    } else if (resolvedSessionPath && existsSync(resolvedSessionPath)) {
+    if (resolvedSessionPath && existsSync(resolvedSessionPath)) {
       const cached = this.getSessionCache(sessionId, resolvedSessionPath);
 
       if (cached && !cached.needsIncremental) {

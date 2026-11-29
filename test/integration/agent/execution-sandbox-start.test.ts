@@ -37,7 +37,6 @@ vi.mock("../../../src/server-config", () => ({
   config: {
     piCliPath: "/bin/echo",
     piExtensionsDir: "/tmp/pi-agent-chat-test-missing-extensions",
-    sandboxEnabled: false,
   },
 }));
 

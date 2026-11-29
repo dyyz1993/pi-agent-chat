@@ -12,7 +12,7 @@
  * 全部是纯函数，单测钉住拼装形状；spawn 与进程编排由 UpstreamRpcClient 负责。
  */
 
-import { buildSshArgs, shQuote } from "../../../sandbox/providers/ssh";
+import { buildSshArgs, shQuote } from "../../../sandbox/ssh-args";
 
 /** 调用方提供的远端启动要素（app 侧远程项目 / env 选择的结果）。 */
 export interface UpstreamRemoteSshOptions {

@@ -14,7 +14,6 @@ bash "${PROJECT_ROOT}/scripts/build-server.sh"
 
 echo "📤 Step 2/4: Uploading bundles..."
 scp -P ${SSH_PORT} "${PROJECT_ROOT}/dist-server/server.js" ${SERVER}:${REMOTE_DIR}/server.js
-scp -P ${SSH_PORT} "${PROJECT_ROOT}/dist-server/sandbox-agent.js" ${SERVER}:${REMOTE_DIR}/dist-server/sandbox-agent.js
 
 echo "📤 Step 3/4: Uploading frontend..."
 ssh -p ${SSH_PORT} ${SERVER} "rm -rf ${REMOTE_DIR}/dist"

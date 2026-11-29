@@ -61,48 +61,6 @@
       "reason": "Existing status panel display path. Replace with getPiAgentDir() metadata source in status cleanup."
     },
     {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "mkdir -p /root/.pi/agent",
-      "reason": "Sandbox container internal runtime path. Needs explicit sandbox path contract before migration."
-    },
-    {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "/root/.pi/agent/models.json",
-      "reason": "Sandbox container internal runtime path. Needs explicit sandbox path contract before migration."
-    },
-    {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "/root/.pi/agent/settings.json",
-      "reason": "Sandbox container internal runtime path. Needs explicit sandbox path contract before migration."
-    },
-    {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "/root/.pi/agent/extensions",
-      "reason": "Sandbox container internal runtime path. Needs explicit sandbox path contract before migration."
-    },
-    {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "/root/.pi/agent/memory",
-      "reason": "Sandbox container internal memory sync path. Needs explicit sandbox memory policy before migration."
-    },
-    {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "tar cf - -C /root/.pi/agent memory",
-      "reason": "Sandbox container internal memory backup path. Needs explicit sandbox memory policy before migration."
-    },
-    {
-      "ruleId": "hardcoded-pi-agent-root",
-      "file": "src/sandbox/providers/sandbox-box.ts",
-      "excerptIncludes": "tar xf - -C /root/.pi/agent",
-      "reason": "Sandbox container internal memory restore path. Needs explicit sandbox memory policy before migration."
-    },
-    {
       "ruleId": "hardcoded-agents-dir",
       "file": "src/sandbox/remote-resource-sync.ts",
       "excerptIncludes": "join(homedir(), \".agents\", \"skills\")",

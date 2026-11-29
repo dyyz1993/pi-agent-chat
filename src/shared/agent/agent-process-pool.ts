@@ -15,12 +15,9 @@ export interface EvictionCandidate<T extends ProcessPoolEntry> {
   totalProcesses: number;
 }
 
-export function makeProcessPoolKey(
-  projectPath: string,
-  userId: string | undefined,
-  sandboxEnabled: boolean,
-): string {
-  return sandboxEnabled && userId ? `${projectPath}::${userId}` : projectPath;
+/** 进程池按项目路径分桶（fork 时代的 `<projectPath>::<userId>` 沙箱分桶已随沙箱子系统移除）。 */
+export function makeProcessPoolKey(projectPath: string): string {
+  return projectPath;
 }
 
 export function addToProcessPool<T>(pools: Map<string, Set<T>>, poolKey: string, managed: T): void {

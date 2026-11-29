@@ -35,7 +35,7 @@ disallowedTools: []
 - **产品功能全部来自仓库根 `extensions/`**：fork 时代的产品扩展 + 权限运行时已全部迁入（每个扩展目录带 `MIGRATION.md`）。app 以 `node <cli> --mode rpc -ne -e extensions/<name>/index.ts` 加载（`-ne` 关闭默认发现）；用户扩展在 `~/.pi/agent/extensions/`。下划线目录是内部模块、不参与扩展发现：`_compat`（兼容层）、`_host`（fork-only RPC 宿主）、`_multi-compaction`（内置扩展，经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行）。
 - **app 侧引用边界**：类型只能经 `src/shared/agent/protocol/**`；运行时适配在 `src/shared/agent/upstream-backend/`（`PI_BACKEND` 联合只有 `"upstream" | "ion"`，默认 upstream；历史值 `"pi"` 是非法值，启动即抛错）。
 - **CLI 路径**：`PI_CLI_PATH` 是可选覆盖；缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）。
-- **升级运行时**：改 `package.json` 里四个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/capture-rpc.mjs` + `diff-captures.mjs` 对比 RPC 形状 → 确认变化后改适配层。升级时还要同步两处写死的版本：`release.yml` 的 web-deps 隔离安装版本、`scripts/remote-bootstrap.sh` 的 `REMOTE_PI_VERSION` 默认值。
+- **升级运行时**：改 `package.json` 里四个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/capture-rpc.mjs` + `diff-captures.mjs` 对比 RPC 形状 → 确认变化后改适配层。升级时还要同步一处写死的版本：`release.yml` 的 web-deps 隔离安装版本。
 
 ## 扩展包与桥（fd 3）
 
@@ -130,7 +130,7 @@ frontmatter 只用 `extensions/_host/agents.ts` 的 `KNOWN_FIELDS` 支持的字�
 
 ## App / Preview / Proxy
 
-`pi-agent-chat` 的 server 配置来自项目 `.env` 和 `src/server-config.ts`：`PORT`、`PI_BACKEND`（`upstream`|`ion`）、`PI_CLI_PATH`（可选覆盖）、`PROXY_API_URL`、`PROXY_PUBLIC_DOMAIN`、`SANDBOX_PROVIDER`、`REMOTE_*`/`SANDBOX_*`。Preview 本地/LAN URL 在前端 `src/mainview/lib/proxy.ts` 转换成 `/__proxy__/host:port/path`，后端 `src/gateway/proxy-routes.ts` 注册跳转；代理只有在配置了 `PROXY_API_URL`/`PROXY_PUBLIC_DOMAIN` 且用户启用偏好时才 active。
+`pi-agent-chat` 的 server 配置来自项目 `.env` 和 `src/server-config.ts`：`PORT`、`PI_BACKEND`（`upstream`|`ion`）、`PI_CLI_PATH`（可选覆盖）、`PROXY_API_URL`、`PROXY_PUBLIC_DOMAIN`、`REMOTE_*`（Standard SSH / remote child）。fork 时代的 `SANDBOX_*` 沙箱配置已随沙箱子系统移除（2026-11-29），多用户部署没有进程级隔离。Preview 本地/LAN URL 在前端 `src/mainview/lib/proxy.ts` 转换成 `/__proxy__/host:port/path`，后端 `src/gateway/proxy-routes.ts` 注册跳转；代理只有在配置了 `PROXY_API_URL`/`PROXY_PUBLIC_DOMAIN` 且用户启用偏好时才 active。
 
 ## 视觉识别路由
 

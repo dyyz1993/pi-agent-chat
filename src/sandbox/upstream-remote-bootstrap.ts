@@ -32,7 +32,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { buildScpArgs, buildSshArgs, shQuote, shRemotePath } from "./providers/ssh";
+import { buildScpArgs, buildSshArgs, shQuote, shRemotePath } from "./ssh-args";
 
 /** upstream engines（package.json）要求的最低 node 版本。 */
 export const UPSTREAM_MIN_NODE_VERSION = "22.19.0";

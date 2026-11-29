@@ -1094,7 +1094,7 @@ export class IonRpcClient {
     notImplemented("onRemoteToolCall");
   }
   promoteQueuedFollowUp(): Promise<void> {
-    return Promise.resolve(); // 可选方法（SandboxRpcClient 也未实现）
+    return Promise.resolve(); // 可选方法，ion 后端不提供
   }
 }
 

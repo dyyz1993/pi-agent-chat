@@ -8,7 +8,6 @@ import type { LearningCandidate, LearningRun, LearningSnapshot } from "../module
 import { createLogger } from "../lib/logger";
 import { classifyAgentEndOutcome } from "./agent-end-outcome";
 import { notifyAgentEnd, notifyApprovalRequest } from "./agent-end-notifier";
-import { config } from "../../server-config";
 import { classifyExtensionUiRequest } from "./agent-event-lifecycle";
 import { createMemoryBroadcast } from "./agent-channel-state";
 import type { DelegateReplyMetadata, DelegateReplyMode } from "./coordinator-delegate-utils";
@@ -258,19 +257,6 @@ export class AgentEventHandler {
               this.deps.leafIds.set(sessionId, treeResult.leafId);
             }
           })
-          .catch(() => {});
-      }
-
-      if (config.sandboxEnabled && managed.info.projectPath) {
-        this.deps
-          .broadcastEvent(
-            "file.changed",
-            {
-              changedPath: managed.info.projectPath,
-              type: "create",
-            },
-            { sessionId },
-          )
           .catch(() => {});
       }
 

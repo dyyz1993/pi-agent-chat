@@ -211,24 +211,6 @@ export function appendFullJsonlEntry(
   }
 }
 
-async function appendJsonlFromText(
-  text: string,
-  onParsed: (parsed: Record<string, unknown>) => void,
-  debugLabel: string,
-): Promise<void> {
-  const lines = text.split("\n");
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    try {
-      onParsed(JSON.parse(line) as Record<string, unknown>);
-    } catch (err: unknown) {
-      log.debug(`skipping malformed JSONL entry (${debugLabel})`, {
-        err: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-}
-
 async function appendJsonlFromFile(
   sessionPath: string,
   onParsed: (parsed: Record<string, unknown>) => void,
@@ -298,32 +280,18 @@ function cacheDataFromAccumulator(
 
 export async function readFullJsonlAccumulator(options: {
   sessionPath: string;
-  readSandboxFile?: (sessionPath: string) => Promise<string>;
 }): Promise<FullMessageAccumulator> {
   const accumulator = createFullMessageAccumulator();
-  const isSandboxSessionPath = options.sessionPath.startsWith("/root/workspace/sessions/");
 
   try {
-    if (isSandboxSessionPath && options.readSandboxFile) {
-      const raw = await options.readSandboxFile(options.sessionPath);
-      await appendJsonlFromText(
-        raw,
-        (parsed) => appendFullJsonlEntry(parsed, accumulator),
-        "sandbox",
-      );
-    } else {
-      await appendJsonlFromFile(options.sessionPath, (parsed) =>
-        appendFullJsonlEntry(parsed, accumulator),
-      );
-    }
-  } catch (err: unknown) {
-    log.warn(
-      isSandboxSessionPath ? "Failed to read sandbox JSONL" : "Failed to read entries from JSONL",
-      {
-        sessionPath: options.sessionPath,
-        err: err instanceof Error ? err.message : String(err),
-      },
+    await appendJsonlFromFile(options.sessionPath, (parsed) =>
+      appendFullJsonlEntry(parsed, accumulator),
     );
+  } catch (err: unknown) {
+    log.warn("Failed to read entries from JSONL", {
+      sessionPath: options.sessionPath,
+      err: err instanceof Error ? err.message : String(err),
+    });
   }
 
   return accumulator;
@@ -332,16 +300,11 @@ export async function readFullJsonlAccumulator(options: {
 export async function readFullJsonlAccumulatorCached(options: {
   sessionId: string;
   sessionPath: string;
-  readSandboxFile?: (sessionPath: string) => Promise<string>;
   getCache?: (sessionId: string, sessionPath: string) => SessionCacheHit | null;
   setCache?: (sessionId: string, sessionPath: string, data: SessionCacheData) => void;
 }): Promise<FullMessageAccumulator> {
-  const isSandboxSessionPath = options.sessionPath.startsWith("/root/workspace/sessions/");
-  if (isSandboxSessionPath || !options.getCache || !options.setCache) {
-    return readFullJsonlAccumulator({
-      sessionPath: options.sessionPath,
-      readSandboxFile: options.readSandboxFile,
-    });
+  if (!options.getCache || !options.setCache) {
+    return readFullJsonlAccumulator({ sessionPath: options.sessionPath });
   }
 
   const t0 = Date.now();
@@ -394,9 +357,7 @@ export async function appendUiJsonlEntriesFromPath(options: {
   customEntries: UiCustomEntry[];
   activePathIds: Set<string> | null;
   includeMessages: boolean;
-  readSandboxFile?: (sessionPath: string) => Promise<string>;
 }): Promise<void> {
-  const isSandboxSessionPath = options.sessionPath.startsWith("/root/workspace/sessions/");
   const appendParsed = (parsed: Record<string, unknown>) =>
     appendUiJsonlEntry({
       parsed,
@@ -407,22 +368,12 @@ export async function appendUiJsonlEntriesFromPath(options: {
     });
 
   try {
-    if (isSandboxSessionPath && options.readSandboxFile) {
-      const raw = await options.readSandboxFile(options.sessionPath);
-      await appendJsonlFromText(raw, appendParsed, "sandbox getMessages");
-    } else {
-      await appendJsonlFromFile(options.sessionPath, appendParsed);
-    }
+    await appendJsonlFromFile(options.sessionPath, appendParsed);
   } catch (err: unknown) {
-    log.warn(
-      isSandboxSessionPath
-        ? "Failed to read sandbox JSONL in getMessages"
-        : "Failed to read entries from JSONL",
-      {
-        sessionPath: options.sessionPath,
-        err: err instanceof Error ? err.message : String(err),
-      },
-    );
+    log.warn("Failed to read entries from JSONL", {
+      sessionPath: options.sessionPath,
+      err: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 

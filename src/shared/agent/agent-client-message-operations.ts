@@ -287,7 +287,6 @@ export async function getFullMessagesOperation<TManaged extends ManagedFullMessa
   getActiveManaged: (sessionId: string) => TManaged | null;
   resolveSessionPath: (sessionId: string) => string;
   leafIds: Map<string, string | null>;
-  readSandboxFile?: (pathToRead: string) => Promise<string>;
   getSessionCache?: (sessionId: string, sessionPath: string) => SessionCacheHit | null;
   setSessionCache?: (sessionId: string, sessionPath: string, data: SessionCacheData) => void;
 }): Promise<{
@@ -309,7 +308,6 @@ export async function getFullMessagesOperation<TManaged extends ManagedFullMessa
   const accumulator = await readFullJsonlAccumulatorCached({
     sessionId: options.sessionId,
     sessionPath: resolvedSessionPath,
-    readSandboxFile: options.readSandboxFile,
     getCache: options.getSessionCache,
     setCache: options.setSessionCache,
   });
@@ -508,7 +506,6 @@ export async function getMessageNavPageOperation<
   getActiveManaged: (sessionId: string) => TManaged | null;
   resolveSessionPath: (sessionId: string) => string;
   leafIds: Map<string, string | null>;
-  readSandboxFile?: (pathToRead: string) => Promise<string>;
   getSessionCache?: (sessionId: string, sessionPath: string) => SessionCacheHit | null;
   setSessionCache?: (sessionId: string, sessionPath: string, data: SessionCacheData) => void;
 }): Promise<{
@@ -528,7 +525,6 @@ export async function getMessageNavPageOperation<
   const accumulator = await readFullJsonlAccumulatorCached({
     sessionId: options.sessionId,
     sessionPath: resolvedSessionPath,
-    readSandboxFile: options.readSandboxFile,
     getCache: options.getSessionCache,
     setCache: options.setSessionCache,
   });
@@ -580,7 +576,6 @@ export async function getFullMessagesAroundOperation<
   getActiveManaged: (sessionId: string) => TManaged | null;
   resolveSessionPath: (sessionId: string) => string;
   leafIds: Map<string, string | null>;
-  readSandboxFile?: (pathToRead: string) => Promise<string>;
   getSessionCache?: (sessionId: string, sessionPath: string) => SessionCacheHit | null;
   setSessionCache?: (sessionId: string, sessionPath: string, data: SessionCacheData) => void;
 }): Promise<{
@@ -604,7 +599,6 @@ export async function getFullMessagesAroundOperation<
   const accumulator = await readFullJsonlAccumulatorCached({
     sessionId: options.sessionId,
     sessionPath: resolvedSessionPath,
-    readSandboxFile: options.readSandboxFile,
     getCache: options.getSessionCache,
     setCache: options.setSessionCache,
   });
@@ -665,7 +659,6 @@ export async function getMessagesOperation<TManaged extends ManagedFullMessagesL
     leafId: string | null,
   ) => unknown[];
   leafIds: Map<string, string | null>;
-  readSandboxFile?: (pathToRead: string) => Promise<string>;
 }): Promise<{
   messages: AgentMessageForUI[];
   customEntries: UiCustomEntry[];
@@ -720,7 +713,6 @@ export async function getMessagesOperation<TManaged extends ManagedFullMessagesL
     customEntries,
     activePathIds,
     includeMessages: !managed,
-    readSandboxFile: !managed ? options.readSandboxFile : undefined,
   });
 
   return { messages: messages as AgentMessageForUI[], customEntries };

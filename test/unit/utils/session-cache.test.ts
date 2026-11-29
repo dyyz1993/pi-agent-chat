@@ -76,11 +76,9 @@ describe("SessionMessageReader cache", () => {
     deps = {
       getActiveManaged: vi.fn().mockReturnValue(undefined),
       resolveSessionPath: vi.fn((sid: string) => join(tmpDir, `${sid}.jsonl`)),
-      _getSandboxUserId: vi.fn().mockReturnValue(undefined),
       sessionPaths: new Map(),
       sessionProjectPaths: new Map(),
       clients: new Map(),
-      getSandboxManager: vi.fn().mockReturnValue(null),
       leafIds: new Map(),
     };
     reader = new SessionMessageReader(deps);

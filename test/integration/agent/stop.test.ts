@@ -65,7 +65,7 @@ describe("stopAgentClientOperation", () => {
   });
 
   it("stops the client, records leaf state, clears delegate tracking, and removes pool entries", async () => {
-    const managed = makeManaged({ activeSessionId: "sandbox-user" });
+    const managed = makeManaged({ activeSessionId: "sess-1" });
     const clients = new Map([["sess-1", managed]]);
     const parentChildMap = new Map([["sess-1", new Set(["child-1"])]]);
     const delegateCreatedAt = new Map([["sess-1", 1000]]);
@@ -106,7 +106,7 @@ describe("stopAgentClientOperation", () => {
         subagentSyncChildren,
         syncDelegateLastText,
         leafIds,
-        getPoolKey: (cwd, userId) => (userId ? `${cwd}::${userId}` : cwd),
+        getPoolKey: (cwd) => cwd,
         removeFromPool,
         stopChild,
         emitAgentEvent,
@@ -138,7 +138,7 @@ describe("stopAgentClientOperation", () => {
     expect(managed.client.stop).toHaveBeenCalled();
     expect(clients.has("sess-1")).toBe(false);
     expect(removeFromPool).toHaveBeenCalledWith("/project", managed);
-    expect(removeFromPool).toHaveBeenCalledWith("/project::sandbox-user", managed);
+    expect(removeFromPool).toHaveBeenCalledTimes(1);
     expect(deleteLspState).toHaveBeenCalledWith("sess-1");
     expect(clearSessionCache).toHaveBeenCalledWith("sess-1");
   });

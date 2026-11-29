@@ -15,8 +15,6 @@ module.exports = {
         NODE_ENV: "production",
         PORT: process.env.PORT || "3100",
         AUTH_TOKEN: process.env.AUTH_TOKEN || "",
-        PI_CLI_PATH: process.env.PI_CLI_PATH || "/usr/bin/pi",
-        SANDBOX_ENABLED: process.env.SANDBOX_ENABLED || "false",
         LOG_DIR: process.env.LOG_DIR || "./logs",
       },
       error_file: "./logs/err.log",

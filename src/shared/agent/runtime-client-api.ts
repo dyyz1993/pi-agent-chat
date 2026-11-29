@@ -12,8 +12,8 @@
  * 实现方：
  *  - upstream 后端（默认）：UpstreamRpcClient implements RuntimeClientAPI（fork-only
  *    方法显式抛 not implemented）；
- *  - ion 后端 / 沙箱：ion-rpc-client.ts / sandbox-rpc-client.ts 以本接口为
- *    目标类型。
+ *  - ion 后端：ion-rpc-client.ts 以本接口为目标类型（fork 时代的沙箱
+ *    sandbox-rpc-client.ts 已移除）。
  *
  * 声明来源：fork 0.78 `dist/modes/rpc/rpc-client.d.ts`、`rpc-client-types.d.ts`、
  * `rpc-types.d.ts`。上游差异（行为级）不在本文件处理——由 UpstreamRpcClient

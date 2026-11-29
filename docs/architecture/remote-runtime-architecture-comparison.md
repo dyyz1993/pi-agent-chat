@@ -191,12 +191,19 @@ Recommended defaults:
 
 ### Current Pi Mapping
 
+> **2026-11-29 更新**：本节是 fork 时代（fork RpcClient + 沙箱子系统）的映射记录，保留作历史对照。
+> 其中 `Server/attach style` 一行（`RemoteSshProvider` + 远端 `sandbox-agent.js` 桥、`SandboxRpcClient`）属于
+> fork 时代的沙箱子系统，已整体删除，从未在上游后端上接通过。`Claude-style ssh` 一行现在指上游后端的
+> `remote-agent-child`：`UpstreamRpcClient` 的 remoteSsh 传输 + `src/sandbox/upstream-remote-bootstrap.ts`
+> 上传上游 npm 包（不再有单文件二进制）；另有 `ssh-command`（`extensions/remote-ssh`）。
+> 现行事实以 `AGENTS.md`「Remote runtime 架构参考」和 `docs/workflows/ssh-remote-runtime.md` 为准。
+
 The current implementation has two runnable remote shapes:
 
-| Target shape        | Current implementation                                                                       | Transport                                   | Status                                                                                                                      |
-| ------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Claude-style `ssh`  | `remote-agent-child` via `RpcClient.remoteSsh`                                               | SSH stdio JSONL                             | Runnable MVP. Single-file remote binary can be uploaded, started, and loaded with uploaded extensions.                      |
-| Server/attach style | `RemoteSshProvider` starts remote `sandbox-agent.js` and connects through a local SSH tunnel | HTTP `/rpc`, `/events`, `/fs/*` over tunnel | Runnable service-mode MVP. It is not yet a public standalone server with token/TLS; SSH owns deploy, lifecycle, and tunnel. |
+| Target shape        | Current implementation                                                                                | Transport                                           | Status                                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Claude-style `ssh`  | `remote-agent-child` via `UpstreamRpcClient` remoteSsh transport（fork 时代为 `RpcClient.remoteSsh`） | SSH stdio JSONL + `ssh -R` 反向转发的 TCP 桥        | Rebuilt on upstream; verified with a fake `ssh` transport only. Real-host acceptance pending. |
+| Server/attach style | （已移除 2026-11-29）`RemoteSshProvider` + remote `sandbox-agent.js` bridge over a local SSH tunnel   | HTTP `/rpc`, `/events`, `/fs/*` over tunnel（历史） | Fork-era sandbox subsystem; never wired to the upstream backend and deleted as a whole.       |
 
 `RemoteSshProvider` now allocates one remote bridge process per logical user
 connection. Each instance gets:
@@ -362,7 +369,7 @@ The current `ssh-command` fallback smoke verified:
   resource paths,
 - direct `pwd && hostname` over SSH still proves the selected remote identity.
 
-The current service/attach smoke verified:
+The current service/attach smoke verified (fork 时代记录；`RemoteSshProvider` 已于 2026-11-29 移除):
 
 - `RemoteSshProvider` starts two remote `sandbox-agent.js` bridge processes at
   the same time for `service-alpha` and `service-beta`,

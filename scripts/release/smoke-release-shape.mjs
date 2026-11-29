@@ -5,7 +5,7 @@
  * 让"产物形态"在本机就能验证：
  *
  *   pi-chat-web/
- *     server.js  sandbox-agent.js     ← build-server.sh 的 esbuild 产物
+ *     server.js                       ← build-server.sh 的 esbuild 产物
  *     dist/                           ← vite build（--with-frontend）
  *     extensions/                     ← 仓库根 extensions/（TS 源码，CLI 经 jiti 加载）
  *     node_modules/                   ← 只按 packaging/web-deps.package.json 安装
@@ -190,22 +190,17 @@ async function main() {
     mkdirSync(stage, { recursive: true });
     const esbuild = path.join(REPO_ROOT, "node_modules", ".bin", "esbuild");
     const externals = SERVER_BUNDLE_EXTERNALS.map((name) => `--external:${name}`);
-    for (const [entry, outfile] of [
-      ["src/server.ts", "server.js"],
-      ["src/sandbox/sandbox-agent.ts", "sandbox-agent.js"],
-    ]) {
-      run(esbuild, [
-        entry,
-        "--bundle",
-        "--platform=node",
-        "--format=esm",
-        "--tree-shaking=false",
-        `--outfile=${path.join(stage, outfile)}`,
-        ...externals,
-        ...(entry === "src/server.ts" ? [`--banner:js=${BANNER}`] : []),
-      ]);
-      ok(`built ${outfile}`, existsSync(path.join(stage, outfile)));
-    }
+    run(esbuild, [
+      "src/server.ts",
+      "--bundle",
+      "--platform=node",
+      "--format=esm",
+      "--tree-shaking=false",
+      `--outfile=${path.join(stage, "server.js")}`,
+      ...externals,
+      `--banner:js=${BANNER}`,
+    ]);
+    ok("built server.js", existsSync(path.join(stage, "server.js")));
     // 上游 CLI 包不能被内联进服务端 bundle：内联会把它的 CJS 依赖一起带进来，
     // 在 node 下启动即抛 "Dynamic require of "child_process" is not supported"。
     // 判据是 esbuild 给每个被打进来的模块留的注释头（app 源码里也有拼出来的

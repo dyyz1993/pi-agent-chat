@@ -8,17 +8,15 @@
  */
 
 import type { IncomingMessage, ServerResponse } from "http";
-import { request as httpRequest } from "http";
 import { createLogger } from "../shared/lib/logger";
 import { createProxyRegistrar } from "./proxy-register";
-import { resolveTokenUser, isValidToken } from "./auth";
+import { isValidToken } from "./auth";
 import {
   handleFsRoute,
   handleFileInfo,
   handleFileContent,
   handleFileUpload,
   handleFileDelete,
-  parseFsCookie,
 } from "./file-handlers";
 import { handleProxyRoute } from "./proxy-routes";
 import { handleDebugRoute } from "./debug-routes";
@@ -52,63 +50,12 @@ export interface HttpRouteDeps {
   };
   getWebSocketClientCount: () => number;
   broadcastEvent?: (event: Record<string, unknown>) => void;
-  sandboxEnabled?: boolean;
-  getSandboxPreviewEndpoint?: (userId: string) => Promise<string | null>;
 }
 
 export function createHttpHandler(
   deps: HttpRouteDeps,
 ): (req: IncomingMessage, res: ServerResponse) => void {
-  const {
-    config: cfg,
-    getWebSocketClientCount,
-    broadcastEvent,
-    sandboxEnabled,
-    getSandboxPreviewEndpoint,
-  } = deps;
-
-  function proxyToSandbox(
-    previewUrl: string,
-    sandboxPath: string,
-    req: IncomingMessage,
-    res: ServerResponse,
-  ): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const targetUrl = `${previewUrl}/raw${sandboxPath.startsWith("/") ? sandboxPath : "/" + sandboxPath}`;
-      const proxyReq = httpRequest(
-        targetUrl,
-        { method: req.method ?? "GET", headers: req.headers },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers as Record<string, string>);
-          proxyRes.pipe(res);
-          proxyRes.on("end", resolve);
-          proxyRes.on("error", reject);
-        },
-      );
-      proxyReq.on("error", reject);
-      req.pipe(proxyReq);
-    });
-  }
-
-  function extractUserId(req: IncomingMessage): string | undefined {
-    const url = req.url ? new URL(req.url, "http://localhost") : null;
-    const queryToken = url?.searchParams.get("token");
-    if (queryToken) {
-      const uid = resolveTokenUser(queryToken);
-      if (uid) return uid;
-    }
-    const cookieToken = parseFsCookie(req);
-    if (cookieToken) {
-      const uid = resolveTokenUser(cookieToken);
-      if (uid) return uid;
-    }
-    const auth = req.headers["authorization"];
-    if (typeof auth === "string" && auth.startsWith("Bearer ")) {
-      const uid = resolveTokenUser(auth.slice(7));
-      if (uid) return uid;
-    }
-    return undefined;
-  }
+  const { config: cfg, getWebSocketClientCount, broadcastEvent } = deps;
 
   const proxyRegistrar =
     cfg.proxyApiUrl && cfg.proxyPublicDomain
@@ -154,26 +101,6 @@ export function createHttpHandler(
 
     // 文件服务（干净路径，支持 HTML 相对资源）: GET /fs/{path}
     if (url.pathname.startsWith("/fs/")) {
-      if (sandboxEnabled && getSandboxPreviewEndpoint) {
-        const userId = extractUserId(req);
-        if (userId) {
-          const previewUrl = await getSandboxPreviewEndpoint(userId);
-          if (previewUrl) {
-            const filePath = url.pathname.slice(4);
-            if (filePath) {
-              try {
-                await proxyToSandbox(previewUrl, decodeURIComponent(filePath), req, res);
-                return;
-              } catch (err) {
-                log.warn("Sandbox proxy failed, falling back to local", {
-                  filePath,
-                  error: String(err),
-                });
-              }
-            }
-          }
-        }
-      }
       await handleFsRoute(url, req, res, cfg.authToken);
       return;
     }
@@ -193,32 +120,6 @@ export function createHttpHandler(
       if (url.pathname === "/file/delete" && req.method === "POST") {
         await handleFileDelete(req, url.searchParams.get("path"), res);
         return;
-      }
-      if (sandboxEnabled && getSandboxPreviewEndpoint) {
-        const userId = extractUserId(req);
-        log.info("[sandbox-file] checking", {
-          sandboxEnabled,
-          hasEndpoint: !!getSandboxPreviewEndpoint,
-          userId,
-          path: url.pathname,
-        });
-        if (userId) {
-          const previewUrl = await getSandboxPreviewEndpoint(userId);
-          if (previewUrl) {
-            const encodedPath = url.pathname.slice(6);
-            if (encodedPath) {
-              try {
-                await proxyToSandbox(previewUrl, decodeURIComponent(encodedPath), req, res);
-                return;
-              } catch (err) {
-                log.warn("Sandbox proxy failed, falling back to local", {
-                  path: encodedPath,
-                  error: String(err),
-                });
-              }
-            }
-          }
-        }
       }
       await handleFileContent(url.pathname.slice(6), req, res);
       return;

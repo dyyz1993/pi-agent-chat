@@ -65,7 +65,6 @@ function makeOptions(overrides: {
     syncDelegateResolvers: new Map<string, SyncDelegateResolver>(),
     subagentSyncChildren: new Map<string, string>(),
     syncDelegateLastText: new Map<string, string>(),
-    sandboxEnabled: false,
     broadcastEvent: overrides.broadcastEvent ?? vi.fn().mockResolvedValue(undefined),
     broadcastSessionStatus: vi.fn(),
     emitAgentEvent: overrides.emitAgentEvent ?? vi.fn().mockResolvedValue(undefined),

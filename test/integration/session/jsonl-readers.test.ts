@@ -110,7 +110,17 @@ describe("session jsonl message readers", () => {
     });
   });
 
-  it("reads UI entries through sandbox reader when sandbox path is used", async () => {
+  it("reads UI entries and messages from the session file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-jsonl-ui-entries-"));
+    const sessionPath = join(dir, "session.jsonl");
+    writeFileSync(
+      sessionPath,
+      [
+        JSON.stringify({ type: "message", id: "u1", parentId: null, message: { role: "user" } }),
+        JSON.stringify({ type: "custom", id: "c1", customType: "note", data: { ok: true } }),
+      ].join("\n") + "\n",
+      "utf-8",
+    );
     const messages: unknown[] = [];
     const customEntries: Array<{
       id: string;
@@ -120,16 +130,11 @@ describe("session jsonl message readers", () => {
     }> = [];
 
     await appendUiJsonlEntriesFromPath({
-      sessionPath: "/root/workspace/sessions/session.jsonl",
+      sessionPath,
       messages,
       customEntries,
       activePathIds: null,
       includeMessages: true,
-      readSandboxFile: async () =>
-        [
-          JSON.stringify({ type: "message", id: "u1", message: { role: "user" } }),
-          JSON.stringify({ type: "custom", id: "c1", customType: "note", data: { ok: true } }),
-        ].join("\n"),
     });
 
     expect(messages).toEqual([{ role: "user" }]);

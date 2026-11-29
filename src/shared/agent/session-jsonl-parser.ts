@@ -42,7 +42,7 @@ export interface JsonlTreeEntry {
 }
 
 /**
- * Result of a full JSONL parse (used by getFullMessages cold read + sandbox).
+ * Result of a full JSONL parse (used by getFullMessages cold read).
  */
 export interface FullJsonlParseResult {
   messages: ParsedMessageEntry[];
@@ -253,7 +253,7 @@ function appendParsedEntry(
 
 /**
  * Read a JSONL file fully and parse all entries in a single pass.
- * Used for cold reads (no cache) and sandbox reads.
+ * Used for cold reads (no cache).
  *
  * This is a pure function — no class state, no side effects on the file.
  */
@@ -469,8 +469,7 @@ export async function readJsonlTreeEntries(sessionPath: string): Promise<JsonlTr
 }
 
 /**
- * Parse JSONL from raw text content (for sandbox reads where we get
- * the full file content via execInSandbox).
+ * Parse JSONL entries from raw text content.
  */
 export function parseJsonlFromText(
   text: string,

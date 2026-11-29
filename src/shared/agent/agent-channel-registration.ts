@@ -45,7 +45,7 @@ export function registerAgentChannels(options: {
       });
       registered += 1;
     } catch {
-      // sandbox mode: channels not supported, skip
+      // 该 client 不支持这个 channel：跳过
     }
   }
   return registered;

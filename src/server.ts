@@ -17,7 +17,6 @@ import { safeWsSend } from "./gateway/ws-broadcast";
 import { type WebSocket } from "ws";
 import { createLogger, setLogSink } from "./shared/lib/logger";
 import { configureLogDir, writeLogLine } from "./shared/lib/logger.node";
-import { initSandboxManager, getSandboxManager } from "./shared/agent/process-manager";
 import { isEventVisible } from "./shared/agent/session-ownership";
 
 configureLogDir(config.logDir);
@@ -52,15 +51,23 @@ log.info("LOG_DIR:", { value: process.env.LOG_DIR });
 log.info("PI_CLI_PATH:", { value: process.env.PI_CLI_PATH });
 log.info("PI_APP_CONFIG_DIR:", { value: process.env.PI_APP_CONFIG_DIR });
 log.info("==============================");
-// Multi-token deployments run untrusted users' agents on this host. Without a
-// sandbox, a session process can read anything this OS user can — including
-// other users' session files. Warn loudly; operators must either enable
-// SANDBOX_ENABLED=true or only share the server with fully trusted users.
-if (String(process.env.TOKEN_USERS ?? "").trim() && !config.sandboxEnabled) {
+// Multi-token deployments run every token user's agents on this host as the
+// same OS user, with no process isolation: a session process can read anything
+// this OS user can — including other users' session files. The fork-era
+// sandbox providers (SANDBOX_ENABLED) were removed, so warn loudly: only share
+// the server with fully trusted users, or isolate the whole deployment
+// (dedicated container / VM).
+if (String(process.env.TOKEN_USERS ?? "").trim()) {
   log.warn("═══════════════════════════════════════════════════════════");
-  log.warn("⚠  SECURITY: TOKEN_USERS is set but SANDBOX_ENABLED is off.");
-  log.warn("⚠  Token-user agents execute on this host WITHOUT isolation.");
-  log.warn("⚠  Set SANDBOX_ENABLED=true before sharing with untrusted users.");
+  log.warn(
+    "⚠  SECURITY: TOKEN_USERS is set — token-user agents share this host WITHOUT isolation.",
+  );
+  log.warn(
+    "⚠  A session process can read anything this OS user can, including other users' sessions.",
+  );
+  log.warn(
+    "⚠  Only share with fully trusted users, or isolate the whole deployment (container / VM).",
+  );
   log.warn("═══════════════════════════════════════════════════════════");
 }
 // ── Worktree detection ──
@@ -125,23 +132,6 @@ const apiHandler = createHttpHandler({
       safeWsSend(ws, msg);
     }
   },
-  sandboxEnabled: config.sandboxEnabled,
-  getSandboxPreviewEndpoint: config.sandboxEnabled
-    ? async (userId: string) => {
-        const mgr = getSandboxManager();
-        if (!mgr) return null;
-        try {
-          const instance = await mgr.getOrCreate(userId);
-          return instance.endpoint ?? null;
-        } catch (err) {
-          log.warn("Failed to get sandbox preview endpoint", {
-            userId,
-            error: err instanceof Error ? err.message : String(err),
-          });
-          return null;
-        }
-      }
-    : undefined,
 });
 
 httpServer.on("request", (req, res) => {
@@ -183,20 +173,4 @@ httpServer.listen(config.port, () => {
     "Available RPC methods: system.ping, system.hello, system.echo, file.listDir, timer.start, timer.stop",
   );
   log.info("File endpoints: GET /file/{path}, GET /info/{path}");
-
-  // 初始化沙箱管理器（如果启用了沙箱模式）
-  if (config.sandboxEnabled) {
-    const projectsDir = resolve(process.cwd(), "data", "sandbox-projects");
-    const sm = initSandboxManager(projectsDir);
-    log.info("Sandbox manager initialized", { provider: config.sandboxProvider, projectsDir });
-    // 进程退出时清理沙箱
-    process.on("SIGINT", () => {
-      sm.stop();
-      process.exit(0);
-    });
-    process.on("SIGTERM", () => {
-      sm.stop();
-      process.exit(0);
-    });
-  }
 });

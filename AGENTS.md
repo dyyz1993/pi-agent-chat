@@ -77,7 +77,8 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - **当前状态（上游后端）**：两种 SSH 运行时都在上游原装 pi 上重建了，但**只在本机用模拟 ssh 传输验证过**，真实主机链路待验收（步骤见 `docs/workflows/ssh-remote-runtime.md` 的状态横幅）。
   - `remote-agent-child`：app 在本机监听一个 TCP 端口，`ssh -R` 反向转发给远端 CLI，扩展侧桥经 `PI_AGENT_CHAT_BRIDGE=tcp://…` 改走 TCP（本机仍是 fd 3，行为不变）；启动命令模板在 `upstream-remote-launch.ts`，bootstrap 把**上游 npm 包 + 依赖闭包 + 仓库 `extensions/`** 打包上传到 `<REMOTE_CHILD_REMOTE_RUNTIME_DIR>/children/upstream-<sha>/`（`src/sandbox/upstream-remote-bootstrap.ts`），启动前校验远端 node ≥ 22.19；Remote Resource Sync 策略照旧。集成测试：`test/integration/remote/upstream-remote-child-live.test.ts`（假 `ssh` 启动器 + 独立"远端根目录"）。
   - `ssh-command`：`extensions/remote-ssh/`（channel `remote-ssh`：getStatus / configure / disable / testConnection / smokeTest，与 fork 契约一致）；启用时用上游官方工具工厂注入 remote operations **同名覆盖** read / write / edit / ls / find（schema 与返回形状同内置），grep 是自定义 execute，bash 走 bash-ext 既有的 provider 分支；`PI_RUNTIME_KIND=ssh-command` 让本机资源加载全关。
-  - **仍不可用**：fork 的 model-proxy 反代认证（fork 核心私有协议，上游没有）——远端 agent dir 要自配 auth / models；`SANDBOX_PROVIDER=ssh` / `sandbox-box` 两个沙箱提供方（`src/sandbox/providers/`，远端的 `sandbox-agent.js` 说的还是 fork 命令集、3 根 stdio 走不了桥）没有接到上游。
+  - **仍不可用**：fork 的 model-proxy 反代认证（fork 核心私有协议，上游没有）——远端 agent dir 要自配 auth / models。
+  - **已删除（2026-11-29）**：fork 时代的沙箱子系统——`SANDBOX_ENABLED` / `SANDBOX_PROVIDER=sandbox-box|ssh|cloudflare|local`、`SandboxManager` / `SandboxBoxProvider` / `RemoteSshProvider` / `SandboxRpcClient`、远端 `sandbox-agent.js` 桥（发版包和 Dockerfile 不再带它）、`/root/workspace/sessions` 的沙箱会话读取、gateway 的沙箱文件预览代理、`scripts/remote-bootstrap.sh`。它从未在上游后端上接通过，SSH 场景由上面两种运行时覆盖。`src/sandbox/` 现在只剩 `ssh-args.ts`（ssh / scp 参数构造）、`upstream-remote-bootstrap.ts`、`remote-resource-sync.ts`。**后果**：多用户（`TOKEN_USERS`）部署没有任何进程级隔离，server 启动时会打 SECURITY 警告；要对外多用户必须靠容器 / VM 级隔离。进程池的 key 回到纯 `projectPath`（fork 时代是 `<projectPath>::<userId>`）。
   - 预览 / 文件读取边界不变：远程路径走 gateway 的 `/file` / `/fs` 映射到 SSH 读取，不给浏览器 `file://`。
 - 涉及会话历史、memory、plugins、auth proxy 的归属时，以架构对比文档为准。
 
@@ -170,7 +171,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 CI runner 是 ubuntu 全新 install，跟本地 macOS dev 环境有关键差异。本地绿不代表 CI 绿；commit/push 前必须逐条核对：
 
 - **CI 安装就是普通 `bun install --frozen-lockfile`**：pi runtime（`@earendil-works/pi-*`）是锁精确版本的普通 npm 依赖，lockfile 提交在仓库里，CI 与本地装到完全相同的版本。历史上 fork 时代的 `scripts/ci-hydrate-yalc.mjs` npm fallback（`.yalc/` 不可达时补装 fork 包）已随 fork 卸载删除；如果再看到"CI 要单独 hydrate 某个本地包"的需求，先怀疑是 fork 依赖悄悄回来了（护栏：`test/unit/utils/no-fork-dependency.test.ts` 会拦 CI/脚本里的 fork 包名）。
-- **`release.yml` 的 web-deps 隔离安装版本必须跟 app 对齐**：发布包的 CLI runtime deps 在 `/tmp/web-deps` 单独 `bun install`，里面的 `@earendil-works/pi-coding-agent` 是写死的精确版本；升级 app `package.json` 时必须同步改这个 workflow 里的版本（`scripts/remote-bootstrap.sh` 的 `REMOTE_PI_VERSION` 默认值同理）。
+- **`release.yml` 的 web-deps 隔离安装版本必须跟 app 对齐**：发布包的 CLI runtime deps 在 `/tmp/web-deps` 单独 `bun install`，里面的 `@earendil-works/pi-coding-agent` 是写死的精确版本；升级 app `package.json` 时必须同步改这个 workflow 里的版本。
 - **跨仓库测试不能 hard-code 本地路径**：测试需要读本机其他 checkout 的文件时，必须用 `describe.skip` 在路径不可达时跳过，否则会让整个测试 suite 加载失败（一个 suite fail 会拖累 N 个无关测试的统计）。优先用环境变量提供路径覆盖入口。
 - **push 前看一眼最近的 CI run 颜色**：`gh run list --branch master --limit 3`。如果上一个 run 已经红色，你的 commit 推上去也会被同样的红色覆盖；先 fix 红色再推新 commit。这次 merge PR #174 时我信任了 GitHub "Mergeable" 标记没看 CI run 颜色，结果把 fail 的代码 merge 到了 master。
 
@@ -328,7 +329,7 @@ Files that implement this pattern:
 ```
 src/
   gateway/                    # HTTP 路由、WebSocket 处理、IPC 传输、代理注册
-  sandbox/                    # 沙箱管理（Cloudflare/Local/SandboxBox 提供者）
+  sandbox/                    # SSH 远程运行时辅助：ssh/scp 参数构造、上游 remote-child bootstrap、Remote Resource Sync（fork 时代的沙箱容器提供方已移除）
   server.ts                   # 服务启动入口
   server-config.ts            # 服务配置
   shared/                    # 前后端共享层（Electron main + renderer 共用）
@@ -357,7 +358,7 @@ src/
       session-scanner.ts     # 磁盘 session 扫描器（用于进程恢复）
       logger.ts              # createLogger 工厂
       with-timeout.ts        # Promise 超时包装
-      # ... (9 files total: json-to-yaml, linked-projects-config, paths, etc.)
+      # ... (20 files total: json-to-yaml, linked-projects-config, pi-agent-paths, etc.)
     rpc-schema.ts            # RPC Server/Client 创建工具（shared 根目录）
     register-all-handlers.ts # Handler 统一注册入口
   mainview/                  # 前端渲染层
@@ -659,7 +660,6 @@ Memory 是一等用户态数据，不等同于普通 cache。路径需要按“�
 - app fallback memory panel 读取 `<USER_MEMORY_DIR>/<SESSION_BUCKET_KEY>/...`。
 - auto-memory extension 当前写 `<AUTO_MEMORY_PROJECT_DIR>/...`，其中 bucket 来自 legacy `encodeCwd(getProjectRoot(cwd))`。
 - auto-memory 的全局 skip/guard 规则当前写 `<USER_MEMORY_DIR>/.prefetch-skip-words.json`。
-- sandbox-box 当前会备份/恢复 `/root/.pi/agent/memory`，对应宿主侧 `<USER_MEMORY_DIR>`。
 
 后续新写入建议：
 
@@ -731,7 +731,7 @@ branch   = permission-runtime
 | Claude/兼容配置        | `<CLAUDE_GLOBAL_SETTINGS>`, `<CLAUDE_PROJECT_SETTINGS>`                                                                                                            | hooks/compat loaders                                              | Claude Code 兼容输入源。除专门兼容功能外，不要作为 pi 新状态写入目标。                                                                                |
 | Bash 临时日志          | `<TMP_DIR>/pi-bash-*.log` 或 `<TMP_DIR>/pi-<bashId>.log`                                                                                                           | bash extension / executor                                         | 临时运行输出，便于 UI 打开日志。可清理，不作为持久配置。                                                                                              |
 | App/server 日志        | `<APP_LOG_DIR>/...`, `<PI_AGENT_DIR>/*-debug.log`, `<TMP_DIR>/*debug*.log`                                                                                         | server/debug/session-supervisor 等                                | 诊断日志。不要存配置；沙盒可映射为临时或丢弃。                                                                                                        |
-| 用户上传/调试临时文件  | gateway upload/debug temp dir、sandbox provider temp dir                                                                                                           | gateway/sandbox                                                   | 只作为传输或调试缓存。必须受 path guard/sandbox policy 限制。                                                                                         |
+| 用户上传/调试临时文件  | gateway upload/debug temp dir                                                                                                                                      | gateway                                                           | 只作为传输或调试缓存。必须受 path guard 限制。                                                                                                        |
 | 会话迁移备份           | `<SESSIONS_ROOT>.pre-upstream-backup-<时间戳>/<原相对路径>`（或 `--backup-dir` 指定目录）                                                                          | `scripts/migrate-sessions.mjs`                                    | 一次性迁移工具的原文件完整备份，保持相对路径；写入前校验字节数 + sha256 一致，绝不覆盖已有备份。dry-run 不创建。确认无误后整目录可删。                |
 | 会话迁移侧车文件       | `<SESSION_ROOT>/<sessionId>.migration.json`（与会话文件同目录）                                                                                                    | `scripts/migrate-sessions.mjs`（读取：app 后续"回到原位置/fork"） | 记录被移除的 fork `leaf_pointer`（leafId=用户当时停留位置）与被移走的 `delegate_info` 原文；JSON，不含消息正文。已存在时绝不覆盖。                    |
 

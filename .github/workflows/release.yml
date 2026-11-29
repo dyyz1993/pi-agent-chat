@@ -49,14 +49,6 @@ jobs:
             --external:ws \
             --external:@earendil-works/pi-coding-agent
 
-          # sandbox-agent (same as build-server.sh, but esbuild for this one)
-          npx esbuild src/sandbox/sandbox-agent.ts \
-            --bundle \
-            --platform=node \
-            --format=esm \
-            --tree-shaking=false \
-            --outfile=dist-server/sandbox-agent.js
-
       - name: Build Vite frontend
         run: bun run build
 
@@ -91,9 +83,8 @@ jobs:
           STAGE="$RUNNER_TEMP/pi-chat-web"
           mkdir -p "$STAGE"
 
-          # Server bundle + sandbox-agent
+          # Server bundle
           cp dist-server/server.js "$STAGE/"
-          cp dist-server/sandbox-agent.js "$STAGE/"
 
           # Frontend static files
           cp -R dist "$STAGE/dist"

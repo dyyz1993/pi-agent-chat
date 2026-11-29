@@ -3,7 +3,7 @@ import { basename, dirname, posix } from "node:path";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createLogger } from "../lib/logger";
 import type { ActiveRuntimeSelection } from "./remote-runtime-selection";
-import { buildSshArgs, shQuote, shRemotePath } from "../../sandbox/providers/ssh";
+import { buildSshArgs, shQuote, shRemotePath } from "../../sandbox/ssh-args";
 
 const log = createLogger("agent");
 

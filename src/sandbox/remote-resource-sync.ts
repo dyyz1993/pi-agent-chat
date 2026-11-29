@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { getPiAgentDir } from "../shared/lib/pi-agent-paths";
-import { buildScpArgs, buildSshArgs, shQuote, shRemotePath } from "./providers/ssh";
+import { buildScpArgs, buildSshArgs, shQuote, shRemotePath } from "./ssh-args";
 
 export type RemoteSyncResourceType = "skills" | "agents" | "rules";
 

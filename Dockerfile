@@ -52,7 +52,6 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /app/dist-server/server.js ./server.js
-COPY --from=build /app/dist-server/sandbox-agent.js ./sandbox-agent.js
 COPY --from=build /app/dist ./dist
 # Bundled extensions: TS sources the CLI loads through jiti. The app finds them
 # at <app root>/extensions — the working directory the server runs in.

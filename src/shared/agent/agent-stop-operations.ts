@@ -47,7 +47,7 @@ export async function stopAgentClientOperation<TManaged extends StopManagedClien
   subagentSyncChildren: Set<string>;
   syncDelegateLastText: Map<string, string>;
   leafIds: Map<string, string | null>;
-  getPoolKey: (cwd: string, userId?: string) => string;
+  getPoolKey: (cwd: string) => string;
   removeFromPool: (poolKey: string, managed: TManaged) => void;
   stopChild: (sessionId: string) => Promise<boolean>;
   emitAgentEvent: (sessionId: string, event: SanitizedEvent) => Promise<void>;
@@ -115,12 +115,7 @@ export async function stopAgentClientOperation<TManaged extends StopManagedClien
   void options.reapChild?.(managed);
   options.clients.delete(options.sessionId);
 
-  const poolKey = options.getPoolKey(managed.info.projectPath);
-  options.removeFromPool(poolKey, managed);
-  const sandboxKey = options.getPoolKey(managed.info.projectPath, managed._activeSessionId);
-  if (sandboxKey !== poolKey) {
-    options.removeFromPool(sandboxKey, managed);
-  }
+  options.removeFromPool(options.getPoolKey(managed.info.projectPath), managed);
 
   options.deleteLspState(options.sessionId);
   options.clearSessionCache(options.sessionId);

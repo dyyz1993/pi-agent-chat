@@ -22,7 +22,6 @@ vi.mock("../../../src/server-config", () => ({
   config: {
     piCliPath: "/fake/pi-cli.js",
     piExtensionsDir: "/fake/extensions",
-    sandboxEnabled: false,
   },
 }));
 

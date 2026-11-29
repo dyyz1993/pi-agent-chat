@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../../src/server-config", () => ({
   config: {
     piCliPath: "/fake/pi",
-    sandboxEnabled: false,
   },
 }));
 
@@ -54,8 +53,7 @@ function makeOptions(overrides: Partial<Parameters<typeof startAgentClientOperat
     processByCwd,
     sessionPaths,
     sessionProjectPaths,
-    getPoolKey: (projectPath: string, userId?: string) =>
-      userId ? `${projectPath}::${userId}` : projectPath,
+    getPoolKey: (projectPath: string) => projectPath,
     evictLRU: vi.fn(),
     addToPool: vi.fn((poolKey: string, managed: StartManagedClient) => {
       let pool = processByCwd.get(poolKey);
@@ -133,7 +131,6 @@ describe("agent start operations", () => {
       "/fake/pi",
       "/repo",
       "/sessions/sess-1.jsonl",
-      undefined,
     );
     expect(options.registerAgentChannels).toHaveBeenCalled();
     expect(options.broadcastSessionStatus).toHaveBeenCalledWith("sess-1", "idle");

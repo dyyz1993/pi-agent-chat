@@ -30,7 +30,7 @@ export interface StartManagedClient {
 
 /**
  * Warm process pool: pre-spawned CLI processes waiting for a session to bind.
- * Keyed by poolKey (projectPath[:userId]) — a warm process spawned for cwd X
+ * Keyed by poolKey (projectPath) — a warm process spawned for cwd X
  * can serve any session under X via switchSession (fast same-cwd path).
  */
 export interface WarmPoolEntry<TManaged = unknown> {
@@ -62,19 +62,18 @@ export async function startAgentClientOperation<TManaged extends StartManagedCli
   sessionId: string;
   projectPath: string;
   sessionPath: string;
-  startOptions?: { forceNewProcess?: boolean; userId?: string; delegateParentSessionId?: string };
+  startOptions?: { forceNewProcess?: boolean; delegateParentSessionId?: string };
   clients: Map<string, TManaged>;
   processByCwd: Map<string, Set<TManaged>>;
   sessionPaths: Map<string, string>;
   sessionProjectPaths: Map<string, string>;
-  getPoolKey: (projectPath: string, userId?: string) => string;
+  getPoolKey: (projectPath: string) => string;
   evictLRU: (poolKey: string) => void;
   addToPool: (poolKey: string, managed: TManaged) => void;
   createRpcClient: (
     cliPath: string,
     projectPath: string,
     sessionPath: string,
-    userId?: string,
   ) => Promise<{ client: TManaged["client"]; timings: CreateRpcClientTimings; pid?: number }>;
   registerAgentChannels: (args: {
     client: ChannelRegistrableClient;
@@ -114,7 +113,7 @@ export async function startAgentClientOperation<TManaged extends StartManagedCli
       return { agentId: options.sessionId, status: "already_running" };
     }
 
-    const poolKey = options.getPoolKey(options.projectPath, options.startOptions?.userId);
+    const poolKey = options.getPoolKey(options.projectPath);
     perfLog.info("[start] begin (new process)", {
       sessionId: options.sessionId,
       projectPath: options.projectPath,
@@ -195,12 +194,11 @@ export async function startAgentClientOperation<TManaged extends StartManagedCli
 
     options.evictLRU(poolKey);
 
-    const { client, timings: createTimings, pid: childPid } = await options.createRpcClient(
-      config.piCliPath,
-      options.projectPath,
-      options.sessionPath,
-      config.sandboxEnabled ? (options.startOptions?.userId ?? options.sessionId) : undefined,
-    );
+    const {
+      client,
+      timings: createTimings,
+      pid: childPid,
+    } = await options.createRpcClient(config.piCliPath, options.projectPath, options.sessionPath);
     const tAfterCreate = performance.now();
 
     log.info("Spawning pi via RpcClient", {

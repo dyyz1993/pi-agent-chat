@@ -4,7 +4,6 @@
  * Consumers:
  * - gateway/http-routes.ts  (file content, file info, fs routes)
  * - server.ts               (static asset serving from dist/)
- * - sandbox/sandbox-agent.ts (sandbox raw file proxy)
  */
 
 export const MIME_TYPES: Readonly<Record<string, string>> = {

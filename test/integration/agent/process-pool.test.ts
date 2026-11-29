@@ -26,10 +26,8 @@ function entry(
 }
 
 describe("agent process pool helpers", () => {
-  it("builds sandbox-aware pool keys", () => {
-    expect(makeProcessPoolKey("/repo/app", "user-1", true)).toBe("/repo/app::user-1");
-    expect(makeProcessPoolKey("/repo/app", undefined, true)).toBe("/repo/app");
-    expect(makeProcessPoolKey("/repo/app", "user-1", false)).toBe("/repo/app");
+  it("keys the pool by project path", () => {
+    expect(makeProcessPoolKey("/repo/app")).toBe("/repo/app");
   });
 
   it("adds, counts, and removes process pool entries", () => {

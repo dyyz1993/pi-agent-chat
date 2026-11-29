@@ -1,207 +1,56 @@
-# SSH Remote Runtime Smoke
+# SSH Remote Runtime
 
-> 状态（2026-11-28，rebuild/sshrt 更新）：remote-agent-child 已在**上游后端**重建：
-> `UpstreamRpcClient` 的 remoteSsh 传输（`ssh <target> <shell> -c <launch>` 启动命令模板 + `-R` 反向转发
-> 的 TCP 桥）+ `src/sandbox/upstream-remote-bootstrap.ts`（上游 CLI 包 + 依赖闭包 + 本仓 `extensions/` 打包上传，
-> 远端 node >= 22.19 校验，内容 sha 版本目录）。ssh-command 走 `extensions/remote-ssh`（同名工具覆盖 + provider 路由）。
-> 模拟链路集成测试见 `test/integration/remote/upstream-remote-child-live.test.ts`（fake `ssh` 夹具，不触真实主机）。
-> 本文以下部分仍是 fork 时代 / `SANDBOX_PROVIDER=ssh`（sandbox-agent 桥）的描述，那部分**尚未**迁移到上游后端，
-> 阅读时注意区分。真实主机验收（网络/认证/远端 node/OS、bootstrap 上传）仍待人工执行。
+> 状态（2026-11-29 更新）：两种 SSH 运行时都只存在于**上游后端**——`remote-agent-child`（Standard SSH）与
+> `ssh-command`（Quick Sandbox）。fork 时代的沙箱子系统（`SANDBOX_ENABLED` / `SANDBOX_PROVIDER=ssh|sandbox-box|cloudflare|local`、
+> `RemoteSshProvider` + 远端 `sandbox-agent.js` 桥、`SandboxRpcClient`、`scripts/remote-bootstrap.sh`、单文件二进制
+> remote child）已于 2026-11-29 整体移除，它们从未在上游后端上接通过。真实主机验收（网络 / 认证 / 远端 node / OS、
+> bootstrap 上传）仍待人工执行。
 
-This workflow runs the agent runtime on a remote machine through SSH, then exposes it to the local app through an SSH tunnel.
+## Runtime Selection
 
-## Runtime Shape
+`resolveActiveRuntimeSelection(cwd)`（`src/shared/agent/remote-runtime-selection.ts`）按顺序决定：
 
-```
-pi-agent-chat local server
-  -> RemoteSshProvider
-  -> ssh target
-  -> remote sandbox-agent.js bridge
-  -> remote pi-coding-agent CLI
-```
+1. `REMOTE_CHILD_ENABLED=true` → `remote-agent-child`（来源 env；必须同时有 `REMOTE_SSH_TARGET` 和
+   `REMOTE_CHILD_PROJECT_PATH` 或 `REMOTE_PROJECT_PATH`，否则启动即抛错）。
+2. cwd 不是已登记的 SSH 远程项目 → `local`。
+3. 远程项目的 `sshRuntimeKind === "ssh-command"` → `ssh-command`：CLI 在本机，read / write / edit / ls / find
+   经 `extensions/remote-ssh` 同名覆盖代理到远端，`PI_RUNTIME_KIND=ssh-command` 让本机资源加载全关。
+4. 否则 → `remote-agent-child`（来源远程项目记录：host / sshArgs / remotePath / shell）。
 
-The remote host does not need a global `pi` command. When `REMOTE_BOOTSTRAP_PI_PACKAGE` is enabled, the provider uploads the local `pi-coding-agent` package into a private remote runtime directory.
-
-## Environment
-
-```bash
-SANDBOX_ENABLED=true
-SANDBOX_PROVIDER=ssh
-REMOTE_SSH_TARGET=xyz-mac
-REMOTE_PROJECT_PATH=/Users/xyz/pi-agent-remote-smoke
-REMOTE_AGENT_DIR=~/.pi/agent/remote-runtime
-REMOTE_PI_AGENT_DIR=~/.pi/agent-remote
-REMOTE_BRIDGE_PORT=3101
-REMOTE_LOCAL_BASE_PORT=3300
-REMOTE_BOOTSTRAP_PI_PACKAGE=true
-REMOTE_LOCAL_PI_PACKAGE_PATH=.yalc/@dyyz1993/pi-coding-agent
-REMOTE_LOCAL_PI_WORKSPACE_PACKAGES_PATH=/Users/xuyingzhou/Project/temporary/pi-momo-fork/packages
-```
-
-`REMOTE_LOCAL_PI_WORKSPACE_PACKAGES_PATH` is optional, but recommended for local fork development because the yalc sibling packages can be lightweight stubs. The workspace path lets the SSH bootstrap upload the complete local `@dyyz1993/pi-ai`, `@dyyz1993/pi-agent-core`, and `@dyyz1993/pi-tui` packages.
-
-## Remote Machine Bootstrap
-
-Issue #138 is covered by `scripts/remote-bootstrap.sh`. It is an explicit
-operator command for preparing one SSH host and verifying the runtime before the
-host is used by the app:
-
-```bash
-bash scripts/remote-bootstrap.sh xyz-mac
-```
-
-The script performs the following contract:
-
-| Step | Check or action            | Acceptance                                                                                                    |
-| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1    | SSH connectivity           | `ssh <host> echo ok` works, with hostname fallback if ping is unavailable.                                    |
-| 2    | Remote platform            | Linux/macOS on x64/arm64 is detected and mapped to a Node tarball architecture.                               |
-| 3    | Runtime detection          | Existing `node` and `pi` are reused; missing ones are marked as install work, not final failure.              |
-| 4    | Install missing components | Node installs into `~/.local/pi-node`; pi installs with `npm --prefix ~/.local`.                              |
-| 5    | Configuration sync         | `auth.json`, `models.json`, and `settings.json` are copied only during this explicit bootstrap command.       |
-| 6    | Local app registration     | The selected app `.env` receives a managed `REMOTE_CHILD_*` block for the host.                               |
-| 7    | Remote CLI verification    | `pi --version`, non-empty `pi --list-models`, and remote config files must pass.                              |
-| 8    | RPC verification           | The script starts `pi --mode rpc`, sends a real `get_state` JSON command, and requires a successful response. |
-
-Useful overrides:
-
-```bash
-PI_REMOTE_BOOTSTRAP_ENV_FILE=/path/to/pi-agent-chat/.env \
-PI_REMOTE_BOOTSTRAP_REMOTE_PROJECT_PATH=/remote/project \
-PI_REMOTE_BOOTSTRAP_REMOTE_RUNTIME_DIR=/remote/.pi/runtime-child \
-bash scripts/remote-bootstrap.sh xyz-mac
-```
-
-The script is covered by a fake-SSH harness so CI can validate the full control
-flow without requiring a real remote machine:
-
-```bash
-bun run verify:remote-bootstrap
-```
-
-The harness covers:
-
-- already-prepared remote host;
-- missing Node.js and missing pi install path;
-- hard failure when the RPC `get_state` verification fails.
-
-For real remote acceptance, run the script against a disposable SSH host and
-keep the terminal output showing all eight sections and the final ready line.
-Then use the remote-child verifier below for deeper runtime/resource checks.
-
-## Verified Smoke
-
-```bash
-bun run test -- test/unit/sandbox/remote-ssh-provider.test.ts
-```
-
-Build the bridge bundle before provider smoke:
-
-```bash
-bash scripts/build-server.sh
-```
-
-Manual provider smoke:
-
-```bash
-bun - <<'EOF'
-import { RemoteSshProvider } from './src/sandbox/providers/ssh.ts';
-
-const provider = new RemoteSshProvider({
-  target: 'xyz-mac',
-  localBasePort: 3430,
-  remoteBridgePort: 33141,
-  remoteProjectPath: '/Users/xyz/pi-agent-remote-smoke',
-  remoteAgentDir: '~/.pi/agent/remote-runtime-smoke',
-  remotePiCliPath: 'pi',
-  remoteNodePath: 'node',
-  remoteShell: 'sh -lc',
-  remotePiAgentDir: '~/.pi/agent-remote-smoke',
-  childNodeOptions: '--max-old-space-size=1024',
-  bootstrapPiPackage: true,
-  localPiPackagePath: '.yalc/@dyyz1993/pi-coding-agent',
-  localWorkspacePackagesPath: '/Users/xuyingzhou/Project/temporary/pi-momo-fork/packages',
-});
-
-try {
-  const instance = await provider.getOrCreate('smoke');
-  console.log(await fetch(`${instance.endpoint}/health`).then((r) => r.text()));
-  console.log(await fetch(`${instance.endpoint}/rpc`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method: 'agent.bash', params: ['pwd && node -v'] }),
-  }).then((r) => r.text()));
-} finally {
-  await provider.destroy('smoke');
-}
-EOF
-```
-
-Expected output includes the remote project path and remote Node version:
+## remote-agent-child
 
 ```text
-/Users/xyz/pi-agent-remote-smoke
-v22.15.0
+pi-agent-chat local server
+  -> UpstreamRpcClient（remoteSsh 传输）
+  -> ssh <target> <shell> -c '<launch>'        # 启动命令模板：upstream-remote-launch.ts
+  -> 远端 node <cli> --mode rpc -ne -e <extensions>...
+  <- ssh -R 反向转发把远端桥接回本机 TCP 桥监听（upstream-bridge-listener.ts）
 ```
 
-Concurrent service/bridge smoke:
+启动前的远端 bootstrap（`src/sandbox/upstream-remote-bootstrap.ts`）：把上游 CLI 包 + 依赖闭包 + 本仓 `extensions/`
+打包上传到 `<REMOTE_CHILD_REMOTE_RUNTIME_DIR>/children/upstream-<sha>/`，并校验远端 node >= 22.19。
+远端不需要全局 `pi` 命令。上游后端没有 fork 的 model-proxy 反代认证：远端 agent dir 要自配 auth / models。
 
-```bash
-npx tsx --eval '
-import { RemoteSshProvider } from "./src/sandbox/providers/ssh.ts";
+| 环境变量                                                   | 作用                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `REMOTE_CHILD_ENABLED`                                     | `true` 时所有会话走 remote-agent-child（来源 env）                             |
+| `REMOTE_SSH_TARGET` / `REMOTE_SSH_PORT` / `REMOTE_SSH_KEY` | SSH 目标（支持 `~/.ssh/config` Host）                                          |
+| `REMOTE_CHILD_PROJECT_PATH`                                | 远端项目目录；缺省回落 `REMOTE_PROJECT_PATH`                                   |
+| `REMOTE_CHILD_SHELL`                                       | 远端 shell 包装；缺省回落 `REMOTE_SHELL`，再缺省 `sh -lc`                      |
+| `REMOTE_AGENT_DIR`                                         | 远端 runtime 根的父目录；`REMOTE_CHILD_REMOTE_RUNTIME_DIR` 缺省为 `<它>/child` |
+| `REMOTE_PI_AGENT_DIR`                                      | 远端 `PI_CODING_AGENT_DIR`                                                     |
+| `REMOTE_CHILD_NODE_PATH` / `REMOTE_NODE_PATH`              | 远端 node                                                                      |
+| `REMOTE_CHILD_PI_CLI_PATH` / `REMOTE_PI_CLI_PATH`          | 远端 CLI 路径                                                                  |
+| `REMOTE_CHILD_NODE_OPTIONS`                                | 远端 CLI 子进程 Node 内存上限（默认 `--max-old-space-size=1536`）              |
+| `REMOTE_CHILD_AUTO_UPLOAD`                                 | 默认开；关闭后使用预配置的远端目录（`REMOTE_CHILD_REMOTE_EXTENSIONS_DIR`）     |
+| `REMOTE_CHILD_LOCAL_EXTENSIONS_DIR`                        | 要上传的本仓 extensions 目录；缺省 app 根 `extensions/`                        |
 
-(async () => {
-  const provider = new RemoteSshProvider({
-    target: "xyz-mac",
-    localBasePort: 3440,
-    remoteBridgePort: 33250,
-    remoteProjectPath: "/tmp/pi-agent-remote-service-project",
-    remoteAgentDir: "~/.pi/agent/remote-runtime-service-smoke",
-    remotePiCliPath: "/Users/xyz/.pi/agent/remote-runtime-smoke-onefile/pi",
-    remoteNodePath: "node",
-    remoteShell: "sh -lc",
-    remotePiAgentDir: "/Users/xyz/.pi/agent-remote-service-smoke",
-    childNodeOptions: "--max-old-space-size=1024",
-    bootstrapPiPackage: false,
-    localPiPackagePath: ".yalc/@dyyz1993/pi-coding-agent",
-  });
+自动化验证：
 
-  const users = ["service-alpha", "service-beta"];
-  const instances = await Promise.all(users.map((user) => provider.getOrCreate(user)));
-  try {
-    const result = [];
-    for (const [index, instance] of instances.entries()) {
-      const bash = await fetch(`${instance.endpoint}/rpc`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method: "agent.bash", params: ["pwd"] }),
-      }).then((response) => response.json());
-      result.push({ user: users[index], endpoint: instance.endpoint, localPort: instance.localPort, bash });
-    }
-    console.log(JSON.stringify(result, null, 2));
-  } finally {
-    await Promise.all(users.map((user) => provider.destroy(user).catch(() => {})));
-  }
-})();
-'
-```
-
-Expected output has two different local endpoints and both `bash.data.output`
-values equal the remote project path.
-
-## Remote Child Runtime Smoke
-
-> fork 时代的"单文件二进制 remote child"已随 fork 运行时一起移除（2026-11-29）：那套做法是
-> `bun build --compile` 出 `dist/pi-<platform>-<arch>`，再由 `tools/verify-remote-child-runtime.ts`
-> 经 `src/sandbox/remote-child-bootstrap.ts` 上传并验证。它只服务于不在 npm 上的 fork 运行时；
-> 上游后端的 Standard SSH 走 `src/sandbox/upstream-remote-bootstrap.ts`（上传上游 CLI 包 + 依赖闭包 +
-> 本仓 `extensions/`，远端 node >= 22.19），不再探测也不需要单文件二进制，`release.yml` 里的
-> `bun build --compile` 步骤一并去掉。
->
-> 上游 remote-agent-child 的自动化验证入口是
-> `test/integration/remote/upstream-remote-child-live.test.ts`（fake `ssh` 夹具 + 独立"远端根目录"，
-> 不触真实主机）：启动 + TCP 桥注册 channel、真实一轮对话 + 会话镜像、remote-ssh 工具覆盖、
-> bash 走 provider 槽位、按 PID 干净退出。真实主机验收仍待人工执行（见文首状态横幅）。
+- `test/integration/remote/upstream-remote-child-live.test.ts`（fake `ssh` 启动器 + 独立"远端根目录"，不触真实主机）：
+  启动 + TCP 桥注册 channel、真实一轮对话 + 会话镜像、remote-ssh 工具覆盖、bash 走 provider 槽位、按 PID 干净退出。
+- ssh / scp 参数构造的单测：`test/unit/sandbox/ssh-args.test.ts`。
+- bootstrap 与资源同步的单测：`test/unit/agent/upstream-remote-bootstrap.test.ts`、`test/unit/sandbox/remote-resource-sync.test.ts`。
 
 ## Remote Resource Sync Smoke
 
@@ -234,16 +83,15 @@ Acceptance:
   resource counts, and blocked entries;
 - symlinks, `.env`, private-key-looking files, `auth.json`, `oauth.json`, and
   `models.json` are skipped;
-- model credentials still stay local and model calls go through the local model
-  proxy;
+- model credentials stay local and are never copied (the upstream backend has no
+  model-proxy, so remote auth / models are configured on the remote side);
 - memory, sessions, plugins, MCP config, and hooks are not copied by this MVP;
 - `ssh-command` quick sandbox mode does not run this sync and still hides local
   skills/memory/agents.
 
 Avoid unquoted `~` in CLI arguments. The local shell may expand it before the
-remote command receives it. Prefer absolute remote paths such as
-`/Users/xyz/.pi/agent/remote-runtime-child-verify`, or quote the value when
-testing manually.
+remote command receives it. Prefer absolute remote paths when testing manually,
+or quote the value.
 
 ## SSH Command Fallback Smoke
 
@@ -251,8 +99,6 @@ testing manually.
 operations to the remote shell, but the local runtime must not expose local
 memory, skills, agents, or plugin-owned learning state as if they were remote
 resources.
-
-Run this smoke only after the remote-child verifier passes:
 
 1. Start the local runtime with `PI_RUNTIME_KIND=ssh-command`,
    `PI_REMOTE_SSH_TOOL_PROXY=1`, `PI_REMOTE_SSH_HOST=<host>`, and
@@ -279,18 +125,18 @@ prove RPC/runtime behavior first, then verify the browser UI.
 
 ### RPC / Runtime First
 
-| Case                    | Action                                                                             | Expected result                                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| SSH config discovery    | Call the SSH config/list path or open the SSH dialog with `~/.ssh/config` present. | Saved SSH aliases are shown; selecting an alias fills host, port, user, and identity file. |
-| Connect and browse      | Connect to an SSH alias and list the remote home directory.                        | Directory entries come from the remote host, not the local filesystem.                     |
-| Remote command identity | Run `pwd && hostname && whoami && uname -a` in the opened SSH project.             | Output matches the remote path, remote host/user, and remote OS.                           |
-| Remote file write       | Ask the agent to write a marker file under the selected remote directory.          | The file exists on the remote host; no equivalent local file is required.                  |
-| Extension loading       | Query extension status or run a simple extension-backed command.                   | The uploaded/runtime extension directory is used by the remote child.                      |
-| Remote skills/agents    | Run the remote-child verifier sentinel check.                                      | Remote `PI_CODING_AGENT_DIR` skills and agents are visible; local sentinels are absent.    |
-| Memory channel          | Call `memory.list` / `memory.getStatus` in the remote session.                     | Calls return normally against the remote agent dir, not a local memory path.               |
-| Quick fallback boundary | Run the `ssh-command` fallback smoke.                                              | Local memory/skill/agent/learning resources are not exposed in fallback mode.              |
-| Permission ask          | Trigger a non-whitelisted write or dangerous command.                              | The permission request appears locally, and allow/deny resolves the remote action.         |
-| Git refresh             | Initialize git or create a file in the remote project through the agent.           | When the agent returns to idle, Explorer and Git state refresh without manual page reload. |
+| Case                    | Action                                                                                           | Expected result                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| SSH config discovery    | Call the SSH config/list path or open the SSH dialog with `~/.ssh/config` present.               | Saved SSH aliases are shown; selecting an alias fills host, port, user, and identity file. |
+| Connect and browse      | Connect to an SSH alias and list the remote home directory.                                      | Directory entries come from the remote host, not the local filesystem.                     |
+| Remote command identity | Run `pwd && hostname && whoami && uname -a` in the opened SSH project.                           | Output matches the remote path, remote host/user, and remote OS.                           |
+| Remote file write       | Ask the agent to write a marker file under the selected remote directory.                        | The file exists on the remote host; no equivalent local file is required.                  |
+| Extension loading       | Query extension status or run a simple extension-backed command.                                 | The uploaded/runtime extension directory is used by the remote child.                      |
+| Remote skills/agents    | Query `getSkills` / `getAgents` in the remote session with a sentinel seeded on the remote side. | Remote `PI_CODING_AGENT_DIR` skills and agents are visible; local sentinels are absent.    |
+| Memory channel          | Call `memory.list` / `memory.getStatus` in the remote session.                                   | Calls return normally against the remote agent dir, not a local memory path.               |
+| Quick fallback boundary | Run the `ssh-command` fallback smoke.                                                            | Local memory/skill/agent/learning resources are not exposed in fallback mode.              |
+| Permission ask          | Trigger a non-whitelisted write or dangerous command.                                            | The permission request appears locally, and allow/deny resolves the remote action.         |
+| Git refresh             | Initialize git or create a file in the remote project through the agent.                         | When the agent returns to idle, Explorer and Git state refresh without manual page reload. |
 
 ### Browser UI Second
 
@@ -349,12 +195,13 @@ explicit import/sync action with a visible direction and owner.
 
 ## Current Boundary
 
-- This is a runtime backend provider, not the final remote-project UX.
+- This is a runtime backend, not the final remote-project UX.
 - Session history is still owned by the local app unless a later remote project model explicitly moves it.
-- The tunnel listens locally on `127.0.0.1` and forwards to the remote bridge port.
-- The remote private package cache lives under `REMOTE_AGENT_DIR`.
-- The service/bridge smoke is SSH-managed. It behaves like server/attach behind
-  a tunnel, but it is not yet a public HTTP/WebSocket service with token auth or
-  TLS.
-- The remote child smoke validates runtime, extensions, and memory channels, but
-  it is not a full chat UI regression.
+- The bridge is not a public service: the remote CLI reaches the local TCP
+  bridge listener only through the per-session `ssh -R` reverse forward on
+  `127.0.0.1`.
+- The remote runtime (upstream package + dependencies + `extensions/`) lives
+  under `<REMOTE_CHILD_REMOTE_RUNTIME_DIR>/children/upstream-<sha>/`.
+- The integration test validates startup, bridge channels, one real turn, tool
+  routing and clean shutdown against a fake `ssh`; it is not a full chat UI
+  regression and never touches a real host.

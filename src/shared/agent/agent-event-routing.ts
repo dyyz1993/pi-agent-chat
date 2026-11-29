@@ -124,7 +124,6 @@ export function handleAgentEventOperation<TManaged extends ManagedEventClientLik
   syncDelegateResolvers: Map<string, SyncDelegateResolver>;
   subagentSyncChildren: SyncChildRegistry & { has(sessionId: string): boolean };
   syncDelegateLastText: Map<string, string>;
-  sandboxEnabled: boolean;
   broadcastEvent: (
     eventName: string,
     data: Record<string, unknown>,
@@ -207,19 +206,6 @@ export function handleAgentEventOperation<TManaged extends ManagedEventClientLik
         }
       })
       .catch(() => undefined);
-
-    if (options.sandboxEnabled && managed.info.projectPath) {
-      options
-        .broadcastEvent(
-          "file.changed",
-          {
-            changedPath: managed.info.projectPath,
-            type: "create",
-          },
-          { sessionId: options.sessionId },
-        )
-        .catch(() => undefined);
-    }
 
     const resolver = options.syncDelegateResolvers.get(options.sessionId);
     if (resolver) {
