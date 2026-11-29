@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
-import { apiClient, resolveAuthToken } from "./lib/api-client";
+import { apiClient, isDesktopLocalMode, resolveAuthToken } from "./lib/api-client";
 import { useAppStore } from "./stores/use-app-store";
 import { useSessionStore } from "./stores/use-session-store";
 import {
@@ -46,7 +46,8 @@ function App() {
   const loadSessionsForProject = useSessionStore((s) => s.loadSessionsForProject);
   const projectTabs = useSessionStore((s) => s.projectTabs);
 
-  const [hasToken, setHasToken] = useState(() => !!resolveAuthToken());
+  // 桌面本地模式走 IPC，不需要 token；浏览器端和桌面远程模式仍然要（否则连接会被 401 拒绝）
+  const [hasToken, setHasToken] = useState(() => !!resolveAuthToken() || isDesktopLocalMode());
   const [loginError, setLoginError] = useState<string | null>(null);
   const loginTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickStartAbortRef = useRef<AbortController | null>(null);
