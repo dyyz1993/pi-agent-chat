@@ -14,7 +14,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 
 ### Session Context / Compaction Flow
 
-- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时；当前上游后端没有这套 compaction hooks，压缩/回滚/树导航是待迁移能力（见 `docs/plans/2026-11-28-upstream-pi-rebuild.md` 的"明确没做"），在扩展桥接层落地之前不要假设它们可用。
+- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时。**当前事实（2026-11-29 核对）**：上游 1.7.0 自带 `session_before_compact` / `session_compact` / `context` / `turn_end` / `after_provider_response` 事件，`_multi-compaction` 已按它迁好（钩子对账见该扩展的 `MIGRATION.md`）；`fork` / `compact` / `navigateTree` / `getTree` 在上游后端已实现（`upstream-backend/upstream-rpc-client.ts`）。仍缺的只有上游确实做不到的那几条——`continue` / `setCwd` / `switchAgent` / `deleteEntries` / `summarizeEntries` / 单条队列操作 / `toggleMcpServer` / `restartMcpServer` / `sendRemoteToolResult`，调用即抛 `not implemented`，原因写在 `upstream-rpc-client.ts` 的"明确保持 not implemented"注释处；界面上对应入口由能力表隐藏，别伪造假成功。
 - `session_before_compact` 扩展要优先使用 `preparation` 里的有效历史；`branchEntries` 只作为审计/诊断/raw 数据使用，除非扩展明确重新应用同样的 materialization 规则。（fork-era 规则，随扩展迁移恢复生效。）
 - 改到压缩准备、历史投影、provider payload 转换或 context diagnostics 时，必须同步更新该文档和对应测试。
 
