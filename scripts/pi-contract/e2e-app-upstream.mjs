@@ -329,7 +329,18 @@ async function main() {
             : "still running";
       console.log(`cleanup: stopped app server pid=${server.pid} (${how})`);
     }
-    // CLI 子进程的 stdin 随 server 一起关了，正常会自己退；还活着的按 pid 收掉
+    // CLI 子进程的 stdin 随 server 一起关了，正常会自己退；还活着的按 pid 收掉。
+    // SIGTERM 之后等 2 秒，还不退的补 SIGKILL 并算一条失败的检查：2026-11-28 有两个
+    // CLI 子进程没理会 SIGTERM，各自满核空转了 13 个小时（cwd 还在早已删掉的 e2e
+    // 临时目录里），而当时的清理只发了一次 SIGTERM 就走了。
+    const isAlive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (err) {
+        return err?.code === "EPERM";
+      }
+    };
     for (const pid of cliPids()) {
       try {
         process.kill(pid, "SIGTERM");
@@ -337,6 +348,19 @@ async function main() {
         // 已经退出
       }
     }
+    let stubborn = cliPids().filter(isAlive);
+    for (let waited = 0; stubborn.length > 0 && waited < 2000; waited += 100) {
+      await sleep(100);
+      stubborn = cliPids().filter(isAlive);
+    }
+    for (const pid of stubborn) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // 刚退出
+      }
+    }
+    ok("CLI children exit on SIGTERM", stubborn.length === 0, stubborn.join(", "));
     await sleep(200);
     mock.close().catch(() => {});
     if (values.keep || process.env.KEEP === "1") {
