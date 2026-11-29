@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getAppRoot } from "./shared/lib/app-root";
 const DOTENV_SEARCH_DEPTH = 12;
 const PATH_DELIMITER = process.platform === "win32" ? ";" : ":";
 
@@ -154,10 +155,10 @@ export const UPSTREAM_PI_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
  */
 export function resolvePiCliPath(
   env: NodeJS.ProcessEnv = process.env,
-  cwd: string = process.cwd(),
+  appRoot: string = getAppRoot(),
 ): string {
   if (env.PI_CLI_PATH) return resolve(env.PI_CLI_PATH);
-  return join(cwd, "node_modules", UPSTREAM_PI_PACKAGE_NAME, "dist", "cli.js");
+  return join(appRoot, "node_modules", UPSTREAM_PI_PACKAGE_NAME, "dist", "cli.js");
 }
 
 /**

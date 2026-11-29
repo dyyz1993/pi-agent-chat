@@ -3,6 +3,7 @@ import { homedir } from "os";
 import * as path from "path";
 
 import { config } from "../../server-config";
+import { getAppRoot } from "../lib/app-root";
 import { createLogger } from "../lib/logger";
 
 const log = createLogger("agent");
@@ -166,10 +167,11 @@ export function scanExtensionDir(
 
 /**
  * app 自带的扩展目录：<app 根>/extensions（扩展包化后由仓内提供）。
+ * app 根由 getAppRoot() 决定（桌面包的工作目录不在仓库根，见 app-root.ts）。
  * 现在通常还不存在：存在才扫描，不存在静默跳过。
  */
-export function getAppExtensionsDir(cwd: string = process.cwd()): string {
-  return path.join(cwd, "extensions");
+export function getAppExtensionsDir(appRoot: string = getAppRoot()): string {
+  return path.join(appRoot, "extensions");
 }
 
 /** 从扩展入口路径提取目录名（…/extensions/<name>/index.ts 的 <name>；文件型扩展返回 ""）。 */
