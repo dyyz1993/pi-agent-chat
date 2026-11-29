@@ -10,6 +10,7 @@
 #   PI_DESKTOP_SIGN_PROFILE    signing-profiles.json 里的 profile 名（缺省 pi-agent-chat-macos）
 #   PI_DESKTOP_SIGN_IDENTITY   profile 还没登记时的兜底：证书 SHA-1（40 位十六进制；不接受 "Apple
 #                              Development" 这类按名字自动选择的值）
+#   PI_DESKTOP_ALLOW_VERSION_MISMATCH  =1 时不做版本闸（见下面第 0 步）
 #   PI_NOTARY_KEY / PI_NOTARY_KEY_ID / PI_NOTARY_ISSUER   公证凭证；缺省读 ~/.asc/config.json
 #
 # 为什么不用 electrobun 自带的签名：它只在 canary/stable 渠道生效，不碰 Contents/Resources 里
@@ -18,6 +19,8 @@
 # （CEF 库 → framework → helper 可执行文件 → helper.app → MacOS 下的 Mach-O → 运行时里的 Mach-O →
 # .app 本体），顺序与 flags 和它的一致，只是多覆盖了运行时目录。
 #
+#   0. 版本闸：包的 CFBundleVersion 必须等于仓库 package.json 的 version（Intel 版拷回来时目录里
+#      可能还是上一次的旧包）；
 #   1. 身份门禁：verify-signing.sh <profile> --identity-sha1（钥匙串里找不到或已吊销就停）；
 #   2. 由内向外签名 + 封印；
 #   3. codesign --verify --deep --strict + verify-signing.sh <profile> <app>；
@@ -47,6 +50,17 @@ PROFILE="${PI_DESKTOP_SIGN_PROFILE:-pi-agent-chat-macos}"
 
 log() { printf '\033[1;36m[sign-desktop]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[sign-desktop] %s\033[0m\n' "$*" >&2; exit 1; }
+
+# 0. 版本闸：要签的包必须就是仓库当前这个版本。Intel 版是"那边打、拷回来、这边签"，拷贝失败时
+#    build/ 里留着的是上一次的旧包——2026-11-29 差点把上午的 1.1.1 当成 1.1.2 签出去，靠签前手核对
+#    版本号才拦住。PI_DESKTOP_ALLOW_VERSION_MISMATCH=1 放行（给别的仓库 / 旧版本补签用）。
+ROOT="$(cd "$(dirname "$BASH_SOURCE[0]")/../.." && pwd)"
+REPO_VERSION="$(node -p "require('$ROOT/package.json').version" 2>/dev/null || true)"
+APP_VERSION="$(plutil -extract CFBundleVersion raw -o - "$APP/Contents/Info.plist" 2>/dev/null || true)"
+if [ -z "${PI_DESKTOP_ALLOW_VERSION_MISMATCH:-}" ] && [ -n "$REPO_VERSION" ] && [ "$APP_VERSION" != "$REPO_VERSION" ]; then
+  die "refusing to sign: $APP is version '${APP_VERSION:-?}', package.json says $REPO_VERSION — a stale bundle from an earlier build? Rebuild or re-copy it (PI_DESKTOP_ALLOW_VERSION_MISMATCH=1 overrides)"
+fi
+[ -n "$REPO_VERSION" ] && log "version gate: bundle $APP_VERSION == package.json $REPO_VERSION"
 
 # 1. 身份门禁：优先固定 profile；没登记时只接受显式的 SHA-1 指纹
 if [ -x "$VERIFY" ] && "$VERIFY" --list 2>/dev/null | grep -qx "$PROFILE"; then
