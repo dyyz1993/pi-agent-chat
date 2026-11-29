@@ -20,6 +20,8 @@ import {
 } from "../shared/lib/native-clipboard";
 import { setOpenExternalFn } from "../shared/lib/native-open-external";
 import { getAppRoot } from "../shared/lib/app-root";
+import { resolveDesktopLogDir } from "../shared/lib/desktop-log-dir";
+import { createWebviewJsQueue } from "../shared/lib/webview-js-queue";
 import { preforkWarmPoolAtBoot } from "../shared/handlers/agent";
 
 const { openFileDialog, clipboardReadImage, clipboardReadText, clipboardWriteText, openExternal } = Utils as {
@@ -67,7 +69,8 @@ setOpenExternalFn((url) => {
   }
 });
 
-configureLogDir("logs");
+// 日志不能写进包里（工作目录是 Contents/MacOS；公证过的包禁止改动包内容），见 desktop-log-dir.ts
+configureLogDir(resolveDesktopLogDir());
 setLogSink(writeLogLine);
 const log = createLogger("server");
 const DEV_SERVER_URL = resolveDesktopDevServerUrl();
@@ -172,6 +175,10 @@ const windowOptions = {
 
 const mainWindow = new BrowserWindow(windowOptions);
 
+// 往页面注入 JS 一律经过这个闸门：dom-ready 之前 CEF 的 browser 还没建好，直接 evaluateJavaScript
+// 会让进程 CHECK 崩溃（见 webview-js-queue.ts）。上面的函数声明在调用时才读到这里，不受声明顺序影响。
+const webviewJs = createWebviewJsQueue((js: string) => mainWindow.webview.executeJavascript(js));
+
 // ── 外部链接拦截 ──
 // Electrobun 的 will-navigate / new-window-open 事件无法阻止导航（导航决策在 native
 // 侧同步完成），因此这里在检测到外部 URL 时：1) 用系统默认浏览器打开；2) 把 webview
@@ -217,7 +224,7 @@ function dispatchDesktopEditCommand(
   payload?: { text?: string; imageBase64?: string },
 ): void {
   const js = `window.__piAgentDesktopEditCommand?.(${JSON.stringify(command)}, ${JSON.stringify(payload ?? {})})`;
-  mainWindow.webview.executeJavascript(js);
+  webviewJs.exec(js);
 }
 
 function syncViewportToWebview(width: number, height: number): void {
@@ -230,10 +237,13 @@ function syncViewportToWebview(width: number, height: number): void {
     root.style.setProperty("--app-viewport-height", "${roundedHeight}px");
     window.dispatchEvent(new Event("resize"));
   })();`;
-  mainWindow.webview.executeJavascript(js);
+  webviewJs.exec(js);
 }
 
 mainWindow.webview.on("dom-ready", () => {
+  // 页面就绪 = CEF 的 browser 已经建好，之后才能直接注入 JS；启动期排队的（比如窗口一创建就
+  // 触发的 resize）在这里补发
+  webviewJs.markReady();
   const { width, height } = mainWindow.getSize();
   syncViewportToWebview(width, height);
 });
@@ -334,9 +344,7 @@ setTimeout(async () => {
         version: info.version,
         hash: info.hash,
       });
-      mainWindow.webview.executeJavascript(
-        `(() => { try { window.__piAgentUpdateAvailable?.(${msg}); } catch(e) {} })()`,
-      );
+      webviewJs.exec(`(() => { try { window.__piAgentUpdateAvailable?.(${msg}); } catch(e) {} })()`);
     } else {
       log.info("No update available");
     }
@@ -355,9 +363,7 @@ updater.onStatusChange((entry) => {
       message: entry.message,
       timestamp: entry.timestamp,
     });
-    mainWindow.webview.executeJavascript(
-      `(() => { try { window.__piAgentUpdateStatus?.(${msg}); } catch(e) {} })()`,
-    );
+    webviewJs.exec(`(() => { try { window.__piAgentUpdateStatus?.(${msg}); } catch(e) {} })()`);
   } catch {
     // Ignore executeJavascript errors
   }

@@ -33,6 +33,7 @@
     "build:desktop": "vite build && electrobun build",
     "build:desktop:native": "PI_ELECTROBUN_RENDERER=native vite build && PI_ELECTROBUN_RENDERER=native electrobun build",
     "build:desktop:bundle": "bash scripts/build-desktop.sh --env=dev --smoke",
+    "build:desktop:release": "bash scripts/build-desktop.sh --env=stable --sign --notarize --smoke",
     "lint": "eslint .",
     "typecheck:extensions": "tsc -p tsconfig.extensions.json",
     "lint:persistence": "bun scripts/lint-persistence-paths.mjs",
