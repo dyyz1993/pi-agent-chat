@@ -26,11 +26,7 @@ import {
   applyExecutionSandboxEnv,
   readProjectExecutionSandbox,
 } from "../lib/execution-sandbox-config";
-import {
-  UPSTREAM_BUILTIN_EXTENSIONS,
-  getAppExtensionsDir,
-  scanExtensionDir,
-} from "./agent-runtime-config";
+import { getAppExtensionsDir, scanExtensionDir } from "./agent-runtime-config";
 import { attachRemoteSessionMirror, getRemoteChildSessionDir } from "./remote-session-mirror";
 import {
   getRemoteProjectTrustArgs,
@@ -75,18 +71,16 @@ export function getSessionIdFromSessionPath(sessionPath: string | undefined): st
 }
 
 /**
- * 远端 -e 参数：扫描本地扩展目录，把每个入口映射到远端布局的相对路径；
- * 内置 MCP 三件套与本地 spawn 一致（`builtin:<name>`，远端是同一份上游 CLI）。
- * 本地目录不存在时只有 `-ne` + 内置部分（可见降级）。
+ * 远端 -e 参数：扫描本地扩展目录，把每个入口映射到远端布局的相对路径。
+ * 与本地 spawn 一致：不传 `-ne`（远端 runtime 自己发现它的用户扩展 / 包 / 项目级扩展），
+ * 子代理带 `--no-mcp`。本地目录不存在时只有子代理 flag（可见降级）。
  */
 export function buildRemoteExtensionArgs(
   localExtensionsDir: string,
   remoteExtensionsDir: string | undefined,
-  options: { includeMcp?: boolean } = {},
+  options: { skipMcp?: boolean } = {},
 ): string[] {
-  const builtinArgs =
-    options.includeMcp === false ? [] : UPSTREAM_BUILTIN_EXTENSIONS.flatMap((p) => ["-e", p]);
-  const head = ["-ne", ...builtinArgs];
+  const head = options.skipMcp ? ["--no-mcp"] : [];
   if (!remoteExtensionsDir || !existsSync(localExtensionsDir)) {
     return head;
   }
@@ -169,7 +163,7 @@ export async function createUpstreamRemoteChildClient(
     sessionDir: remoteSessionDir,
     extraArgs: [
       ...buildRemoteExtensionArgs(localExtensionsDir, remoteExtensionsDir, {
-        includeMcp: !excludeLsp,
+        skipMcp: excludeLsp,
       }),
       ...getRemoteProjectTrustArgs({ runtime, cwd }),
     ],

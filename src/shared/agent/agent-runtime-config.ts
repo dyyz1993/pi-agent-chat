@@ -2,7 +2,6 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "f
 import { homedir } from "os";
 import * as path from "path";
 
-import { config } from "../../server-config";
 import { getAppRoot } from "../lib/app-root";
 import { createLogger } from "../lib/logger";
 
@@ -20,7 +19,7 @@ export function isTierKey(value: string): value is TierKey {
 /**
  * 按扩展目录名写死排除的名单（fork 时代遗留，下一步迁移插件时逐一核对）：
  *  - "lsp"：LSP 扩展拖慢子代理 ready —— 子代理进程（forceNewProcess）跳过它，
- *    同时以 PI_SKIP_MCP=1 跳过 MCP 连接（见 process-manager 的 childEnv）。
+ *    同时带 `--no-mcp` 跳过内置 MCP 连接（见 upstreamExtensionArgs）。
  * 保留"按名排除"这个通用能力；具体名单集中在这张表，不散落。
  */
 export const EXCLUDED_EXTENSION_NAMES = new Set(["lsp"]);
@@ -192,29 +191,17 @@ export function filterExtensionPathsByExcludedNames(
   });
 }
 
-export interface DiscoverExtensionPathsOptions {
-  includeUser?: boolean;
-}
-
 /**
- * 扩展发现（全仓唯一实现；process-manager / agent-runtime-client 都引用这里）：
- *  (a) 用户扩展目录 config.piExtensionsDir（~/.pi/agent/extensions，存在才扫）；
- *  (b) app 自带扩展目录 <app 根>/extensions（存在才扫）。
- * 返回扩展入口路径列表；CLI 参数由各后端渲染（上游是 -ne -e <path>，
- * 见 upstreamExtensionArgs）。settings.json 里 `-path` 禁用项仍然生效。
+ * app 自带扩展的发现（全仓唯一实现；process-manager / agent-runtime-client 都引用这里）：
+ * 只扫 <app 根>/extensions（存在才扫）——它不在上游任何默认发现路径上，所以由 app 显式 `-e`。
+ *
+ * 用户自己的扩展不在这里扫：上游 CLI 自己会发现（`~/.pi/agent/extensions/`、项目
+ * `.pi/extensions/`（需项目信任）、settings 的 packages（`pi install`）和 `extensions`
+ * 的 +/- 路径、内置扩展）。app 从不传 `-ne`，见 upstreamExtensionArgs。
+ * settings.json 里 `-path` 禁用项对 app 自带扩展仍然生效。
  */
-export function discoverExtensionPaths(
-  options?: DiscoverExtensionPathsOptions,
-): string[] {
+export function discoverExtensionPaths(): string[] {
   const extensionPaths: string[] = [];
-  const includeUser = options?.includeUser ?? true;
-
-  const userExtDir = config.piExtensionsDir;
-  if (includeUser && existsSync(userExtDir)) {
-    scanExtensionDir(userExtDir, extensionPaths);
-  } else if (includeUser) {
-    log.warn("Global extensions directory not found", { extDir: userExtDir });
-  }
 
   const appExtDir = getAppExtensionsDir();
   if (existsSync(appExtDir)) {
@@ -225,8 +212,7 @@ export function discoverExtensionPaths(
 
   const filteredExtensionPaths = filterDisabledExtensionPaths(extensionPaths);
 
-  log.info("Discovered extensions", {
-    userDir: userExtDir,
+  log.info("Discovered app extensions", {
     appDir: appExtDir,
     count: filteredExtensionPaths.length,
     filteredCount: extensionPaths.length - filteredExtensionPaths.length,
@@ -237,47 +223,31 @@ export function discoverExtensionPaths(
   return filteredExtensionPaths;
 }
 
-/**
- * `-ne` 关掉的两类东西要显式加回来的部分：上游的内置扩展。上游的 MCP 连接器是内置扩展
- * （dist/extensions/mcp），app 一直用 `-ne` + 显式 `-e`，所以重构后 mcp.json 里的 server
- * 一个都没连（2026-11-29 实测：37 个工具里没有 mcp__*；加上 builtin:mcp 后 38 个）。
- * 三个一起是上游给"不加载内置扩展的会话"的配方（docs/mcp.md "Use MCP from the SDK"）：
- *  - mcp：连接 server、注册 /mcp；
- *  - codemode / tool-search：MCP 工具的两种间接曝光（默认 exposure 是 codemode，
- *    deferred 走 tool_search）。
- * builtin:llama.cpp（本地模型）不在其中。
- */
-export const UPSTREAM_BUILTIN_EXTENSIONS: readonly string[] = [
-  "builtin:mcp",
-  "builtin:codemode",
-  "builtin:tool-search",
-];
-
 export interface UpstreamExtensionArgsOptions {
-  /** 是否带上内置 MCP 三件套；默认 true。子代理进程传 false（避免多进程抢同一个 stdio server）。 */
-  includeMcp?: boolean;
+  /** 子代理进程传 true：用官方 `--no-mcp` 跳过内置 MCP，多个进程不抢同一个 stdio server。 */
+  skipMcp?: boolean;
 }
 
 /**
- * 上游 CLI 的扩展参数：`-ne` 关闭默认发现/内置扩展，`-e <path>` 显式挂载
- * （上游明确 "explicit -e paths still work"，与 fork 的
- * `--no-extensions --extension <path>` 语义一致）。内置 MCP 三件套按
- * `builtin:<name>` 显式点名（见 UPSTREAM_BUILTIN_EXTENSIONS）。
+ * 上游 CLI 的扩展参数。**不传 `-ne`**：`-ne` 的官方语义是"关闭扩展发现**和内置扩展**"，
+ * 而发现正是用户装插件的全部途径（见 discoverExtensionPaths）。2026-11-29 之前 app 一直
+ * 传 `-ne` + 显式清单，代价是四个静默缺口：内置 MCP 连接器不加载（mcp.json 一个 server
+ * 都不连）、`pi install` 的包不加载、项目级 `.pi/extensions/` 不加载、用户新丢的扩展文件
+ * 要重启 app 才加载（清单在 app 进程里缓存）。
+ *
+ * app 只显式挂载自带的 `<app 根>/extensions/`；显式 `-e` 与上游的发现结果合并加载
+ * （`mergePaths(cliEnabledExtensions, enabledExtensions)`，同一文件只加载一次）。
  */
 export function upstreamExtensionArgs(
   extensionPaths: string[],
   options: UpstreamExtensionArgsOptions = {},
 ): string[] {
-  const builtinArgs =
-    options.includeMcp === false ? [] : UPSTREAM_BUILTIN_EXTENSIONS.flatMap((p) => ["-e", p]);
-  return ["-ne", ...builtinArgs, ...extensionPaths.flatMap((p) => ["-e", p])];
+  return [...(options.skipMcp ? ["--no-mcp"] : []), ...extensionPaths.flatMap((p) => ["-e", p])];
 }
 
 /** discoverExtensionPaths + 上游参数渲染（缓存由调用方负责）。 */
-export function discoverUpstreamExtensionArgs(
-  options?: DiscoverExtensionPathsOptions & UpstreamExtensionArgsOptions,
-): string[] {
-  return upstreamExtensionArgs(discoverExtensionPaths(options), options);
+export function discoverUpstreamExtensionArgs(options?: UpstreamExtensionArgsOptions): string[] {
+  return upstreamExtensionArgs(discoverExtensionPaths(), options);
 }
 
 export function parseTierModel(

@@ -88,7 +88,20 @@ export function getRemoteProjectTrustArgs(options: {
   cwd: string;
 }): string[] {
   if (options.runtime.source !== "remote-project" || !options.runtime.remoteProject) return [];
-  const decision = readProjectTrustDecision(remoteTrustProjectPath(options.runtime.remoteProject));
+  return getProjectTrustArgs(remoteTrustProjectPath(options.runtime.remoteProject));
+}
+
+/**
+ * 把 app 侧的项目信任决定翻成上游 CLI 的 flag：`--approve`（信任）/ `--no-approve`（不信任）/
+ * 不传（没有记录，交给上游自己的 trust store 和默认值）。
+ *
+ * 上游只读它自己的 `<agentDir>/trust.json`；app 的新写入在 project-scoped 的
+ * `<agentDir>/projects/<key>/trust.json`，上游看不到。不传 flag 的话，用户在 app 里信任过的
+ * 项目，它的 `.pi/`（settings / extensions / skills / mcp.json）在上游眼里仍然是"不可信"，
+ * 整个项目级配置都不加载。
+ */
+export function getProjectTrustArgs(projectPath: string): string[] {
+  const decision = readProjectTrustDecision(projectPath);
   if (decision === true) return ["--approve"];
   if (decision === false) return ["--no-approve"];
   return [];

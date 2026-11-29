@@ -226,8 +226,8 @@ async function main() {
       `---\nname: ${name}\ndescription: planted by the app e2e (${name})\n---\n\n# ${name}\n\nDoes nothing; only here to be discovered.\n`,
     );
   }
-  // 用户扩展目录按 HOME 解析（server-config 的 piExtensionsDir）
-  const userExtDir = path.join(isolatedHome, ".pi", "agent", "extensions", "user-ext");
+  // 用户扩展目录 = <PI_CODING_AGENT_DIR>/extensions（上游 CLI 自己发现；app 不再显式扫）
+  const userExtDir = path.join(agentDir, "extensions", "user-ext");
   mkdirSync(userExtDir, { recursive: true });
   writeFileSync(
     path.join(userExtDir, "index.ts"),

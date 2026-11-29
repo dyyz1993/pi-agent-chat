@@ -92,8 +92,8 @@ describe("mergeExtensionList", () => {
   });
 
   it("drops upstream built-in extensions (builtin:<name>) from both the spawn list and the reported groups", () => {
-    // app 现在显式 `-e builtin:mcp …`（UPSTREAM_BUILTIN_EXTENSIONS）；它们是运行时的一部分，
-    // 不是插件：插件开关对它们不生效，列出来只会给用户一个按不动的眼睛图标
+    // 上游默认加载的内置扩展按 `builtin:<name>` 上报（mcp / codemode / tool-search / llama.cpp）；
+    // 它们是运行时的一部分，不是插件：插件开关对它们不生效，列出来只会给用户一个按不动的眼睛图标
     const merged = mergeExtensionList(
       ["builtin:mcp", "builtin:codemode", ...spawnPaths, "builtin:tool-search"],
       [

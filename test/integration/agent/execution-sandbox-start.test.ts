@@ -3,8 +3,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 const rpcClientConstructors = vi.hoisted(() => [] as Array<Record<string, unknown> | undefined>);
 
@@ -50,6 +51,7 @@ vi.mock("../../../src/shared/lib/logger", () => ({
 }));
 
 import { AgentProcessManager } from "../../../src/shared/agent/process-manager";
+import { getProjectTrustStorePath } from "../../../src/shared/lib/pi-agent-paths";
 import { writeProjectExecutionSandbox } from "../../../src/shared/lib/execution-sandbox-config";
 
 let oldAgentDir: string | undefined;
@@ -95,9 +97,13 @@ describe("AgentProcessManager execution sandbox start env", () => {
     });
   });
 
-  it("names the built-in MCP extensions for the main process and leaves them out for subagents", async () => {
+  it("never passes -ne; subagents get --no-mcp and no lsp; project trust reaches the CLI as a flag", async () => {
     const projectPath = join(tempRoot, "project");
     await mkdir(projectPath, { recursive: true });
+    // app 侧的信任记录（project-scoped 的 trust.json）：上游读不到这个文件，只能靠 flag
+    const trustStorePath = getProjectTrustStorePath(projectPath);
+    mkdirSync(dirname(trustStorePath), { recursive: true });
+    writeFileSync(trustStorePath, JSON.stringify({ decision: true }));
     const manager = new AgentProcessManager(makeServer() as never);
 
     await manager.start("session-main", projectPath, join(tempRoot, "session-main.jsonl"));
@@ -106,15 +112,40 @@ describe("AgentProcessManager execution sandbox start env", () => {
     });
 
     const argsOf = (index: number) => rpcClientConstructors[index]?.extraArgs as string[];
-    // -ne 关掉了上游内置扩展，MCP 连接器是其中之一：主进程必须显式点名加回来
-    expect(argsOf(0)[0]).toBe("-ne");
-    expect(argsOf(0)).toContain("builtin:mcp");
-    expect(argsOf(0)).toContain("builtin:codemode");
-    expect(argsOf(0)).toContain("builtin:tool-search");
-    // 子代理不连 MCP（多个进程抢同一个 stdio server）
-    expect(argsOf(1)[0]).toBe("-ne");
-    expect(argsOf(1)).not.toContain("builtin:mcp");
-    expect(argsOf(1).some((arg) => arg.startsWith("builtin:"))).toBe(false);
+    // 不传 -ne：上游的扩展发现（用户扩展 / pi install 的包 / 项目级扩展 / 内置 MCP）保持打开
+    expect(argsOf(0)).not.toContain("-ne");
+    expect(argsOf(0)).not.toContain("--no-mcp");
+    expect(argsOf(0).some((arg) => arg.endsWith(join("extensions", "_host", "index.ts")))).toBe(
+      true,
+    );
+    // 用户在 app 里信任过这个项目 → --approve，项目级 .pi/ 才会加载
+    expect(argsOf(0)).toContain("--approve");
+    expect(argsOf(0)).not.toContain("--no-approve");
+    // 子代理：--no-mcp（多个进程不抢同一个 stdio server）、不带 lsp
+    expect(argsOf(1)[0]).toBe("--no-mcp");
+    expect(argsOf(1)).not.toContain("-ne");
+    expect(argsOf(1).some((arg) => arg.includes(`${sep}lsp${sep}index.ts`))).toBe(false);
+    expect(argsOf(1)).toContain("--approve");
+  });
+
+  it("passes --no-approve for projects the user distrusted, and nothing when there is no decision", async () => {
+    const distrusted = join(tempRoot, "distrusted");
+    const undecided = join(tempRoot, "undecided");
+    await mkdir(distrusted, { recursive: true });
+    await mkdir(undecided, { recursive: true });
+    const trustStorePath = getProjectTrustStorePath(distrusted);
+    mkdirSync(dirname(trustStorePath), { recursive: true });
+    writeFileSync(trustStorePath, JSON.stringify({ decision: false }));
+    const manager = new AgentProcessManager(makeServer() as never);
+
+    await manager.start("session-a", distrusted, join(tempRoot, "session-a.jsonl"));
+    await manager.start("session-b", undecided, join(tempRoot, "session-b.jsonl"));
+
+    const argsOf = (index: number) => rpcClientConstructors[index]?.extraArgs as string[];
+    expect(argsOf(0)).toContain("--no-approve");
+    expect(argsOf(0)).not.toContain("--approve");
+    expect(argsOf(1)).not.toContain("--approve");
+    expect(argsOf(1)).not.toContain("--no-approve");
   });
 
   it("removes PI_SANDBOX_RUNTIME for off mode", async () => {

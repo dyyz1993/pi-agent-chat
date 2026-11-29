@@ -1653,9 +1653,9 @@ function directoryOf(filePath: string): string {
  * 本身，所以这里以 spawn 的 `-e` 清单为准、保持 spawn 顺序：
  *  - 分组路径等于某个入口，或与某个入口同目录 → 并进该扩展；
  *  - 落在 node_modules 下的是上游内置扩展的实现文件（fork 从不把它们当扩展列出）→ 丢弃；
- *  - `builtin:<name>`（MCP 三件套，见 UPSTREAM_BUILTIN_EXTENSIONS）是上游内置扩展，属于
- *    运行时本身，和内置工具一样不列为插件——插件开关对它们也不生效（`-ne` 之下 settings
- *    的 `-builtin:mcp` 不参与解析）→ 丢弃；
+ *  - `builtin:<name>`（上游内置扩展：mcp / codemode / tool-search / llama.cpp）是运行时本身，
+ *    和内置工具一样不列为插件——它们由上游默认加载、由用户 settings 里的 `-builtin:<name>`
+ *    关闭，插件开关对它们不生效 → 丢弃；
  *  - 其余（经 settings 等其它途径加载的扩展）原样跟在后面。
  * 每扩展只有 toolNames / commandNames 有事实来源；sourceInfo 取分组报上来的那个，
  * 没有就合成一个 `source: "app"` 的；channelNames 只有 `__host` 自己的条目如实保留。
