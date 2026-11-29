@@ -109,6 +109,28 @@ describe("desktop entry (src/bun/index.ts)", () => {
   });
 });
 
+describe("desktop main (src/bun/desktop-main.ts)", () => {
+  const mainSource = readFileSync(
+    join(import.meta.dirname, "..", "..", "..", "src", "bun", "desktop-main.ts"),
+    "utf8",
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("injects JavaScript into the webview only through the ready gate", () => {
+    // dom-ready 之前 evaluateJavaScript 会让 CEF CHECK 崩溃（2026-11-29 Intel 小屏冒烟抓到）：
+    // 唯一允许直接调用 executeJavascript 的地方是闸门本身
+    const directCalls = mainSource.match(/executeJavascript\(/g) ?? [];
+    expect(directCalls).toHaveLength(1);
+    expect(mainSource).toMatch(/createWebviewJsQueue\([\s\S]{0,120}executeJavascript\(/);
+    expect(mainSource).toContain("webviewJs.markReady()");
+  });
+
+  it("never writes logs into the bundle (relative log dir)", () => {
+    // 公证过的包禁止改动包内容，往工作目录（Contents/MacOS）写日志会 EPERM、启动即崩
+    expect(mainSource).not.toMatch(/configureLogDir\("logs"\)/);
+    expect(mainSource).toContain("configureLogDir(resolveDesktopLogDir())");
+  });
+});
+
 describe("bundled runtime (self-contained .app copied outside the repository)", () => {
   it("is found next to the bundle when no repository root exists, and exposes its node", () => {
     const root = mkdtempSync(join(tmpdir(), "pi-desktop-bundle-"));
