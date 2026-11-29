@@ -24,18 +24,19 @@ import { resolveDesktopLogDir } from "../shared/lib/desktop-log-dir";
 import { createWebviewJsQueue } from "../shared/lib/webview-js-queue";
 import { preforkWarmPoolAtBoot } from "../shared/handlers/agent";
 
-const { openFileDialog, clipboardReadImage, clipboardReadText, clipboardWriteText, openExternal } = Utils as {
-  openFileDialog: (opts: {
-    startingFolder: string;
-    canChooseFiles: boolean;
-    canChooseDirectory: boolean;
-    allowsMultipleSelection: boolean;
-  }) => Promise<string[]>;
-  clipboardReadText: () => string | null;
-  clipboardReadImage: () => Uint8Array | null;
-  clipboardWriteText: (text: string) => void;
-  openExternal: (url: string) => boolean;
-};
+const { openFileDialog, clipboardReadImage, clipboardReadText, clipboardWriteText, openExternal } =
+  Utils as {
+    openFileDialog: (opts: {
+      startingFolder: string;
+      canChooseFiles: boolean;
+      canChooseDirectory: boolean;
+      allowsMultipleSelection: boolean;
+    }) => Promise<string[]>;
+    clipboardReadText: () => string | null;
+    clipboardReadImage: () => Uint8Array | null;
+    clipboardWriteText: (text: string) => void;
+    openExternal: (url: string) => boolean;
+  };
 
 const desktopApplicationMenu = ApplicationMenu as unknown as {
   on: (name: "application-menu-clicked", handler: (event: unknown) => void) => void;
@@ -73,6 +74,20 @@ setOpenExternalFn((url) => {
 configureLogDir(resolveDesktopLogDir());
 setLogSink(writeLogLine);
 const log = createLogger("server");
+
+// bun 并行 GC 的崩溃缓解有没有到位（原因见 scripts/release/desktop-launch-env.mjs）：拿到崩溃报告时
+// 先看这行，没到位的崩溃和到位之后的崩溃不是一回事。
+const gcMarkersFromEnv = process.env.BUN_JSC_numberOfGCMarkers;
+if (gcMarkersFromEnv === "1") {
+  log.info("Bun GC markers limited to 1 (BUN_JSC_numberOfGCMarkers=1)");
+} else {
+  log.warn(
+    "BUN_JSC_numberOfGCMarkers is not 1: bun's parallel GC crash is not mitigated in this process",
+    {
+      value: gcMarkersFromEnv ?? null,
+    },
+  );
+}
 const DEV_SERVER_URL = resolveDesktopDevServerUrl();
 
 async function getMainViewUrl(): Promise<string> {
@@ -111,10 +126,7 @@ function isInternalNavigation(targetUrl: string): boolean {
   try {
     const u = new URL(targetUrl);
     // dev server（Vite HMR 端口）
-    if (
-      (u.hostname === "localhost" || u.hostname === "127.0.0.1") &&
-      u.port === "5173"
-    ) {
+    if ((u.hostname === "localhost" || u.hostname === "127.0.0.1") && u.port === "5173") {
       return true;
     }
   } catch {
@@ -191,7 +203,11 @@ function interceptExternalUrl(targetUrl: string, source: string): void {
   try {
     openExternal(targetUrl);
   } catch (err) {
-    log.warn("openExternal failed", { source, targetUrl, err: err instanceof Error ? err.message : String(err) });
+    log.warn("openExternal failed", {
+      source,
+      targetUrl,
+      err: err instanceof Error ? err.message : String(err),
+    });
   }
   // 拉回主视图，防止外部网页覆盖当前页面
   (mainWindow.webview as unknown as { loadURL: (url: string) => void }).loadURL(mainViewUrl);
@@ -199,23 +215,19 @@ function interceptExternalUrl(targetUrl: string, source: string): void {
 
 mainWindow.webview.on("will-navigate", (event: unknown) => {
   const detail = (event as { detail?: unknown }).detail;
-  const targetUrl = typeof detail === "string" ? detail : (detail as { url?: string })?.url ?? "";
+  const targetUrl = typeof detail === "string" ? detail : ((detail as { url?: string })?.url ?? "");
   interceptExternalUrl(targetUrl, "will-navigate");
 });
 
 // new-window-open 不在 BrowserView.on 的公开类型签名里，但 native 侧会广播
-(mainWindow.webview as unknown as { on: (name: string, handler: (event: unknown) => void) => void }).on(
-  "new-window-open",
-  (event: unknown) => {
-    const detail = (event as { detail?: unknown }).detail;
-    // detail 可能是 string 或 { url, isCmdClick, ... }
-    const targetUrl =
-      typeof detail === "string"
-        ? detail
-        : (detail as { url?: string })?.url ?? "";
-    interceptExternalUrl(targetUrl, "new-window-open");
-  },
-);
+(
+  mainWindow.webview as unknown as { on: (name: string, handler: (event: unknown) => void) => void }
+).on("new-window-open", (event: unknown) => {
+  const detail = (event as { detail?: unknown }).detail;
+  // detail 可能是 string 或 { url, isCmdClick, ... }
+  const targetUrl = typeof detail === "string" ? detail : ((detail as { url?: string })?.url ?? "");
+  interceptExternalUrl(targetUrl, "new-window-open");
+});
 
 type DesktopEditCommand = "copy" | "cut" | "paste" | "selectAll" | "undo" | "redo";
 
@@ -290,7 +302,14 @@ const updater = Updater as unknown as {
     timestamp: number;
     details?: Record<string, unknown>;
   }>;
-  onStatusChange: (callback: (entry: { status: string; message: string; timestamp: number; details?: Record<string, unknown> }) => void) => void;
+  onStatusChange: (
+    callback: (entry: {
+      status: string;
+      message: string;
+      timestamp: number;
+      details?: Record<string, unknown>;
+    }) => void,
+  ) => void;
 };
 setCheckForUpdateFn(async () => {
   const info = await updater.checkForUpdate();
@@ -344,7 +363,9 @@ setTimeout(async () => {
         version: info.version,
         hash: info.hash,
       });
-      webviewJs.exec(`(() => { try { window.__piAgentUpdateAvailable?.(${msg}); } catch(e) {} })()`);
+      webviewJs.exec(
+        `(() => { try { window.__piAgentUpdateAvailable?.(${msg}); } catch(e) {} })()`,
+      );
     } else {
       log.info("No update available");
     }

@@ -10,6 +10,7 @@
  *  - CLI 子进程的命令行是包里的 cli.js，`-e` 清单全部指向包里的 extensions/，且不含仓库路径；
  *  - CLI 子进程的可执行文件是包里的 node；
  *  - 会话到达 `status:"started"`；
+ *  - 主进程日志确认 GC 标记线程已降到 1 个（bun 并行 GC 的崩溃缓解，desktop-launch-env.mjs）；
  *  - 结束按 PID 清理，SIGKILL 兜底，无残留子进程；临时目录删除。
  *
  * 用法：node scripts/release/smoke-desktop-bundle.mjs <path/to/PiAgentChat*.app> [--keep]
@@ -85,6 +86,9 @@ try {
       PI_CODING_AGENT_DIR: dirs.agent,
       PI_APP_CONFIG_DIR: dirs.appConfig,
       PI_WARM_POOL: "off",
+      // 直接起 bun 不经过 launcher，Info.plist 的 LSEnvironment 到不了这里；按最终用户的样子带上
+      // （scripts/release/desktop-launch-env.mjs）
+      BUN_JSC_numberOfGCMarkers: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -139,6 +143,7 @@ try {
   );
   const loadErrors = log.split("\n").filter((line) => /Failed to load extension|Cannot find module/.test(line));
   ok("no extension load errors", loadErrors.length === 0, loadErrors[0]?.slice(0, 160));
+  ok("bun GC markers limited to 1 (parallel GC crash mitigation)", log.includes("Bun GC markers limited to 1"));
 
   const started = /"status":"started"/.test(log);
   if (!started) {
