@@ -938,10 +938,10 @@ test/regression/agent/                # 护栏：pi-contract-baseline（契约�
 # 默认 — 跑 vitest.config.ts 范围内的所有测试
 bun run test
 
-# 按类型
-bun run test:unit           # test/unit/**
-bun run test:integration    # test/integration/**
-bun run test:regression     # test/regression/**
+# 按类型（都走 run-tests.sh）
+bun run test:unit           # test/unit/** 目录全量
+bun run test:integration    # test-suites.json 里的精选子集（不是目录全量）；全量用 bunx vitest run test/integration
+bun run test:regression     # 同上，精选子集；全量用 bunx vitest run test/regression
 bun run test:smoke          # util + handler (最快)
 bun run test:watch         # vitest watch mode
 bun run test:ui            # vitest UI

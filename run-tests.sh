@@ -58,8 +58,18 @@ log_err() {
   echo -e "  ${COLOR_RED}✗${COLOR_RESET} $1"
 }
 
+# `unit` 不是 test-suites.json 里的精选子集，而是目录全量：test/unit/** 的全部测试文件
+# （package.json 的 test:unit 指向它；以前这里没有这个目标，`bun run test:unit` 直接报"未知目标"）。
+unit_files() {
+  find "$ROOT/test/unit" \( -name '*.test.ts' -o -name '*.test.tsx' \) | sed "s#^$ROOT/##" | sort
+}
+
 get_files() {
   local key="$1"
+  if [ "$key" = "unit" ]; then
+    unit_files
+    return 0
+  fi
   node -e "
     const key = process.argv[1];
     const s = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
@@ -72,6 +82,10 @@ get_files() {
 
 get_desc() {
   local key="$1"
+  if [ "$key" = "unit" ]; then
+    echo "全部单元测试 (test/unit/**，目录全量)"
+    return 0
+  fi
   node -e "
     const key = process.argv[1];
     const s = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
@@ -88,7 +102,7 @@ all_vitest_files() {
 
 do_list() {
   log_header "测试分类 (vitest.config.ts)"
-  for cat in store handler util ui integration regression smoke; do
+  for cat in unit store handler util ui integration regression smoke; do
     local desc
     desc=$(get_desc "$cat" 2>/dev/null || echo "")
     local count
