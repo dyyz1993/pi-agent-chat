@@ -30,7 +30,7 @@ disallowedTools: []
 
 ## 运行时现状（必读）
 
-- **运行时是上游原装 npm 依赖**：`@earendil-works/pi-coding-agent` + `pi-ai` + `pi-agent-core` + `pi-tui`，全部锁精确版本（当前 1.6.1），随 app 的 `bun install` 安装。**没有 fork、没有 yalc、没有 `file:` 链接**。`@dyyz1993/rpc-core` 是 app 自己的 RPC 工具依赖，不是 agent 运行时。
+- **运行时是上游原装 npm 依赖**：`@earendil-works/pi-coding-agent` + `pi-ai` + `pi-agent-core` + `pi-tui`，全部锁精确版本（当前 1.7.0），随 app 的 `bun install` 安装。**没有 fork、没有 yalc、没有 `file:` 链接**。`@dyyz1993/rpc-core` 是 app 自己的 RPC 工具依赖，不是 agent 运行时。
 - **核心零补丁**：不修改 `node_modules/@earendil-works/pi-coding-agent/` 任何文件；不 import fork 包（`@dyyz1993/pi-*`）和上游包 `dist/` 深层路径。ESLint `no-restricted-imports` + `test/unit/utils/no-fork-dependency.test.ts` 双护栏，碰线会红。
 - **产品功能全部来自仓库根 `extensions/`**：fork 时代的产品扩展 + 权限运行时已全部迁入（每个扩展目录带 `MIGRATION.md`）。app 以 `node <cli> --mode rpc [--no-mcp] [--approve|--no-approve] -e extensions/<name>/index.ts` 加载——**从不传 `-ne`**（`-ne` = 上游"关闭扩展发现 + 内置扩展"的开关；2026-11-29 之前一直传，导致 MCP 不连、`pi install` 的包不加载、项目级扩展不加载、用户新增扩展要重启）。用户自己装的东西由上游 CLI 自己发现：`~/.pi/agent/extensions/`、`pi install` 的包（settings `packages`：npm / git / 本地目录）、项目级 `<cwd>/.pi/extensions/`（需项目信任）、settings `extensions` 的 `+`/`-` 路径、内置扩展（mcp / codemode / tool-search / llama.cpp，用户可用 `-builtin:<name>` 关）。子代理带 `--no-mcp`；项目信任经 `--approve` / `--no-approve` 传入（上游读不到 app 的 trust 记录）。用户新丢一个扩展文件，下一个新起的 CLI 进程就会加载，不用重启 app server。下划线目录是内部模块、不参与扩展发现：`_compat`（兼容层）、`_host`（fork-only RPC 宿主）、`_multi-compaction`（内置扩展，经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行）。
 - **app 侧引用边界**：类型只能经 `src/shared/agent/protocol/**`；运行时适配在 `src/shared/agent/upstream-backend/`（`PI_BACKEND` 联合只有 `"upstream" | "ion"`，默认 upstream；历史值 `"pi"` 是非法值，启动即抛错）。
@@ -80,7 +80,7 @@ disallowedTools: []
 1. **app UI / store 层**：`src/mainview/**` 的问题直接改 app。
 2. **RPC handler / 适配层**：`src/shared/handlers/**`、`src/shared/agent/upstream-backend/`。上游命令的形状映射错了在这里修。
 3. **扩展层**：`extensions/<name>/`。产品行为问题优先修这里；跨扩展共享逻辑进 `extensions/_compat/`（记住 jiti 副本与 globalThis 规则）。
-4. **上游包**（最后手段）：上游 1.6.1 自身的 bug 或缺失能力——
+4. **上游包**（最后手段）：上游 1.7.0 自身的 bug 或缺失能力——
    - 能在适配层/扩展绕过 → 在 app 侧绕过，并留注释指明绕过的上游行为；
    - 上游确实做不到 → **记录为"上游限制"**：app 侧方法保持显式 `not implemented`（错误文案可见），方法注释写清是哪个上游版本缺什么；有通用价值的问题可以整理成 issue 报给上游 `earendil-works/pi` 仓库；
    - **绝不打本地补丁**：不改 `node_modules`，不做 fork 那样的核心补丁，也不把它写回 fork 仓库。

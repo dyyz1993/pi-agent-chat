@@ -1,0 +1,1463 @@
+{
+  "label": "upstream-170",
+  "package": {
+    "name": "@earendil-works/pi-coding-agent",
+    "version": "1.7.0"
+  },
+  "startedAt": "2026-11-29T09:06:00.289Z",
+  "channelInventory": {
+    "file-review": [
+      "review.approvals",
+      "review.approve",
+      "review.approveAll",
+      "review.clear",
+      "review.fileHistory",
+      "review.history",
+      "review.live",
+      "review.pending",
+      "review.reject",
+      "review.rejectAll",
+      "review.summary"
+    ],
+    "file-snapshot": [
+      "snapshot.enforceLimit",
+      "snapshot.gc",
+      "snapshot.get",
+      "snapshot.list",
+      "snapshot.prune",
+      "snapshot.restoreByHash",
+      "snapshot.rollback",
+      "snapshot.stats",
+      "snapshot.unrevert"
+    ],
+    "bash": [
+      "background",
+      "kill",
+      "list",
+      "remove",
+      "subscribe_output",
+      "unsubscribe_output",
+      "write_stdin"
+    ],
+    "hooks": [
+      "hooks.clear",
+      "hooks.getConfig",
+      "hooks.getLog",
+      "hooks.getSkippedRules",
+      "hooks.getStatus",
+      "hooks.setEnabled",
+      "hooks.skipRule",
+      "hooks.unskipRule"
+    ],
+    "lsp": [
+      "getActiveLanguages",
+      "getStatus",
+      "lsp.setMode"
+    ],
+    "learning": [
+      "learning.approveCandidate",
+      "learning.getSnapshot",
+      "learning.listCandidates",
+      "learning.memory.addRule",
+      "learning.memory.getStatus",
+      "learning.memory.list",
+      "learning.memory.markIrrelevant",
+      "learning.memory.removeRule",
+      "learning.memory.userRemember",
+      "learning.rejectCandidate",
+      "learning.runCurator",
+      "learning.setConfig"
+    ],
+    "goal": [
+      "approveAuthorityAmendment",
+      "approveContract",
+      "checkToolStatus",
+      "clearGoal",
+      "disable",
+      "enable",
+      "forceContinue",
+      "getPendingContract",
+      "getStatus",
+      "getTaskReport",
+      "getTriggerHistory",
+      "refineContract",
+      "refineGoal",
+      "rejectAuthorityAmendment",
+      "rejectContract",
+      "startSetup",
+      "submitContract"
+    ],
+    "rules-engine": [
+      "getSnapshot"
+    ],
+    "coordinator": [
+      "session_delegate",
+      "session_delegate_clear_stopped",
+      "session_delegate_fork",
+      "session_delegate_list",
+      "session_delegate_remove",
+      "session_delegate_send",
+      "session_delegate_status",
+      "session_delegate_stop",
+      "session_delegate_sync"
+    ],
+    "remote-ssh": [
+      "configure",
+      "disable",
+      "getStatus",
+      "smokeTest",
+      "testConnection"
+    ],
+    "loop-scheduler": [
+      "becomeScheduler",
+      "create",
+      "getStatus",
+      "list",
+      "remove",
+      "toggle",
+      "update"
+    ],
+    "bridgeRegistered": [],
+    "bridgeMode": "fd3"
+  },
+  "channelProbes": [
+    {
+      "channel": "file-review",
+      "method": "review.live",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-review",
+      "method": "review.history",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-review",
+      "method": "review.summary",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-review",
+      "method": "review.fileHistory",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-review",
+      "method": "review.pending",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-review",
+      "method": "review.approvals",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-snapshot",
+      "method": "snapshot.list",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-snapshot",
+      "method": "snapshot.get",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "file-snapshot",
+      "method": "snapshot.stats",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "bash",
+      "method": "list",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "hooks",
+      "method": "hooks.getLog",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "hooks",
+      "method": "hooks.getConfig",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "hooks",
+      "method": "hooks.getStatus",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "hooks",
+      "method": "hooks.getSkippedRules",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "lsp",
+      "method": "getStatus",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "lsp",
+      "method": "getActiveLanguages",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.getSnapshot",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.listCandidates",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.memory.list",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "learning",
+      "method": "learning.memory.getStatus",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "goal",
+      "method": "getStatus",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "goal",
+      "method": "getPendingContract",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "goal",
+      "method": "getTaskReport",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "goal",
+      "method": "getTriggerHistory",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "rules-engine",
+      "method": "getSnapshot",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "coordinator",
+      "method": "session_delegate_list",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "remote-ssh",
+      "method": "getStatus",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "loop-scheduler",
+      "method": "list",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    },
+    {
+      "channel": "loop-scheduler",
+      "method": "getStatus",
+      "outcome": "not-registered",
+      "error": "not registered by any loaded extension (bridge hello)"
+    }
+  ],
+  "bridge": {
+    "enabled": true,
+    "transport": "fd3",
+    "registered": [],
+    "frames": 0,
+    "log": []
+  },
+  "commands": [
+    {
+      "step": "state",
+      "type": "get_state",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,sessionFile:string,sessionId:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "models",
+      "type": "get_available_models",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"get_available_models\",data:{models:[{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "set_model",
+      "type": "set_model",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"set_model\",data:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "thinking_levels",
+      "type": "get_available_thinking_levels",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_available_thinking_levels\",data:{levels:[string]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_name",
+      "type": "set_session_name",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"set_session_name\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "text_turn",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 3,
+      "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_messages",
+      "type": "get_messages",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_messages\",data:{messages:[{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{limit:{..},offset:{..},path:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{command:{..},timeout:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{edits:{..},path:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{content:{..},path:{..}},required:[string],type:\"object\"}}]}|{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_full_messages",
+      "type": "get_full_messages",
+      "success": false,
+      "error": "Unknown command: get_full_messages",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_full_messages\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_entries",
+      "type": "get_entries",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_entries\",data:{entries:[{id:string,modelId:string,parentId:null,provider:\"mock\",timestamp:string,type:\"model_change\"}|{id:string,parentId:string,thinkingLevel:string,timestamp:string,type:\"thinking_level_change\"}|{id:string,modelId:string,parentId:string,provider:\"mock\",timestamp:string,type:\"model_change\"}|{id:string,name:\"contract capture\",parentId:string,timestamp:string,type:\"session_info\"}|{id:string,message:{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{..},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{..},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{..},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{..},required:[string],type:\"object\"}}]},parentId:string,timestamp:string,type:\"message\"}|{id:string,message:{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number},parentId:string,timestamp:string,type:\"message\"}|{id:string,message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}},parentId:string,timestamp:string,type:\"message\"}],leafId:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_tree",
+      "type": "get_tree",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_tree\",data:{leafId:string,tree:[{children:[{children:[{children:[{..}],entry:{..}}],entry:{id:string,parentId:string,thinkingLevel:string,timestamp:string,type:\"thinking_level_change\"}}],entry:{id:string,modelId:string,parentId:null,provider:\"mock\",timestamp:string,type:\"model_change\"}}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_tree_with_leaf",
+      "type": "get_tree_with_leaf",
+      "success": false,
+      "error": "Unknown command: get_tree_with_leaf",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_tree_with_leaf\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "get_last_assistant_text",
+      "type": "get_last_assistant_text",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_last_assistant_text\",data:{text:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_stats",
+      "type": "get_session_stats",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_session_stats\",data:{assistantMessages:number,contextUsage:{contextWindow:number,percent:number,tokens:number},cost:number,sessionFile:string,sessionId:string,tokens:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},toolCalls:number,toolResults:number,totalMessages:number,userMessages:number},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "context_usage",
+      "type": "get_context_usage",
+      "success": false,
+      "error": "Unknown command: get_context_usage",
+      "durationMs": 1,
+      "dataShape": "{command:\"get_context_usage\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "system_prompt",
+      "type": "get_system_prompt",
+      "success": false,
+      "error": "Unknown command: get_system_prompt",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_system_prompt\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tools",
+      "type": "get_tools",
+      "success": false,
+      "error": "Unknown command: get_tools",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_tools\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "active_tools",
+      "type": "get_active_tools",
+      "success": false,
+      "error": "Unknown command: get_active_tools",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_active_tools\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "commands",
+      "type": "get_commands",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_commands\",data:{commands:[]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tool_turn",
+      "type": "abort",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tool_turn",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_while_streaming",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_while_streaming",
+      "type": "follow_up",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"follow_up\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steer_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steer_while_streaming",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steer_while_streaming",
+      "type": "steer",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"steer\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "abort_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "abort_while_streaming",
+      "type": "prompt",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"prompt\",data:{disposition:string},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "abort_while_streaming",
+      "type": "abort",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"abort\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "queue",
+      "type": "get_queue",
+      "success": false,
+      "error": "Unknown command: get_queue",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_queue\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "steering_mode",
+      "type": "set_steering_mode",
+      "success": true,
+      "durationMs": 2,
+      "dataShape": "{command:\"set_steering_mode\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "follow_up_mode",
+      "type": "set_follow_up_mode",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"set_follow_up_mode\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "auto_compaction",
+      "type": "set_auto_compaction",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"set_auto_compaction\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "auto_retry",
+      "type": "set_auto_retry",
+      "success": true,
+      "durationMs": 1,
+      "dataShape": "{command:\"set_auto_retry\",id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "tier_models",
+      "type": "get_tier_models",
+      "success": false,
+      "error": "Unknown command: get_tier_models",
+      "durationMs": 0,
+      "dataShape": "{command:\"get_tier_models\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "permission_mode",
+      "type": "set_permission_mode",
+      "success": false,
+      "error": "Unknown command: set_permission_mode",
+      "durationMs": 0,
+      "dataShape": "{command:\"set_permission_mode\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "direct_bash",
+      "type": "bash",
+      "success": true,
+      "durationMs": 4,
+      "dataShape": "{command:\"bash\",data:{cancelled:boolean,exitCode:number,output:string,truncated:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "fork",
+      "success": false,
+      "error": "Invalid entry ID for forking",
+      "durationMs": 1,
+      "dataShape": "{command:\"fork\",error:string,id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "get_fork_messages",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_fork_messages\",data:{messages:[{entryId:string,text:string}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "clone",
+      "success": true,
+      "durationMs": 18,
+      "dataShape": "{command:\"clone\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "new_session",
+      "success": true,
+      "durationMs": 13,
+      "dataShape": "{command:\"new_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "switch_session",
+      "success": true,
+      "durationMs": 11,
+      "dataShape": "{command:\"switch_session\",data:{cancelled:boolean},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "session_switching",
+      "type": "get_messages",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_messages\",data:{messages:[{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{limit:{..},offset:{..},path:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{command:{..},timeout:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{edits:{..},path:{..}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{content:{..},path:{..}},required:[string],type:\"object\"}}]}|{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}|{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"toolUse\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}|{content:[{text:string,type:\"text\"}],durationMs:number,isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}|{cancelled:boolean,command:\"echo bash-ran\",excludeFromContext:boolean,exitCode:number,output:string,role:\"bashExecution\",timestamp:number,truncated:boolean}]},id:string,success:boolean,type:\"response\"}"
+    },
+    {
+      "step": "state_after",
+      "type": "get_state",
+      "success": true,
+      "durationMs": 0,
+      "dataShape": "{command:\"get_state\",data:{autoCompactionEnabled:boolean,followUpMode:string,isCompacting:boolean,isStreaming:boolean,messageCount:number,model:{api:\"openai-completions\",baseUrl:string,contextWindow:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number},id:string,input:[string],maxTokens:number,name:\"Mock Model\",provider:\"mock\",reasoning:boolean},pendingMessageCount:number,sessionFile:string,sessionId:string,sessionName:string,steeringMode:string,thinkingLevel:string},id:string,success:boolean,type:\"response\"}"
+    }
+  ],
+  "stepErrors": [],
+  "events": {
+    "total": 233,
+    "sequence": [
+      "session_info_changed",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_settled",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "tool_execution_start",
+      "tool_execution_update",
+      "tool_execution_update",
+      "tool_execution_end",
+      "message_start",
+      "message_end",
+      "turn_end",
+      "turn_start",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_settled",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "queue_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "turn_start",
+      "queue_update",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_settled",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "queue_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "turn_start",
+      "queue_update",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_settled",
+      "agent_start",
+      "turn_start",
+      "message_start",
+      "message_end",
+      "message_start",
+      "message_update",
+      "message_update",
+      "message_update",
+      "message_end",
+      "turn_end",
+      "agent_end",
+      "agent_settled",
+      "bash_execution_update"
+    ],
+    "sequenceByStep": {
+      "session_name": [
+        "session_info_changed"
+      ],
+      "text_turn": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×6",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "tool_turn": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×3",
+        "message_end",
+        "tool_execution_start",
+        "tool_execution_update×2",
+        "tool_execution_end",
+        "message_start",
+        "message_end",
+        "turn_end",
+        "turn_start",
+        "message_start",
+        "message_update×10",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "follow_up_while_streaming": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×2",
+        "queue_update",
+        "message_update×60",
+        "message_end",
+        "turn_end",
+        "turn_start",
+        "queue_update",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×6",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "steer_while_streaming": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×2",
+        "queue_update",
+        "message_update×60",
+        "message_end",
+        "turn_end",
+        "turn_start",
+        "queue_update",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×6",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "abort_while_streaming": [
+        "agent_start",
+        "turn_start",
+        "message_start",
+        "message_end",
+        "message_start",
+        "message_update×3",
+        "message_end",
+        "turn_end",
+        "agent_end",
+        "agent_settled"
+      ],
+      "direct_bash": [
+        "bash_execution_update"
+      ]
+    },
+    "counts": {
+      "session_info_changed": 1,
+      "agent_start": 5,
+      "turn_start": 8,
+      "message_start": 17,
+      "message_end": 17,
+      "message_update": 158,
+      "turn_end": 8,
+      "agent_end": 5,
+      "agent_settled": 5,
+      "tool_execution_start": 1,
+      "tool_execution_update": 2,
+      "tool_execution_end": 1,
+      "queue_update": 4,
+      "bash_execution_update": 1
+    },
+    "shapes": {
+      "session_info_changed": [
+        "{name:\"contract capture\",type:\"session_info_changed\"}"
+      ],
+      "agent_start": [
+        "{type:\"agent_start\"}"
+      ],
+      "turn_start": [
+        "{type:\"turn_start\"}"
+      ],
+      "message_start": [
+        "{message:{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{limit:{description:string,type:\"number\"},offset:{description:string,type:\"number\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{command:{description:string,type:\"string\"},timeout:{description:string,type:\"number\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{edits:{description:string,items:{properties:{..},required:[string],type:\"object\"},type:\"array\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{content:{description:string,type:\"string\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}]},type:\"message_start\"}",
+        "{message:{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number},type:\"message_start\"}",
+        "{message:{api:\"openai-completions\",content:[],model:string,provider:\"mock\",role:\"assistant\",stopReason:\"pending\",timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},type:\"message_start\"}",
+        "{message:{content:[{text:string,type:\"text\"}],durationMs:number,isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string},type:\"message_start\"}"
+      ],
+      "message_end": [
+        "{message:{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{limit:{description:string,type:\"number\"},offset:{description:string,type:\"number\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{command:{description:string,type:\"string\"},timeout:{description:string,type:\"number\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{edits:{description:string,items:{properties:{..},required:[string],type:\"object\"},type:\"array\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{content:{description:string,type:\"string\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}]},type:\"message_end\"}",
+        "{message:{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number},type:\"message_end\"}",
+        "{message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}},type:\"message_end\"}",
+        "{message:{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"toolUse\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}},type:\"message_end\"}"
+      ],
+      "message_update": [
+        "{assistantMessageEvent:{contentIndex:number,type:\"text_start\"},type:\"message_update\",usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}",
+        "{assistantMessageEvent:{contentIndex:number,delta:string,type:\"text_delta\"},type:\"message_update\",usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}",
+        "{assistantMessageEvent:{content:string,contentIndex:number,type:\"text_end\"},type:\"message_update\",usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}",
+        "{assistantMessageEvent:{contentIndex:number,id:string,toolName:string,type:\"toolcall_start\"},type:\"message_update\",usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}"
+      ],
+      "turn_end": [
+        "{message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}},toolResults:[],type:\"turn_end\"}",
+        "{message:{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"toolUse\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}},toolResults:[{content:[{text:string,type:\"text\"}],durationMs:number,isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}],type:\"turn_end\"}",
+        "{message:{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}},toolResults:[],type:\"turn_end\"}"
+      ],
+      "agent_end": [
+        "{messages:[{content:string,role:\"system\",sections:{cwd:string,docs:string,preamble:string,project_context:string,rules:string,tools:string},timestamp:number,toolsAdded:[{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"read\",parameters:{properties:{limit:{description:string,type:\"number\"},offset:{description:string,type:\"number\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"bash\",parameters:{properties:{command:{description:string,type:\"string\"},timeout:{description:string,type:\"number\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"edit\",parameters:{properties:{edits:{description:string,items:{..},type:\"array\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}|{constrainedSampling:{strict:string,type:\"json_schema\"},description:string,name:\"write\",parameters:{properties:{content:{description:string,type:\"string\"},path:{description:string,type:\"string\"}},required:[string],type:\"object\"}}]}|{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}",
+        "{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{arguments:{command:\"echo mock-tool-ran\"},id:string,name:\"bash\",type:\"toolCall\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"toolUse\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}|{content:[{text:string,type:\"text\"}],durationMs:number,isError:boolean,role:\"toolResult\",timestamp:number,toolCallId:string,toolName:string}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}",
+        "{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,model:string,provider:\"mock\",rawStopReason:string,responseId:string,role:\"assistant\",stopReason:\"stop\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number,totalFromProvider:boolean},input:number,output:number,reasoning:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}",
+        "{messages:[{content:[{text:string,type:\"text\"}],role:\"user\",timestamp:number}|{api:\"openai-completions\",content:[{text:string,type:\"text\"}],durationMs:number,errorMessage:string,model:string,provider:\"mock\",responseId:string,role:\"assistant\",stopReason:\"aborted\",thinkingLevel:string,timestamp:number,usage:{cacheRead:number,cacheWrite:number,cost:{cacheRead:number,cacheWrite:number,input:number,output:number,total:number},input:number,output:number,totalTokens:number}}],type:\"agent_end\",willRetry:boolean}"
+      ],
+      "agent_settled": [
+        "{aborted:boolean,type:\"agent_settled\"}"
+      ],
+      "tool_execution_start": [
+        "{args:{command:\"echo mock-tool-ran\"},toolCallId:string,toolName:string,type:\"tool_execution_start\"}"
+      ],
+      "tool_execution_update": [
+        "{args:{command:\"echo mock-tool-ran\"},partialResult:{content:[]},toolCallId:string,toolName:string,type:\"tool_execution_update\"}",
+        "{args:{command:\"echo mock-tool-ran\"},partialResult:{content:[{text:string,type:\"text\"}],details:{}},toolCallId:string,toolName:string,type:\"tool_execution_update\"}"
+      ],
+      "tool_execution_end": [
+        "{durationMs:number,isError:boolean,result:{content:[{text:string,type:\"text\"}],structuredContent:{exit_code:number,output:string,truncated:boolean,wall_time_seconds:number}},toolCallId:string,toolName:string,type:\"tool_execution_end\"}"
+      ],
+      "queue_update": [
+        "{followUp:[string],steering:[],type:\"queue_update\"}",
+        "{followUp:[],steering:[],type:\"queue_update\"}",
+        "{followUp:[],steering:[string],type:\"queue_update\"}"
+      ],
+      "bash_execution_update": [
+        "{delta:string,id:string,type:\"bash_execution_update\"}"
+      ]
+    },
+    "firstSeenMs": {
+      "session_info_changed": 1542,
+      "agent_start": 1545,
+      "turn_start": 1545,
+      "message_start": 1545,
+      "message_end": 1545,
+      "message_update": 1795,
+      "turn_end": 1795,
+      "agent_end": 1795,
+      "agent_settled": 1796,
+      "tool_execution_start": 3208,
+      "tool_execution_update": 3212,
+      "tool_execution_end": 3224,
+      "queue_update": 4678,
+      "bash_execution_update": 17296
+    }
+  },
+  "modelCalls": [
+    {
+      "index": 0,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 2,
+      "toolCount": 4,
+      "userTexts": [
+        "hello"
+      ],
+      "route": "text"
+    },
+    {
+      "index": 1,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 4,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
+      "route": "toolcall"
+    },
+    {
+      "index": 2,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 6,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool"
+      ],
+      "route": "tool-result"
+    },
+    {
+      "index": 3,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 8,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60"
+      ],
+      "route": "slow"
+    },
+    {
+      "index": 4,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 10,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up"
+      ],
+      "route": "text"
+    },
+    {
+      "index": 5,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 12,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60"
+      ],
+      "route": "slow"
+    },
+    {
+      "index": 6,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 14,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan"
+      ],
+      "route": "text"
+    },
+    {
+      "index": 7,
+      "path": "/v1/chat/completions",
+      "stream": true,
+      "messageCount": 16,
+      "toolCount": 4,
+      "userTexts": [
+        "hello",
+        "TOOLCALL run the echo tool",
+        "SLOW:60",
+        "and then answer this follow-up",
+        "SLOW:60",
+        "STEER change of plan",
+        "SLOW:400"
+      ],
+      "route": "slow"
+    }
+  ],
+  "channels": {
+    "inventory": {
+      "file-review": [
+        "review.approvals",
+        "review.approve",
+        "review.approveAll",
+        "review.clear",
+        "review.fileHistory",
+        "review.history",
+        "review.live",
+        "review.pending",
+        "review.reject",
+        "review.rejectAll",
+        "review.summary"
+      ],
+      "file-snapshot": [
+        "snapshot.enforceLimit",
+        "snapshot.gc",
+        "snapshot.get",
+        "snapshot.list",
+        "snapshot.prune",
+        "snapshot.restoreByHash",
+        "snapshot.rollback",
+        "snapshot.stats",
+        "snapshot.unrevert"
+      ],
+      "bash": [
+        "background",
+        "kill",
+        "list",
+        "remove",
+        "subscribe_output",
+        "unsubscribe_output",
+        "write_stdin"
+      ],
+      "hooks": [
+        "hooks.clear",
+        "hooks.getConfig",
+        "hooks.getLog",
+        "hooks.getSkippedRules",
+        "hooks.getStatus",
+        "hooks.setEnabled",
+        "hooks.skipRule",
+        "hooks.unskipRule"
+      ],
+      "lsp": [
+        "getActiveLanguages",
+        "getStatus",
+        "lsp.setMode"
+      ],
+      "learning": [
+        "learning.approveCandidate",
+        "learning.getSnapshot",
+        "learning.listCandidates",
+        "learning.memory.addRule",
+        "learning.memory.getStatus",
+        "learning.memory.list",
+        "learning.memory.markIrrelevant",
+        "learning.memory.removeRule",
+        "learning.memory.userRemember",
+        "learning.rejectCandidate",
+        "learning.runCurator",
+        "learning.setConfig"
+      ],
+      "goal": [
+        "approveAuthorityAmendment",
+        "approveContract",
+        "checkToolStatus",
+        "clearGoal",
+        "disable",
+        "enable",
+        "forceContinue",
+        "getPendingContract",
+        "getStatus",
+        "getTaskReport",
+        "getTriggerHistory",
+        "refineContract",
+        "refineGoal",
+        "rejectAuthorityAmendment",
+        "rejectContract",
+        "startSetup",
+        "submitContract"
+      ],
+      "rules-engine": [
+        "getSnapshot"
+      ],
+      "coordinator": [
+        "session_delegate",
+        "session_delegate_clear_stopped",
+        "session_delegate_fork",
+        "session_delegate_list",
+        "session_delegate_remove",
+        "session_delegate_send",
+        "session_delegate_status",
+        "session_delegate_stop",
+        "session_delegate_sync"
+      ],
+      "remote-ssh": [
+        "configure",
+        "disable",
+        "getStatus",
+        "smokeTest",
+        "testConnection"
+      ],
+      "loop-scheduler": [
+        "becomeScheduler",
+        "create",
+        "getStatus",
+        "list",
+        "remove",
+        "toggle",
+        "update"
+      ],
+      "bridgeRegistered": [],
+      "bridgeMode": "fd3"
+    },
+    "probes": [
+      {
+        "channel": "file-review",
+        "method": "review.live",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-review",
+        "method": "review.history",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-review",
+        "method": "review.summary",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-review",
+        "method": "review.fileHistory",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-review",
+        "method": "review.pending",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-review",
+        "method": "review.approvals",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-snapshot",
+        "method": "snapshot.list",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-snapshot",
+        "method": "snapshot.get",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "file-snapshot",
+        "method": "snapshot.stats",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "bash",
+        "method": "list",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "hooks",
+        "method": "hooks.getLog",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "hooks",
+        "method": "hooks.getConfig",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "hooks",
+        "method": "hooks.getStatus",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "hooks",
+        "method": "hooks.getSkippedRules",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "lsp",
+        "method": "getStatus",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "lsp",
+        "method": "getActiveLanguages",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.getSnapshot",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.listCandidates",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.memory.list",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "learning",
+        "method": "learning.memory.getStatus",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "goal",
+        "method": "getStatus",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "goal",
+        "method": "getPendingContract",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "goal",
+        "method": "getTaskReport",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "goal",
+        "method": "getTriggerHistory",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "rules-engine",
+        "method": "getSnapshot",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "coordinator",
+        "method": "session_delegate_list",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "remote-ssh",
+        "method": "getStatus",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "loop-scheduler",
+        "method": "list",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      },
+      {
+        "channel": "loop-scheduler",
+        "method": "getStatus",
+        "outcome": "not-registered",
+        "error": "not registered by any loaded extension (bridge hello)"
+      }
+    ]
+  }
+}
