@@ -6,8 +6,10 @@
  * The fixtures under test/fixtures/pi-contract were recorded by
  * scripts/pi-contract/capture-rpc.mjs: the same scenario and the same mock
  * model, replayed against the last fork runtime (0.78.14, bare and with all
- * of its extensions) and against upstream 1.6.1. They are the contract the
- * app relies on today and the measured list of what upstream lacks.
+ * of its extensions) and against the upstream runtime the app pins (1.7.0;
+ * the 1.6.1 capture it replaced is kept beside it, and a test below pins the
+ * two as identical). They are the contract the app relies on today and the
+ * measured list of what upstream lacks.
  *
  * These tests keep the fixtures honest rather than testing runtime behaviour:
  * they fail when the app's channel inventory changes without a re-capture,
@@ -60,7 +62,8 @@ describe("pi contract baseline fixtures", () => {
   const forkBare = loadSummary("fork-bare");
   const forkFull = loadSummary("fork-full");
   const forkRealNames = loadSummary("fork-realnames");
-  const upstream = loadSummary("upstream-161");
+  const upstream = loadSummary("upstream-170");
+  const upstream161 = loadSummary("upstream-161");
   const probesFile = JSON.parse(readFileSync(probesPath, "utf8")) as Record<string, string[]>;
 
   it("were recorded against the runtimes they claim", () => {
@@ -69,7 +72,20 @@ describe("pi contract baseline fixtures", () => {
     const forkPackageName = ["@dyyz1993", "pi-coding-agent"].join("/");
     expect(forkBare.package).toEqual({ name: forkPackageName, version: "0.78.14" });
     expect(forkFull.package).toEqual({ name: forkPackageName, version: "0.78.14" });
-    expect(upstream.package).toEqual({ name: "@earendil-works/pi-coding-agent", version: "1.6.1" });
+    expect(upstream.package).toEqual({ name: "@earendil-works/pi-coding-agent", version: "1.7.0" });
+    expect(upstream161.package).toEqual({
+      name: "@earendil-works/pi-coding-agent",
+      version: "1.6.1",
+    });
+  });
+
+  it("the 1.6.1 → 1.7.0 upgrade left the RPC surface unchanged", () => {
+    // 升级到 1.7.0 时用 capture-rpc.mjs 重录后的结论：同样的命令、同样的成败、同样的响应形状。
+    // 形状不在 summary 里逐字记录，diff-captures.mjs 的报告（diff-upstream-161-vs-170.md）为证。
+    const outcomes = (summary: CaptureSummary) =>
+      summary.commands.map((command) => `${command.type}:${command.success}`);
+    expect(outcomes(upstream)).toEqual(outcomes(upstream161));
+    expect(supported(upstream)).toEqual(supported(upstream161));
   });
 
   it("come from clean runs: no step errors and no failed model calls", () => {

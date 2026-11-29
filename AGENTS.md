@@ -4,13 +4,13 @@ AI-powered coding agent with chat interface. Runs on macOS (Electrobun), web, an
 
 ## Runtime Dependency (upstream pi)
 
-Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`（连同 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`），锁定精确版本 **1.6.1**，随 app 的 `bun install` 一起安装。没有 yalc、没有本地 fork、没有 `file:` 链接；禁止 import fork 包（`@dyyz1993/pi-*`）和上游包的 `dist/` 深层路径（ESLint `no-restricted-imports` + `test/unit/utils/no-fork-dependency.test.ts` 双护栏）。
+Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`（连同 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`），锁定精确版本 **1.7.0**（2026-11-29 从 1.6.1 升上来，RPC 契约逐条对比无变化，夹具 `test/fixtures/pi-contract/diff-upstream-161-vs-170.md`），随 app 的 `bun install` 一起安装。没有 yalc、没有本地 fork、没有 `file:` 链接；禁止 import fork 包（`@dyyz1993/pi-*`）和上游包的 `dist/` 深层路径（ESLint `no-restricted-imports` + `test/unit/utils/no-fork-dependency.test.ts` 双护栏）。
 
 - **升级运行时**：改 `package.json` 里三个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/` 的契约捕获做 diff（`capture-rpc.mjs` 对上游 CLI 以 `--mode rpc` 回放，`diff-captures.mjs` 对比新旧 summary），确认 RPC 形状变化后再改适配层。
 - **引用边界**：app 代码只能通过 `src/shared/agent/protocol/**` 引用上游类型；运行时适配在 `src/shared/agent/upstream-backend/`（详见下方 "Upstream backend" 一节）。
 - **CLI 路径**：`PI_CLI_PATH` 环境变量优先，缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）；部署/安装脚本把它当作可选覆盖，不再是必填项。app 根由 `src/shared/lib/app-root.ts` 的 `getAppRoot()` 给出（= 工作目录；桌面包由入口 `setAppRoot()` 声明为仓库根）。
 - **扩展**：fork 的全部扩展——20 个产品扩展目录（含 `auto-approver` 提供方入口和 `remote-ssh`）+ 内置压缩扩展 `_multi-compaction`——加上重做成扩展的权限运行时（`permissions`）都已迁到仓库根 `extensions/`（每个扩展目录带一份 `MIGRATION.md`：入口改动 / 非机械改动 / 与 fork 的行为差异 / 放弃的测试及原因），app 以 `-e extensions/<name>/index.ts` 显式加载自带扩展，**从不传 `-ne`**（`-ne` = 上游"关闭扩展发现 + 内置扩展"的开关，2026-11-29 之前一直传，代价见下方 Upstream backend 一节）；用户自己的扩展由上游 CLI 自己发现：`<PI_AGENT_DIR>/extensions/`、`pi install` 的包（settings `packages`）、项目级 `<cwd>/.pi/extensions/`（需项目信任）、settings `extensions` 的 `+`/`-` 路径。下划线目录是内部模块：`_compat/` 是扩展共享的兼容层（不是扩展，不能当扩展加载），`_multi-compaction` 和 `_host` 是内置扩展、经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行。app 与扩展之间的三样东西——**fd 3 桥**（宿主↔扩展带返回值的调用）、**保留 channel**（`__ui` / `__app` / `__host`，不进能力表）、**兼容层**（fork 私有 API 的等价物）——的协议与规则见 `extensions/_compat/README.md`。不要往 `node_modules` 里写任何东西。
-- **扩展开发的运行时事实**（上游 1.6.1，踩过的坑）：每个 `-e` 入口由独立的 jiti 实例加载，`_compat` 模块会被复制多份——跨扩展必须唯一的状态挂 `globalThis`；扩展工厂会在 reload / 会话切换时重跑，"只能装一次"的处理器按工厂运行计数而不是进程级 once；回合结束后做事挂 `agent_settled` 而不是 `agent_end`（后者发出时会话仍算活跃）；桥上 `registerChannel` 是"同名替换"，多个扩展共享一个 channel 用 `extensions/coordinator/shared-channel.ts`。
+- **扩展开发的运行时事实**（上游 1.6.1 起如此，1.7.0 复核过，踩过的坑）：每个 `-e` 入口由独立的 jiti 实例加载，`_compat` 模块会被复制多份——跨扩展必须唯一的状态挂 `globalThis`；扩展工厂会在 reload / 会话切换时重跑，"只能装一次"的处理器按工厂运行计数而不是进程级 once；回合结束后做事挂 `agent_settled` 而不是 `agent_end`（后者发出时会话仍算活跃）；桥上 `registerChannel` 是"同名替换"，多个扩展共享一个 channel 用 `extensions/coordinator/shared-channel.ts`。
 
 ### Session Context / Compaction Flow
 
@@ -132,7 +132,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 
 ### 配置在哪、界面上怎么看（资源面板）
 
-用户 2026-11-29 问"有没有全局 AGENTS.md 配置、配置界面在哪、Agent 配置在界面上看得到吗"。事实（上游 1.6.1，`dist/core/resource-loader.js`）：
+用户 2026-11-29 问"有没有全局 AGENTS.md 配置、配置界面在哪、Agent 配置在界面上看得到吗"。事实（上游 1.6.1，`dist/core/resource-loader.js`；1.7.0 未变）：
 
 - **上下文文件（AGENTS.md）**：全局 `<PI_AGENT_DIR>/AGENTS.md` + 从 cwd 向上到根的每一级目录（每个目录取第一个存在的：`AGENTS.override.md`、`AGENTS.md`、`AGENTS.MD`、`CLAUDE.md`、`CLAUDE.MD`），按"根方向在前"的顺序生效，内容拼进系统提示词；`-nc` 关掉。所以家目录下的 `~/AGENTS.md` 会对它下面的所有项目生效。改文件后要对运行时 reload 才生效。
 - **Agents**：全局 `<PI_AGENT_DIR>/agents/*.md`（source `user`）、项目 `<cwd>/.pi/agents/*.md`（从 cwd 向上找最近的一层，source `project`）、内置（build / explore / plan）。看配置：右侧边栏 **Agent 面板**（来源、文件路径、系统提示词、钩子）。
@@ -818,7 +818,7 @@ branch   = permission-runtime
 
 ## Upstream backend（默认后端）
 
-- **默认后端是上游原装 pi 后端**（`@earendil-works/pi-coding-agent`，锁精确版本 1.6.1，核心零补丁；产品功能全部来自仓库根 `extensions/`）；`PI_BACKEND` 联合只有 `"upstream" | "ion"`，非法值（包括历史值 `"pi"`）启动即抛错，只有 `PI_BACKEND=ion` 才走 ion。fork 运行时（`@dyyz1993/pi-*`）已卸载、`.yalc` 已删除；ESLint `no-restricted-imports` 与 `test/unit/utils/no-fork-dependency.test.ts` 双护栏防止 fork 依赖回归。
+- **默认后端是上游原装 pi 后端**（`@earendil-works/pi-coding-agent`，锁精确版本 1.7.0，核心零补丁；产品功能全部来自仓库根 `extensions/`）；`PI_BACKEND` 联合只有 `"upstream" | "ion"`，非法值（包括历史值 `"pi"`）启动即抛错，只有 `PI_BACKEND=ion` 才走 ion。fork 运行时（`@dyyz1993/pi-*`）已卸载、`.yalc` 已删除；ESLint `no-restricted-imports` 与 `test/unit/utils/no-fork-dependency.test.ts` 双护栏防止 fork 依赖回归。
 - CLI 路径：`PI_CLI_PATH` 优先，默认 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`，不再回退 PATH 查找）；spawn `node <cli> --mode rpc [--no-mcp] [--approve|--no-approve] -e <path>...`（**不传 `-ne`**：上游的扩展发现和内置扩展保持打开；`--no-mcp` 只给子代理；`--approve` / `--no-approve` 是 app 的项目信任决定；唯一实现在 `agent-runtime-config.ts` 的 `upstreamExtensionArgs`），`stdio` 多开第 4 根管道（子进程 fd 3）承载 app↔扩展的桥；扩展入口经 `UpstreamRpcClientOptions.extraArgs`（扩展发现唯一实现在 `agent-runtime-config.ts`：用户目录 `~/.pi/agent/extensions` + app 自带 `<app 根>/extensions`，存在才扫；下划线目录只有 `BUILTIN_INTERNAL_EXTENSION_NAMES` 里的两个放行）。缺失路径在 `UpstreamRpcClient.start` 显式报错。
 - 代码：`src/shared/agent/upstream-backend/`（`upstream-rpc-client` 传输：`\n` 切帧、按 id 关联响应、`get_state` 就绪探测（上游无 `ready`）；`upstream-bridge` fd 3 桥的 app 侧；`upstream-ui` fork 私有 UI 请求（askUserQuestion / respondUI）走桥，上游原生 select/confirm/notify 走 stdout；`bridge-channels` 保留 channel 名的唯一来源；`upstream-event-map` 事件归一化：上游 `message_update` 只发增量，这里维护累积 AssistantMessage 发 fork 形状、丢弃 system 消息事件、`tool_execution_*` 补 timestamp；`upstream-commands` 纯函数形状适配：嵌套 `get_tree` → 平铺 entries+leafId、`get_entries` → get_full_messages 形状、`get_session_stats.contextUsage` → getContextUsage；`upstream-capability` 能力表：以扩展经桥 hello 通告的"已注册集合"为准，有则 available、无则不可用）。
 - 边界定则（与 ion 同构）：**只做传输适配 + 声明式映射，不做业务 shim**。上游没有的 fork-only RPC（设置、面板资源、工具启停、树导航/回滚、快照 diff、队列、系统事件、Agent 发现……共 27 个）由 `extensions/_host` 经保留 channel `__host` 重新提供，返回形状与 fork 一致；上游确实做不到的保持显式 `not implemented`（清单见下方 WebSocket RPC 一节的注意事项）。历史读取走 app 直读 JSONL（`SessionMessageReader`，上游写标准 v3 会话文件，app `session.create` 的 `--session` 路径直接挂载）；client 侧 `getFullMessages`/`getMessageNavPage`/`getFullMessagesAround` 基于 `get_entries`+`get_tree` 的映射仅作备用（近似点：排除上游 system 条目、无 fork 的 segment_summary 注入）。契约依据：`test/fixtures/pi-contract/`（fork 与上游各一份 summary + diff 报告，全部在隔离 HOME 下录制；迁移批次的只读 channel 对账目标是 `fork-realnames.summary.json`，fork 20/20 回复）。
