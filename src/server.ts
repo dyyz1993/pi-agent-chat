@@ -18,6 +18,7 @@ import { type WebSocket } from "ws";
 import { createLogger, setLogSink } from "./shared/lib/logger";
 import { configureLogDir, writeLogLine } from "./shared/lib/logger.node";
 import { isEventVisible } from "./shared/agent/session-ownership";
+import { preforkWarmPoolAtBoot } from "./shared/handlers/agent";
 
 configureLogDir(config.logDir);
 setLogSink(writeLogLine);
@@ -173,4 +174,16 @@ httpServer.listen(config.port, () => {
     "Available RPC methods: system.ping, system.hello, system.echo, file.listDir, timer.start, timer.stop",
   );
   log.info("File endpoints: GET /file/{path}, GET /info/{path}");
+
+  // 预热池的启动预热：给上次活跃的本地项目预起一个待命进程，这样当天第一次打开
+  // 会话也是收养（只做 switchSession），而不是冷启动。预热失败不影响服务。
+  void preforkWarmPoolAtBoot()
+    .then((projectPath) => {
+      log.info("Warm pool: boot prefork", { preforked: projectPath !== null });
+    })
+    .catch((err: unknown) => {
+      log.warn("Warm pool: boot prefork failed", {
+        err: err instanceof Error ? err.message : String(err),
+      });
+    });
 });

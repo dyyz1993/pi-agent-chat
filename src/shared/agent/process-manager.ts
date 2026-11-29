@@ -664,8 +664,12 @@ export class AgentProcessManager {
     }
   }
 
-  constructor(server: RPCServer) {
-    this.servers.add(server);
+  /**
+   * `server` 可省略：App Server 启动时就先建好 manager 给预热池用，
+   * 第一个 WebSocket 连接进来时再由 handlers 挂上 RPC server。
+   */
+  constructor(server?: RPCServer) {
+    if (server) this.servers.add(server);
     this.coordinatorHandler = new CoordinatorHandler({
       start: (sessionId, projectPath, sessionPath, options) =>
         this.start(sessionId, projectPath, sessionPath, options as Record<string, unknown>),

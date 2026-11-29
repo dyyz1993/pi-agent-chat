@@ -1291,3 +1291,77 @@ describe("FileSnapshotManager", () => {
     });
   });
 });
+
+describe("FileSnapshotManager — background session-start baseline", () => {
+  let testDir: string;
+  let storeDir: string;
+
+  beforeEach(() => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    testDir = join(tmpdir(), `pi-fsm-bg-${suffix}`);
+    storeDir = join(tmpdir(), `pi-fsm-bg-store-${suffix}`);
+    mkdirSync(testDir, { recursive: true });
+    mkdirSync(storeDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(testDir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  });
+
+  it("startInitializeAsync only kicks the capture off; changes after the gate are the first turn's diff", async () => {
+    writeFileSync(join(testDir, "a.txt"), "baseline\n");
+    const mgr = new FileSnapshotManager(new InternalGit(storeDir));
+
+    mgr.startInitializeAsync(testDir);
+    // file-snapshot 扩展在首个工具调用前等 whenReady：基线拍摄期间不放任何改动进去
+    await mgr.whenReady();
+    writeFileSync(join(testDir, "b.txt"), "added in the first turn\n");
+    const appended: StepSnapshotData[] = [];
+    await mgr.onTurnEndAsync(testDir, 0, (_type, data) => {
+      appended.push(data as StepSnapshotData);
+      return `entry-${appended.length}`;
+    });
+
+    expect(appended).toHaveLength(1);
+    expect((appended[0]!.diff as { added: string[] }).added).toEqual(["b.txt"]);
+  });
+
+  it("repeated calls share one capture and later calls settle immediately", async () => {
+    writeFileSync(join(testDir, "a.txt"), "baseline\n");
+    const mgr = new FileSnapshotManager(new InternalGit(storeDir));
+
+    mgr.startInitializeAsync(testDir);
+    const ready = mgr.whenReady();
+    mgr.startInitializeAsync(testDir);
+    // 第二次发起没有另起一次拍摄：等的是同一个 Promise
+    expect(mgr.whenReady()).toBe(ready);
+    await ready;
+    await expect(mgr.whenReady()).resolves.toBeUndefined();
+
+    // 基线拍完后再发起：已初始化，直接落定，不会再扫一遍工作区
+    writeFileSync(join(testDir, "late.txt"), "written after the baseline\n");
+    mgr.startInitializeAsync(testDir);
+    await expect(mgr.whenReady()).resolves.toBeUndefined();
+    const appended: StepSnapshotData[] = [];
+    await mgr.onTurnEndAsync(testDir, 0, (_type, data) => {
+      appended.push(data as StepSnapshotData);
+      return `entry-${appended.length}`;
+    });
+    // 基线仍是第一次拍到的那份（只有 a.txt），所以 late.txt 是相对基线的新增
+    expect((appended[0]!.diff as { added: string[] }).added).toEqual(["late.txt"]);
+  });
+
+  it("a turn end with no changes after the baseline produces no step snapshot", async () => {
+    writeFileSync(join(testDir, "a.txt"), "baseline\n");
+    const mgr = new FileSnapshotManager(new InternalGit(storeDir));
+
+    void mgr.startInitializeAsync(testDir);
+    const appended: StepSnapshotData[] = [];
+    await mgr.onTurnEndAsync(testDir, 0, (_type, data) => {
+      appended.push(data as StepSnapshotData);
+      return `entry-${appended.length}`;
+    });
+    expect(appended).toHaveLength(0);
+  });
+});

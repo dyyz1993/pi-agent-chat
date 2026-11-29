@@ -20,6 +20,18 @@ export function makeProcessPoolKey(projectPath: string): string {
   return projectPath;
 }
 
+/**
+ * 启动预热的对象：恢复出来的标签页里活跃的那个，其次是第一个。
+ * 远程项目（SSH）不预热——那会走 SSH 去远端起子进程，不是本地待命进程的语义。
+ */
+export function selectBootPreforkPath(
+  tabs: ReadonlyArray<{ id?: string; path: string; runtime?: string; remote?: unknown }>,
+  activeTabId: string | null,
+): string | null {
+  const local = tabs.filter((tab) => !tab.remote && (tab.runtime ?? "local") === "local");
+  return (local.find((tab) => tab.id === activeTabId) ?? local[0])?.path ?? null;
+}
+
 export function addToProcessPool<T>(pools: Map<string, Set<T>>, poolKey: string, managed: T): void {
   let pool = pools.get(poolKey);
   if (!pool) {

@@ -8,6 +8,7 @@ import {
   countProcessPoolEntries,
   makeProcessPoolKey,
   removeFromProcessPool,
+  selectBootPreforkPath,
   selectLruEvictionCandidate,
   type ProcessPoolEntry,
 } from "../../../src/shared/agent/agent-process-pool";
@@ -28,6 +29,34 @@ function entry(
 describe("agent process pool helpers", () => {
   it("keys the pool by project path", () => {
     expect(makeProcessPoolKey("/repo/app")).toBe("/repo/app");
+  });
+
+  describe("selectBootPreforkPath", () => {
+    const tabs = [
+      { id: "a", path: "/repo/first" },
+      { id: "b", path: "/repo/second" },
+    ];
+
+    it("prefers the active tab, then falls back to the first tab", () => {
+      expect(selectBootPreforkPath(tabs, "b")).toBe("/repo/second");
+      expect(selectBootPreforkPath(tabs, "a")).toBe("/repo/first");
+      expect(selectBootPreforkPath(tabs, null)).toBe("/repo/first");
+    });
+
+    it("skips remote projects even when one is active", () => {
+      const mixed = [
+        { id: "local", path: "/local/shadow", remote: undefined },
+        { id: "remote", path: "/remote/srv/app", remote: { host: "box" } },
+        { id: "ssh", path: "/local/shadow-2", runtime: "ssh" },
+      ];
+      expect(selectBootPreforkPath(mixed, "remote")).toBe("/local/shadow");
+      expect(selectBootPreforkPath(mixed, "ssh")).toBe("/local/shadow");
+      expect(selectBootPreforkPath([mixed[1]!, mixed[2]!], "remote")).toBeNull();
+    });
+
+    it("returns null when there is nothing restored", () => {
+      expect(selectBootPreforkPath([], null)).toBeNull();
+    });
   });
 
   it("adds, counts, and removes process pool entries", () => {

@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import type { HandlerOptions, P, R } from "../rpc-schema";
 import { createRegister } from "../rpc-schema";
 import { AgentProcessManager } from "../agent/process-manager";
+import { selectBootPreforkPath } from "../agent/agent-process-pool";
 import { RemoteSshConfigureGuard } from "../agent/remote-ssh-config-guard";
 import { REMOTE_SSH_METHODS } from "../constants/channel-methods";
 import { createLogger } from "../lib/logger";
@@ -26,6 +27,7 @@ import {
   listDisabledPlugins,
   setDisabledPlugin,
   getRemoteProjectByLocalPath,
+  restoreOpenTabs,
 } from "../lib/project-config";
 
 const log = createLogger("agent");
@@ -38,6 +40,26 @@ function getManager(): AgentProcessManager {
     throw new Error("AgentProcessManager not initialized");
   }
   return manager;
+}
+
+/** 进程级单例；App Server 启动时就能拿，不必等第一个 WebSocket 连接 */
+export function ensureAgentProcessManager(): AgentProcessManager {
+  manager ??= new AgentProcessManager();
+  return manager;
+}
+
+/**
+ * 预热池的启动预热：App Server 一起来就给上次活跃的本地项目预起一个待命进程，
+ * 当天第一次打开会话也走热路径（以前只在一次成功启动之后才补池，当天第一次必然冷启动）。
+ * 返回被预热的项目路径；没有可预热的（没开过、活跃的是远程项目、目录已不存在、池子关着）
+ * 返回 null。
+ */
+export async function preforkWarmPoolAtBoot(): Promise<string | null> {
+  const { tabs, activeTabId } = await restoreOpenTabs();
+  const projectPath = selectBootPreforkPath(tabs, activeTabId);
+  if (!projectPath || !existsSync(projectPath)) return null;
+  ensureAgentProcessManager().preforkForProject(projectPath);
+  return projectPath;
 }
 
 type TrustFile = Record<string, boolean | null | undefined>;

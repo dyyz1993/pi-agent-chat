@@ -86,6 +86,8 @@ const SCAN_MAX_TOTAL_SIZE = 50 * 1024 * 1024;
 const SCAN_MAX_FILE_COUNT = 5000;
 const SCAN_MAX_DEPTH_NO_GIT = 3;
 const MAX_FILE_SIZE = 1_000_000;
+/** writeTreeAsync 每写这么多对象让出一次事件循环 */
+export const WRITE_TREE_YIELD_EVERY = 128;
 
 const DEFAULT_IGNORE_PATTERNS = [
   "node_modules/",
@@ -210,6 +212,14 @@ export class InternalGit {
     return existsSync(compressed) ? compressed : null;
   }
 
+  /**
+   * 写对象：同一个内容的哈希已存在就直接复用。
+   *
+   * 已存在的对象不再改写元数据里的 `accessedAt`：那个字段没有任何读取方，而
+   * `writeTree` 每一轮都要把整个工作区重新哈希一遍（会话开始的基线、每轮结束的快照
+   * 都走这里），以前每个已存在的对象都要"读一次元数据 + 写一次元数据"——一千多个
+   * 文件的项目一次扫描就是四五千次同步文件操作，直接卡住 CLI 的事件循环。
+   */
   writeObject(content: string, type: "file" | "tree" = "file"): string {
     const hash = fnv1a(content);
     const now = Date.now();
@@ -231,8 +241,6 @@ export class InternalGit {
         type,
         ...(shouldCompress ? { compressed: true } : {}),
       });
-    } else {
-      this.updateAccessTime(hash, now);
     }
     return hash;
   }
@@ -241,12 +249,6 @@ export class InternalGit {
     const file = join(this.metadataDir, hash.slice(0, 2), hash.slice(2));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(metadata), "utf-8");
-  }
-
-  private updateAccessTime(hash: string, timestamp = Date.now()): void {
-    const metadata = this.loadMetadata(hash);
-    if (!metadata) return;
-    this.saveMetadata(hash, { ...metadata, accessedAt: timestamp });
   }
 
   private loadMetadata(hash: string): ObjectMetadata | null {
@@ -424,6 +426,31 @@ export class InternalGit {
       const hash = this.writeObject(content, "file");
       entries.set(path, { path, hash });
     }
+    return this.buildTree(entries);
+  }
+
+  /**
+   * `writeTree` 的分批让出版：每写 `WRITE_TREE_YIELD_EVERY` 个对象就让一次事件循环。
+   * 结果与 `writeTree` 逐字节一致。会话开始的基线快照和每轮结束的快照在 CLI 进程里跑，
+   * 几千个文件一口气同步写会把流式输出、RPC 应答全部卡住；这里把同一段工作切成小段。
+   */
+  async writeTreeAsync(files: Map<string, string>, signal?: AbortSignal): Promise<TreeSnapshot> {
+    const entries = new Map<string, TreeEntry>();
+    let written = 0;
+    for (const [path, content] of files) {
+      if (written >= WRITE_TREE_YIELD_EVERY) {
+        signal?.throwIfAborted();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        written = 0;
+      }
+      const hash = this.writeObject(content, "file");
+      entries.set(path, { path, hash });
+      written += 1;
+    }
+    return this.buildTree(entries);
+  }
+
+  private buildTree(entries: Map<string, TreeEntry>): TreeSnapshot {
     const treeData = [...entries.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([path, entry]) => `${path}\0${entry.hash}`)

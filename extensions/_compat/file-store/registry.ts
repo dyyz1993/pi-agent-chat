@@ -111,7 +111,11 @@ export function getSessionFileSnapshotManager(ctx: ExtensionContext): FileSnapsh
   const git = InternalGit.createForProject(join(getAgentDir(), "file-store"), ctx.cwd);
   const manager = new FileSnapshotManager(git);
   manager.rebuildIndex(ctx.sessionManager.getEntries(), ctx.sessionManager.getLeafId());
-  manager.initialize(ctx.cwd);
+  // 基线在后台拍：这里是 session_start 钩子（以及 api.fileSnapshotManager 的首次访问）
+  // 走到的同步路径，以前调同步版 initialize() 会在钩子里把整个工作区扫完再写对象，
+  // 直接挡住上游 switch_session 的应答。依赖基线的操作各自在 ensureInitializedAsync
+  // 里等这次拍摄。
+  manager.startInitializeAsync(ctx.cwd);
   // fork 这里还有一句 `void git.enforceLimit(100MB, manager.getActiveTreeHashes())`：
   // 活跃集合只有当前会话的树，在 gc 真正会删东西之后（2026-11-28）等于"超过 100 MB 就把
   // 同项目其它会话的旧快照清掉"。体积控制改由 file-snapshot 扩展按保留策略做

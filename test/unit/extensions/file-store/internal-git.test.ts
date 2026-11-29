@@ -19,12 +19,13 @@
  *   rm                        — file removal
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   computeProjectHash,
   InternalGit,
+  WRITE_TREE_YIELD_EVERY,
 } from "../../../../extensions/_compat/file-store/internal-git";
 
 const tempDirs: string[] = [];
@@ -924,5 +925,57 @@ describe("computeProjectHash", () => {
 
   it("same path produces same hash", () => {
     expect(computeProjectHash("/consistent")).toBe(computeProjectHash("/consistent"));
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// writeTreeAsync / metadata touch
+// ═══════════════════════════════════════════════════════════════════════
+
+describe("writeTreeAsync / metadata touch", () => {
+  it("produces the same tree as writeTree, entry for entry", async () => {
+    const git = makeGit();
+    const files = new Map<string, string>();
+    for (let i = 0; i < 1000; i += 1) {
+      files.set(`src/file-${i}.ts`, `content ${i}\n`.repeat(20));
+    }
+    const sync = git.writeTree(files);
+    const asyncResult = await git.writeTreeAsync(files);
+    expect(asyncResult.treeHash).toBe(sync.treeHash);
+    expect([...asyncResult.entries.entries()]).toEqual([...sync.entries.entries()]);
+  });
+
+  it("yields to the event loop between batches", async () => {
+    const git = makeGit();
+    const files = new Map<string, string>();
+    for (let i = 0; i < WRITE_TREE_YIELD_EVERY * 3; i += 1) {
+      files.set(`f${i}`, `c${i}`);
+    }
+    // 用同样的 setImmediate 队列计数：writeTreeAsync 每批让出一次，这里就能插进来
+    let ticks = 0;
+    let running = true;
+    const tick = () => {
+      if (!running) return;
+      ticks += 1;
+      setImmediate(tick);
+    };
+    setImmediate(tick);
+    await git.writeTreeAsync(files);
+    running = false;
+    expect(ticks).toBeGreaterThanOrEqual(2);
+  });
+
+  it("does not rewrite an existing object's metadata when the content is seen again", async () => {
+    const git = makeGit();
+    const hash = git.writeObject("stable content");
+    const metadataFile = join(git.dir, "metadata", hash.slice(0, 2), hash.slice(2));
+    expect(existsSync(metadataFile)).toBe(true);
+    const before = statSync(metadataFile).mtimeMs;
+
+    // 留出足以被毫秒级文件系统察觉的间隔：之后任何改写都会让 mtime 变化
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    git.writeObject("stable content");
+    git.writeTree(new Map([["a", "stable content"]]));
+    expect(statSync(metadataFile).mtimeMs).toBe(before);
   });
 });

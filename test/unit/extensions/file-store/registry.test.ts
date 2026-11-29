@@ -133,6 +133,9 @@ describe("installFileSnapshotDrivers（fork agent-session.ts:1232 turn_end 提�
     installFileSnapshotDrivers(mock.pi, api.on.bind(api));
 
     await mock.dispatch("session_start", {}, ctx);
+    // 基线在后台拍摄（不阻塞 session_start / switch_session 的应答）；真实运行时由
+    // file-snapshot 扩展的 tool_call 钩子在首个工具调用前等它，这里手动等一下
+    await getSessionFileSnapshotManager(ctx).whenReady();
     writeFileSync(join(cwd, "changed.txt"), "content\n");
     await mock.dispatch("turn_end", { turnIndex: 0 }, ctx);
 
@@ -160,6 +163,7 @@ describe("installFileSnapshotDrivers（fork agent-session.ts:1232 turn_end 提�
     const ctx = createMockCtx(cwd, mock.entries);
     installFileSnapshotDrivers(mock.pi, api.on.bind(api));
     await mock.dispatch("session_start", {}, ctx);
+    await getSessionFileSnapshotManager(ctx).whenReady();
     writeFileSync(join(cwd, "base.txt"), "base\n");
     await mock.dispatch("turn_end", { turnIndex: 0 }, ctx);
     await mock.dispatch("turn_end", { turnIndex: 1 }, ctx);

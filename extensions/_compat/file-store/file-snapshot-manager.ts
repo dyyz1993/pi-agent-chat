@@ -163,6 +163,9 @@ export class FileSnapshotManager {
   private snapshotIndex = new Map<string, SnapshotWithEntryId>();
   private turnIndexMap = new Map<number, string>();
   private initialized = false;
+  /** 后台拍摄中的会话开始基线（startInitializeAsync 发起）；需要基线的操作先等它 */
+  private pendingInit: Promise<void> | null = null;
+  private pendingInitRaw: Promise<void> | null = null;
   private pendingWorkingDirScan: { cwd: string; files: Map<string, string> } | null = null;
   private treeCache = new Map<string, { tree: Map<string, string>; at: number }>();
   private readonly MAX_CACHED_TREES = 10;
@@ -192,18 +195,64 @@ export class FileSnapshotManager {
     this.turnIndex = 0;
   }
 
-  async initializeAsync(cwd: string, signal?: AbortSignal): Promise<void> {
-    if (this.initialized || this.snapshotIndex.size > 0) return;
-    this.initialized = true;
-    try {
-      const files = await readFilteredWorkingDirAsync(this.git, cwd, this.getWorkspaceFs(), signal);
-      this.sessionStartTreeHash = files.size > 0 ? this.git.writeTree(files).treeHash : null;
-      this.lastCommittedTreeHash = null;
-      this.turnIndex = 0;
-    } catch (error) {
-      this.initialized = false;
-      throw error;
-    }
+  /** 等基线就绪（失败原样抛出）；进行中的后台拍摄被共享，不会重复扫工作区 */
+  async initializeAsync(cwd: string, _signal?: AbortSignal): Promise<void> {
+    this.runInitializeAsync(cwd);
+    const raw = this.pendingInitRaw;
+    if (raw) await raw;
+  }
+
+  /**
+   * 后台拍摄会话开始基线，立即返回，不阻塞调用方。
+   *
+   * session_start 钩子是上游 `switch_session` 应答前要等的一环：以前在这里
+   * `await initializeAsync()`，预热池命中后的切换也要等整个工作区扫完
+   * （一千多个文件的项目 0.4–0.9 s）。现在改成：这里只发起，真正依赖基线的操作
+   * （每轮结束的快照、回滚、实时 diff）在 ensureInitializedAsync 里等它；
+   * file-snapshot 扩展另在首个工具调用前等它，保证基线不会把首轮改动扫进去。
+   */
+  startInitializeAsync(cwd: string): void {
+    void this.runInitializeAsync(cwd);
+  }
+
+  /**
+   * 唯一的初始化入口。`pendingInitRaw` 失败时拒绝（给 initializeAsync 的调用方），
+   * `pendingInit` 是同一拍摄的"吞掉失败"镜像（给 session_start 钩子和 whenReady：
+   * 它们不处理拒绝，不该冒成 unhandledRejection）。拍摄结束两个引用一起清掉，
+   * 失败后的下一次依赖方会重新发起。
+   */
+  private runInitializeAsync(cwd: string): Promise<void> {
+    if (this.pendingInit) return this.pendingInit;
+    if (this.initialized || this.snapshotIndex.size > 0) return Promise.resolve();
+    const raw = (async () => {
+      try {
+        const files = await readFilteredWorkingDirAsync(this.git, cwd, this.getWorkspaceFs());
+        const { treeHash } = await this.git.writeTreeAsync(files);
+        this.sessionStartTreeHash = files.size > 0 ? treeHash : null;
+        this.lastCommittedTreeHash = null;
+        this.turnIndex = 0;
+        // 基线真的落地才算初始化完成：进行中的拍摄不能让依赖方误以为基线已就绪
+        this.initialized = true;
+      } catch (error) {
+        this.initialized = false;
+        throw error;
+      }
+    })();
+    this.pendingInitRaw = raw;
+    this.pendingInit = raw
+      .finally(() => {
+        if (this.pendingInitRaw === raw) {
+          this.pendingInitRaw = null;
+          this.pendingInit = null;
+        }
+      })
+      .catch(() => undefined);
+    return this.pendingInit;
+  }
+
+  /** 会话开始基线是否拍完；没在拍就立即落定（拍摄失败也落定，由后续操作重试） */
+  whenReady(): Promise<void> {
+    return this.pendingInit ?? Promise.resolve();
   }
 
   async reinitializeWorkspaceAsync(cwd: string): Promise<void> {
@@ -216,6 +265,7 @@ export class FileSnapshotManager {
   }
 
   private async ensureInitializedAsync(cwd: string, signal?: AbortSignal): Promise<void> {
+    if (this.pendingInit) await this.pendingInit;
     if (this.initialized || this.snapshotIndex.size > 0) return;
     await this.initializeAsync(cwd, signal);
   }
@@ -329,7 +379,10 @@ export class FileSnapshotManager {
           ? this.pendingWorkingDirScan.files
           : await readFilteredWorkingDirAsync(this.git, cwd, this.getWorkspaceFs(), signal);
       signal?.throwIfAborted();
-      const { treeHash: snapshotTreeHash, entries: newEntries } = this.git.writeTree(files);
+      const { treeHash: snapshotTreeHash, entries: newEntries } = await this.git.writeTreeAsync(
+        files,
+        signal,
+      );
       const compareTo = this.lastCommittedTreeHash ?? this.sessionStartTreeHash;
       const oldEntries = compareTo
         ? this.parseTreeEntriesFromHash(compareTo)

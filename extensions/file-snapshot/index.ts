@@ -310,7 +310,17 @@ export default function fileSnapshot(pi: ExtensionAPI) {
     ctx = context;
     const mgr = api.fileSnapshotManager;
     if (!mgr) return;
-    await mgr.initializeAsync(ctx.cwd);
+    // 不在这里等基线拍完：这个钩子挡在上游 switch_session 的应答前面，等它等于让每次
+    // 进会话都先等整个工作区扫完（实测占热路径 0.9 s 里的几乎全部）。只发起，
+    // 依赖基线的操作（每轮结束的快照、回滚、实时 diff）各自在 ensureInitializedAsync 里等。
+    mgr.startInitializeAsync(context.cwd);
+  });
+
+  // 首个工具调用前等基线拍完：否则工具在后台扫描读到某个文件之前改了它，基线就会把
+  // 首轮改动也扫进去。只有"进会话后立刻就有工具调用"时才会真的等（最多一次扫描）。
+  api.on("tool_call", async () => {
+    const mgr = api.fileSnapshotManager;
+    if (mgr) await mgr.whenReady();
   });
 
   api.on("session_tree", async (event: unknown, _ctx: ExtensionContext) => {

@@ -202,6 +202,16 @@ async function main() {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
   writeFileSync(path.join(projectPath, "README.md"), "# upstream e2e\n");
+  // --warm-pool：预先写好"上次打开的标签页"，server 启动时的预热才有对象可预热
+  if (values["warm-pool"]) {
+    writeFileSync(
+      path.join(appConfigDir, "config.json"),
+      JSON.stringify({
+        openTabs: [{ id: "tab-boot", name: "project", path: projectPath }],
+        activeTabId: "tab-boot",
+      }),
+    );
+  }
 
   // 用户态资源：两个技能 + 一个用户扩展。技能各自注册一条斜杠命令（source
   // "skill"，sourceInfo.path 指向自己的 SKILL.md）；用户扩展带一个工具和一条命令。
@@ -398,6 +408,29 @@ async function main() {
       existsSync(sessionPath) && readFileSync(sessionPath, "utf8").includes('"type":"session"'),
     );
 
+    const serverText = () => logStream.join("");
+    /** 启动流程里的收养记录；冷启动不会落这条（进程 pid 以外的唯一证据） */
+    const adoptedBy = (sid) =>
+      new RegExp(`Warm process adopted for session \\{[^\\n]*"sessionId":"${sid}"`).test(
+        serverText(),
+      );
+    const warmReadyCount = () => (serverText().match(/Warm process ready/g) ?? []).length;
+    /** 启动预热就绪时的待命进程数（--warm-pool 下为 1）；后面判断"补位"以它为基线 */
+    let bootStandbysReady = 0;
+    if (values["warm-pool"]) {
+      // 启动预热：server 一起来就给上次活跃的项目预起一个待命进程，第一次 agent.start
+      // 之前它应当已经就绪（当天第一次打开会话也走热路径，靠的就是这个）
+      const bootDeadline = Date.now() + READY_TIMEOUT_MS;
+      while (!serverText().includes("Warm process ready") && Date.now() < bootDeadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      bootStandbysReady = warmReadyCount();
+      ok(
+        "warm pool: the standby preforked at server boot is ready before the first agent.start",
+        bootStandbysReady >= 1,
+      );
+    }
+
     const coldStartMs = Date.now();
     const started = await rpc(ws, "agent.start", { sessionId, projectPath, sessionPath });
     const coldStartDurationMs = Date.now() - coldStartMs;
@@ -406,6 +439,17 @@ async function main() {
       started.result?.status === "started" || started.result?.agentId === sessionId,
       JSON.stringify(started.error ?? started.result),
     );
+    if (values["warm-pool"]) {
+      // 第一次启动必须收养启动预热的待命进程，而不是冷启动新进程
+      const adoptDeadline = Date.now() + READY_TIMEOUT_MS;
+      while (!adoptedBy(sessionId) && Date.now() < adoptDeadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      ok("warm pool: the first session adopts the standby preforked at boot", adoptedBy(sessionId));
+      console.log(`timing: first agent.start (boot-preforked standby) = ${coldStartDurationMs} ms`);
+    } else {
+      console.log(`timing: cold agent.start (new CLI process) = ${coldStartDurationMs} ms`);
+    }
 
     // 上游 CLI spawn + get_state 就绪探测由 createRpcClient 完成；
     // 能力表应立即返回 upstream 全关（壳模式）
@@ -825,23 +869,26 @@ async function main() {
     console.log(
       `event summary: ${eventFrames.filter((f) => f.eventType === "agent.event").length} agent.event frames (${seenTypes.join(",")})`,
     );
-    console.log(`timing: cold agent.start (new CLI process) = ${coldStartDurationMs} ms`);
 
     if (values["warm-pool"]) {
-      // ── 预热进程池：一次成功的 agent.start 之后，池子在后台给同一个项目预起一个
-      //    待命进程；下一次启动直接收养它（只做 switchSession，不再 spawn）。这一段
-      //    验证收养后的进程在上游后端 + fd3 桥上是完整可用的：进程对、事件能到、
-      //    channel 还在、能聊。──
-      const serverText = () => logStream.join("");
+      // ── 预热进程池：server 启动时给上次活跃的项目预起一个待命进程（第一次 agent.start
+      //    已经收养了它，见上）；收养之后池子在后台再补一个，下一次启动直接收养
+      //    （只做 switchSession，不再 spawn）。这一段验证收养后的进程在上游后端 +
+      //    fd3 桥上是完整可用的：事件能到、channel 还在、能聊。──
       /** 日志里每条 "CLI ready" 对应一个真正起来的 CLI 进程 */
       const cliReadyPids = () =>
         [...serverText().matchAll(/CLI ready \{[^\n]*?"pid":(\d+)/g)].map((match) => Number(match[1]));
-      const warmReadyCount = () => (serverText().match(/Warm process ready/g) ?? []).length;
+      // 第一次会话收养了启动预热的待命进程之后，池子会在后台再补一个——以启动时的数量为
+      // 基线等它（这段流程走到这里往往已经补完，所以基线不能用"此刻的数量"）
       const warmDeadline = Date.now() + PROMPT_TIMEOUT_MS;
-      while (!serverText().includes("Warm process ready") && Date.now() < warmDeadline) {
+      while (warmReadyCount() <= bootStandbysReady && Date.now() < warmDeadline) {
         await new Promise((r) => setTimeout(r, 250));
       }
-      ok("warm pool: a standby process became ready", serverText().includes("Warm process ready"));
+      ok(
+        "warm pool: the pool refilled a standby after the first adoption",
+        warmReadyCount() > bootStandbysReady,
+        `standbys ready: ${bootStandbysReady} (at boot) -> ${warmReadyCount()}`,
+      );
 
       const readyBefore = cliReadyPids();
       const warmReadyBefore = warmReadyCount();
@@ -866,10 +913,6 @@ async function main() {
       // "Warm process adopted for session"（冷启动不会）。不能用"日志里没有新的
       // CLI ready"来判——收养之后池子会按设计立刻在后台补一个待命进程，那条记录
       // 早晚会出现，只差一个等待窗口。
-      const adoptedBy = (sid) =>
-        new RegExp(`Warm process adopted for session \\{[^\\n]*"sessionId":"${sid}"`).test(
-          serverText(),
-        );
       const adoptDeadline = Date.now() + READY_TIMEOUT_MS;
       while (!adoptedBy(sessionId2) && Date.now() < adoptDeadline) {
         await new Promise((r) => setTimeout(r, 100));
@@ -879,20 +922,14 @@ async function main() {
         adoptedBy(sessionId2),
         `CLI pids ready before the start: [${readyBefore.join(", ")}]`,
       );
-      // 反向对照：第一个会话是冷启动，日志里不该有它的收养记录——证明上面那条匹配
-      // 不是什么都匹配
+      // 反向对照：一个从未启动过的会话 id 不该匹配——证明上面那条正则不是什么都匹配
       ok(
-        "warm pool: negative control — the cold first session has no adoption record",
-        !adoptedBy(sessionId),
+        "warm pool: negative control — an id that never started has no adoption record",
+        !adoptedBy("00000000-0000-0000-0000-000000000000"),
       );
-      // 收养走的是 switchSession：耗时应当远低于冷启动（上面打印的 cold start）
-      ok(
-        "warm pool: adoption is a session switch, not a process start",
-        warmStartDurationMs < coldStartDurationMs,
-        `warm ${warmStartDurationMs} ms vs cold ${coldStartDurationMs} ms`,
-      );
+      // 耗时只打印不断言：这台机器同时是 CI 机，负载高时数字没有可比性
       console.log(
-        `timing: warm agent.start (adopted standby, switchSession only) = ${warmStartDurationMs} ms`,
+        `timing: second agent.start (adopted the refilled standby) = ${warmStartDurationMs} ms`,
       );
       // 待命进程被收养后，池子会在后台再补一个，留给下一次启动
       const refillDeadline = Date.now() + READY_TIMEOUT_MS;
