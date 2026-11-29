@@ -11,9 +11,9 @@ import { dirname, join } from "node:path";
  *
  * dev 包在仓库的 `build/` 下面，所以从 bundle 所在目录往上找仓库根即可。找到后由入口
  * setAppRoot() 声明给按 cwd 解析的那两处（见 app-root.ts）；工作目录本身不能改——
- * electrobun 的更新器按它读 `../Resources/version.json`。找不到（比如把 .app 拷到仓库
- * 外面分发）就返回 null，由调用方保持原样并打日志——那种形态需要把 extensions/ 和
- * 运行时依赖打进包里，不是这个函数能解决的。
+ * electrobun 的更新器按它读 `../Resources/version.json`。找不到仓库根（.app 被拷到仓库外
+ * 分发）就看包里有没有自包含运行时（resolveBundledRuntimeDir，scripts/build-desktop.sh
+ * 打进去的）；都没有才返回 null，由调用方保持原样并打日志。
  */
 export function resolveDesktopWorkingDir(
   bundleDir: string,
@@ -37,4 +37,24 @@ export function isPiAgentChatRepoRoot(dir: string): boolean {
     existsSync(join(dir, "extensions")) &&
     existsSync(join(dir, "node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js"))
   );
+}
+
+/**
+ * 打进 .app 的自包含运行时：`Contents/Resources/app/runtime/`（scripts/build-desktop.sh 用
+ * electrobun.config.ts 的拷贝规则放进去：web-deps 清单装出来的 node_modules/ + extensions/ +
+ * node/bin/node + package.json）。.app 被拷到仓库外时它就是 app 根；布局刻意满足
+ * isPiAgentChatRepoRoot 的三条判据。日常 dev 包不带它，返回 null。
+ */
+export function resolveBundledRuntimeDir(
+  bundleDir: string,
+  isRuntimeRoot: (dir: string) => boolean = isPiAgentChatRepoRoot,
+): string | null {
+  const candidate = join(dirname(bundleDir), "runtime");
+  return isRuntimeRoot(candidate) ? candidate : null;
+}
+
+/** 自包含运行时里的 node 可执行文件（<app 根>/node/bin/node）；没有就返回 null。 */
+export function resolveBundledNodePath(appRoot: string): string | null {
+  const candidate = join(appRoot, "node", "bin", "node");
+  return existsSync(candidate) ? candidate : null;
 }

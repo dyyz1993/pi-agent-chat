@@ -32,6 +32,7 @@
     "build:canary": "vite build && electrobun build --env=canary",
     "build:desktop": "vite build && electrobun build",
     "build:desktop:native": "PI_ELECTROBUN_RENDERER=native vite build && PI_ELECTROBUN_RENDERER=native electrobun build",
+    "build:desktop:bundle": "bash scripts/build-desktop.sh --env=dev --smoke",
     "lint": "eslint .",
     "typecheck:extensions": "tsc -p tsconfig.extensions.json",
     "lint:persistence": "bun scripts/lint-persistence-paths.mjs",
