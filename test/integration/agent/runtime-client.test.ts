@@ -32,13 +32,11 @@ describe("remote runtime env and session mirror helpers", () => {
       buildRemoteAgentChildRuntimeEnv({
         remotePiAgentDir: "/tmp/pi-agent",
         nodeOptions: "--max-old-space-size=1536",
-        skipMcp: true,
       }),
     ).toEqual({
       PI_CODING_AGENT_DIR: "/tmp/pi-agent",
       PI_RUNTIME_KIND: "remote-agent-child",
       NODE_OPTIONS: "--max-old-space-size=1536",
-      PI_SKIP_MCP: "1",
     });
   });
 

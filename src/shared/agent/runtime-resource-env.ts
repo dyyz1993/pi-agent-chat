@@ -16,14 +16,12 @@ export function buildSshCommandRuntimeEnv(
 export function buildRemoteAgentChildRuntimeEnv(options: {
   remotePiAgentDir?: string;
   nodeOptions: string;
-  skipMcp?: boolean;
   modelProxyEnv?: Record<string, string>;
 }): Record<string, string> {
   return {
     ...(options.remotePiAgentDir ? { PI_CODING_AGENT_DIR: options.remotePiAgentDir } : {}),
     PI_RUNTIME_KIND: "remote-agent-child",
     NODE_OPTIONS: options.nodeOptions,
-    ...(options.skipMcp ? { PI_SKIP_MCP: "1" } : {}),
     ...(options.modelProxyEnv ?? {}),
   };
 }

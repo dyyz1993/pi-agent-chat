@@ -32,7 +32,7 @@ disallowedTools: []
 
 - **运行时是上游原装 npm 依赖**：`@earendil-works/pi-coding-agent` + `pi-ai` + `pi-agent-core` + `pi-tui`，全部锁精确版本（当前 1.6.1），随 app 的 `bun install` 安装。**没有 fork、没有 yalc、没有 `file:` 链接**。`@dyyz1993/rpc-core` 是 app 自己的 RPC 工具依赖，不是 agent 运行时。
 - **核心零补丁**：不修改 `node_modules/@earendil-works/pi-coding-agent/` 任何文件；不 import fork 包（`@dyyz1993/pi-*`）和上游包 `dist/` 深层路径。ESLint `no-restricted-imports` + `test/unit/utils/no-fork-dependency.test.ts` 双护栏，碰线会红。
-- **产品功能全部来自仓库根 `extensions/`**：fork 时代的产品扩展 + 权限运行时已全部迁入（每个扩展目录带 `MIGRATION.md`）。app 以 `node <cli> --mode rpc -ne -e extensions/<name>/index.ts` 加载（`-ne` 关闭默认发现）；用户扩展在 `~/.pi/agent/extensions/`。下划线目录是内部模块、不参与扩展发现：`_compat`（兼容层）、`_host`（fork-only RPC 宿主）、`_multi-compaction`（内置扩展，经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行）。
+- **产品功能全部来自仓库根 `extensions/`**：fork 时代的产品扩展 + 权限运行时已全部迁入（每个扩展目录带 `MIGRATION.md`）。app 以 `node <cli> --mode rpc -ne -e builtin:mcp -e builtin:codemode -e builtin:tool-search -e extensions/<name>/index.ts` 加载（`-ne` 关闭默认发现**和上游内置扩展**，所以 MCP 连接器那三个内置扩展要显式点名加回来：`agent-runtime-config.ts` 的 `UPSTREAM_BUILTIN_EXTENSIONS`；子代理进程不带）；用户扩展在 `~/.pi/agent/extensions/`。下划线目录是内部模块、不参与扩展发现：`_compat`（兼容层）、`_host`（fork-only RPC 宿主）、`_multi-compaction`（内置扩展，经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行）。**`pi install` 装的包（settings 的 `packages`）app 不加载**——`-ne` 之下只有显式 `-e` 的才加载；要让它们生效需要把包的扩展入口算进 `-e` 清单（未实现）。
 - **app 侧引用边界**：类型只能经 `src/shared/agent/protocol/**`；运行时适配在 `src/shared/agent/upstream-backend/`（`PI_BACKEND` 联合只有 `"upstream" | "ion"`，默认 upstream；历史值 `"pi"` 是非法值，启动即抛错）。
 - **CLI 路径**：`PI_CLI_PATH` 是可选覆盖；缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）。
 - **升级运行时**：改 `package.json` 里四个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/capture-rpc.mjs` + `diff-captures.mjs` 对比 RPC 形状 → 确认变化后改适配层。升级时还要同步一处写死的版本：`release.yml` 的 web-deps 隔离安装版本。
@@ -89,6 +89,8 @@ disallowedTools: []
 ## Agent 定义格式
 
 Agent 文件是 Markdown + YAML frontmatter + 正文 systemPrompt。位置：全局 `~/.pi/agent/agents/<name>.md`，项目 `<project>/.pi/agents/<name>.md`；优先级 builtin → user → project（同名后者覆盖）。
+
+**MCP server 配在哪**：用户级 `~/.pi/agent/mcp.json`、项目级 `<cwd>/.pi/mcp.json`（项目 trust 之后才读），键 `mcpServers`，格式同 Claude Desktop 的条目（stdio / HTTP、`oauth`、`exposure`）。连接由上游内置 MCP 扩展负责（app 显式加载，见上）；工具名 `mcp__<server>__<tool>`，默认 `exposure` 是 `codemode`（经脚本间接调用），`"exposure": "direct"` 才直接进工具表。界面：状态面板的 MCP 分区 / 资源面板的 MCP 分区；`agent.toggleMcpServer` / `restartMcpServer` 在上游后端不可用（显式 not implemented）。
 
 **配置在哪、界面上怎么看**：全局上下文文件是 `~/.pi/agent/AGENTS.md`（候选名 `AGENTS.override.md` / `AGENTS.md` / `AGENTS.MD` / `CLAUDE.md` / `CLAUDE.MD`，每级目录取第一个存在的），加上从 cwd 向上每一级目录的同名文件，按"根方向在前"生效（`~/AGENTS.md` 会覆盖它下面所有项目）；`-nc` 关掉。界面上：右侧边栏 **Agent 面板** 看单个 Agent 的来源 / 文件 / 系统提示词；**「资源」tab** 一个入口列全会话实际加载的上下文文件 / Agents / Skills / 提示词 / 扩展 / MCP / 设置文件及其来源路径，点一行看文件内容。对应 RPC：`agent.getContextFiles`（→ `__host get_agents_files` + 归属标注）和 `agent.readResourceFile`（→ `__host read_resource_file`，只放行运行时加载过的资源文件，机密文件名一律拒绝；见 `extensions/_host/resource-files.ts`）。
 

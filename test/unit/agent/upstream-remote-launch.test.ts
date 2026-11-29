@@ -123,17 +123,39 @@ describe("upstream-remote-child helpers", () => {
     const args = buildRemoteExtensionArgs(localDir, "/remote/runtime/extensions");
     expect(args[0]).toBe("-ne");
     expect(args).toContain("-e");
+    // 内置 MCP 三件套与本地 spawn 一致（远端是同一份上游 CLI）
+    expect(args).toContain("builtin:mcp");
+    expect(args).toContain("builtin:codemode");
+    expect(args).toContain("builtin:tool-search");
     expect(args).toContain("/remote/runtime/extensions/alpha/index.ts");
     expect(args).toContain("/remote/runtime/extensions/beta/index.ts");
     // `_compat` 是私有目录，不作为扩展加载
     expect(args.join(" ")).not.toContain("_compat");
   });
 
-  it("degrades to -ne only when the remote extensions dir is missing", () => {
-    expect(buildRemoteExtensionArgs("/nonexistent/dir", "/remote/extensions")).toEqual(["-ne"]);
+  it("includeMcp=false leaves the built-ins out (remote subagent child)", () => {
+    const args = buildRemoteExtensionArgs("/nonexistent/dir", "/remote/extensions", {
+      includeMcp: false,
+    });
+    expect(args).toEqual(["-ne"]);
+  });
+
+  it("degrades to -ne plus the built-in set when the remote extensions dir is missing", () => {
+    const expectedHead = [
+      "-ne",
+      "-e",
+      "builtin:mcp",
+      "-e",
+      "builtin:codemode",
+      "-e",
+      "builtin:tool-search",
+    ];
+    expect(buildRemoteExtensionArgs("/nonexistent/dir", "/remote/extensions")).toEqual(
+      expectedHead,
+    );
     const localDir = join(fixtureDir ?? "", "ext2");
     mkdirSync(localDir, { recursive: true });
-    expect(buildRemoteExtensionArgs(localDir, undefined)).toEqual(["-ne"]);
+    expect(buildRemoteExtensionArgs(localDir, undefined)).toEqual(expectedHead);
   });
 
   it("resolves the upstream package dir from a dist cli path", () => {

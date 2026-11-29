@@ -238,20 +238,46 @@ export function discoverExtensionPaths(
 }
 
 /**
+ * `-ne` 关掉的两类东西要显式加回来的部分：上游的内置扩展。上游的 MCP 连接器是内置扩展
+ * （dist/extensions/mcp），app 一直用 `-ne` + 显式 `-e`，所以重构后 mcp.json 里的 server
+ * 一个都没连（2026-11-29 实测：37 个工具里没有 mcp__*；加上 builtin:mcp 后 38 个）。
+ * 三个一起是上游给"不加载内置扩展的会话"的配方（docs/mcp.md "Use MCP from the SDK"）：
+ *  - mcp：连接 server、注册 /mcp；
+ *  - codemode / tool-search：MCP 工具的两种间接曝光（默认 exposure 是 codemode，
+ *    deferred 走 tool_search）。
+ * builtin:llama.cpp（本地模型）不在其中。
+ */
+export const UPSTREAM_BUILTIN_EXTENSIONS: readonly string[] = [
+  "builtin:mcp",
+  "builtin:codemode",
+  "builtin:tool-search",
+];
+
+export interface UpstreamExtensionArgsOptions {
+  /** 是否带上内置 MCP 三件套；默认 true。子代理进程传 false（避免多进程抢同一个 stdio server）。 */
+  includeMcp?: boolean;
+}
+
+/**
  * 上游 CLI 的扩展参数：`-ne` 关闭默认发现/内置扩展，`-e <path>` 显式挂载
  * （上游明确 "explicit -e paths still work"，与 fork 的
- * `--no-extensions --extension <path>` 语义一致）。
+ * `--no-extensions --extension <path>` 语义一致）。内置 MCP 三件套按
+ * `builtin:<name>` 显式点名（见 UPSTREAM_BUILTIN_EXTENSIONS）。
  */
-export function upstreamExtensionArgs(extensionPaths: string[]): string[] {
-  if (extensionPaths.length === 0) return ["-ne"];
-  return ["-ne", ...extensionPaths.flatMap((p) => ["-e", p])];
+export function upstreamExtensionArgs(
+  extensionPaths: string[],
+  options: UpstreamExtensionArgsOptions = {},
+): string[] {
+  const builtinArgs =
+    options.includeMcp === false ? [] : UPSTREAM_BUILTIN_EXTENSIONS.flatMap((p) => ["-e", p]);
+  return ["-ne", ...builtinArgs, ...extensionPaths.flatMap((p) => ["-e", p])];
 }
 
 /** discoverExtensionPaths + 上游参数渲染（缓存由调用方负责）。 */
 export function discoverUpstreamExtensionArgs(
-  options?: DiscoverExtensionPathsOptions,
+  options?: DiscoverExtensionPathsOptions & UpstreamExtensionArgsOptions,
 ): string[] {
-  return upstreamExtensionArgs(discoverExtensionPaths(options));
+  return upstreamExtensionArgs(discoverExtensionPaths(options), options);
 }
 
 export function parseTierModel(
