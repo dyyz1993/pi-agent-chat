@@ -10,6 +10,8 @@ import type { RPCMethods, RPCEvents } from "../../shared/rpc-schema";
 import { useRpcDebugStore } from "../stores/use-rpc-debug-store";
 import { useAppStore } from "../stores/use-app-store";
 import { createLogger } from "../../shared/lib/logger";
+import { pageExpectsDesktopIpcSocket } from "../../shared/lib/desktop-ipc-socket-info";
+import { createDesktopIpcLink } from "./desktop-ipc-socket";
 import { raceWithAbortSignal } from "./race-with-abort-signal";
 
 const log = createLogger("gateway");
@@ -446,25 +448,28 @@ class APIClientImpl {
   }
 
   /**
-   * 桌面端 IPC 桥接：
-   * - Bun → Browser: 通过 executeJavascript 调用 window.__piAgentIPC()
-   * - Browser → Bun: 通过 __electrobunBunBridge.postMessage 发送 Electrobun 消息格式
+   * 桌面端 IPC 桥接（RPC 走本机回环 socket，见 desktop-ipc-socket.ts）：
+   * - Bun ↔ Browser: 本机回环 WebSocket（bun 在 dom-ready 时经 executeJavascript 送来端口和 token）
+   * - 兜底：Bun → Browser 通过 executeJavascript 调用 window.__piAgentIPC()，
+   *   Browser → Bun 通过 __electrobunBunBridge.postMessage 发送 Electrobun 消息格式
    */
   private setupElectrobunBridge(ipcTransport: IPCTransport): void {
     if (typeof window === "undefined") return;
 
     const win = window;
+    const bridge = win.__electrobunBunBridge;
 
-    // 1. 注册接收函数：Bun 通过 executeJavascript 调用此函数发送消息到 Browser
+    // 1. 兜底接收函数：socket 接上之前、以及 socket 断开之后，Bun 通过 executeJavascript 调它
     win.__piAgentIPC = (msg: unknown) => {
       ipcTransport.simulateMessage(msg);
     };
 
-    // 2. 覆写 send：将 RPC-core 消息包装成 Electrobun 消息格式，通过原生桥接发送
-    const bridge = win.__electrobunBunBridge;
+    if (!bridge) return;
 
-    if (bridge) {
-      ipcTransport.send = async (message: unknown) => {
+    // 2. 覆写 send：先等 socket（启动那一串请求不走原生桥），等不到或断了就走旧桥
+    const link = createDesktopIpcLink({
+      onMessage: (frame) => ipcTransport.simulateMessage(frame),
+      sendOverBridge: (message) => {
         // 包装成 Electrobun message packet，bun 端 defineRPC 注册了 "rpc-message" handler
         const electrobunPacket = {
           type: "message",
@@ -472,8 +477,11 @@ class APIClientImpl {
           payload: JSON.stringify(message),
         };
         bridge.postMessage(JSON.stringify(electrobunPacket));
-      };
-    }
+      },
+    });
+    link.expectSocket(pageExpectsDesktopIpcSocket(win.location));
+    win.__piAgentIPCConnect = (port: number, token: string) => link.connect(port, token);
+    ipcTransport.send = (message: unknown) => link.send(message);
   }
 
   getTransport(): "ipc" | "websocket" {
@@ -505,9 +513,7 @@ class APIClientImpl {
       const callPromise = this.client.call(
         method,
         params,
-        LONG_RUNNING_RPC_METHODS.has(method)
-          ? { timeoutMs: LONG_RPC_CALL_TIMEOUT_MS }
-          : undefined,
+        LONG_RUNNING_RPC_METHODS.has(method) ? { timeoutMs: LONG_RPC_CALL_TIMEOUT_MS } : undefined,
       );
 
       // Race the RPC call against a disconnect signal so that pending
@@ -529,7 +535,7 @@ class APIClientImpl {
         if (options?.signal) {
           racers.push(raceWithAbortSignal(callPromise, options.signal));
         }
-        const result = await Promise.race(racers) as MethodResult<RPCMethods, K>;
+        const result = (await Promise.race(racers)) as MethodResult<RPCMethods, K>;
         this.debugLog("response", method as string, result);
         return result;
       } finally {

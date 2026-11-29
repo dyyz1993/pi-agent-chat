@@ -8,8 +8,10 @@ declare global {
     __electrobunBunBridge?: {
       postMessage: (msg: string) => void;
     };
-    /** Desktop IPC receiver: Bun calls this via executeJavascript */
+    /** Desktop IPC receiver over the fallback road: Bun calls this via executeJavascript */
     __piAgentIPC?: (msg: unknown) => void;
+    /** Bun hands over its loopback IPC socket (port + token) at dom-ready; see lib/desktop-ipc-socket.ts */
+    __piAgentIPCConnect?: (port: number, token: string) => void;
     /** Desktop native menu/accelerator bridge into the WebView */
     __piAgentDesktopEditCommand?: (
       command: DesktopEditCommand,

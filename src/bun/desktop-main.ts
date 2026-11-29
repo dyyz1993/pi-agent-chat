@@ -2,6 +2,7 @@
 import { BrowserWindow, BrowserView, Updater, ApplicationMenu, Utils } from "electrobun/bun";
 import { RPCServer } from "@dyyz1993/rpc-core";
 import { ElectrobunTransport } from "../gateway/ipc-transport";
+import { createDesktopIpcSocket } from "../gateway/desktop-ipc-socket";
 import { registerAllHandlers } from "../shared/register-all-handlers";
 import { createLogger, setLogSink } from "../shared/lib/logger";
 import { configureLogDir, writeLogLine } from "../shared/lib/logger.node";
@@ -22,6 +23,7 @@ import { setOpenExternalFn } from "../shared/lib/native-open-external";
 import { getAppRoot } from "../shared/lib/app-root";
 import { resolveDesktopLogDir } from "../shared/lib/desktop-log-dir";
 import { createWebviewJsQueue } from "../shared/lib/webview-js-queue";
+import { withDesktopIpcUrlFlag } from "../shared/lib/desktop-ipc-socket-info";
 import { preforkWarmPoolAtBoot } from "../shared/handlers/agent";
 
 const { openFileDialog, clipboardReadImage, clipboardReadText, clipboardWriteText, openExternal } =
@@ -90,13 +92,17 @@ if (gcMarkersFromEnv === "1") {
 }
 const DEV_SERVER_URL = resolveDesktopDevServerUrl();
 
+// `legacy` keeps the RPC on the Electrobun bridge only (troubleshooting switch, see desktop-ipc-socket.ts).
+const useIpcSocket = process.env.PI_DESKTOP_IPC !== "legacy";
+
 async function getMainViewUrl(): Promise<string> {
   const channel = await Updater.localInfo.channel();
   if (channel === "dev") {
     try {
       await fetch(DEV_SERVER_URL, { method: "HEAD" });
       log.info(`HMR enabled: Using Vite dev server at ${DEV_SERVER_URL}`);
-      return DEV_SERVER_URL;
+      // 告诉 dev 页面"这个 bun 支持回环 socket"（页面来自工作区，bun 来自上次构建，两边版本可能不一致）
+      return useIpcSocket ? withDesktopIpcUrlFlag(DEV_SERVER_URL) : DEV_SERVER_URL;
     } catch (e) {
       log.info("Vite dev server not running, falling back to bundled views.", { error: String(e) });
     }
@@ -138,6 +144,22 @@ function isInternalNavigation(targetUrl: string): boolean {
 
 const transport = new ElectrobunTransport();
 const server = new RPCServer(transport);
+
+// 渲染层与本进程的 RPC 走本机回环 socket（原因见 desktop-ipc-socket.ts）。Electrobun 的
+// postMessage / executeJavascript 桥只在 socket 接上之前、以及接不上时兜底。起不来不致命：
+// 那就只用旧桥。
+const ipcSocket = useIpcSocket
+  ? await createDesktopIpcSocket({
+      onMessage: (frame) => transport.handleMessage(frame),
+      onAttach: (channel) => transport.attachPushChannel(channel),
+      onDetach: (channel) => transport.detachPushChannel(channel),
+    }).catch((error: unknown) => {
+      log.warn("Desktop IPC socket: not started, staying on the Electrobun bridge", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    })
+  : null;
 
 // --- 注册 RPC handlers（自动导入 handlers barrel） ---
 registerAllHandlers(server, { platform: "desktop" });
@@ -252,10 +274,19 @@ function syncViewportToWebview(width: number, height: number): void {
   webviewJs.exec(js);
 }
 
-mainWindow.webview.on("dom-ready", () => {
+mainWindow.webview.on("dom-ready", (event: unknown) => {
   // 页面就绪 = CEF 的 browser 已经建好，之后才能直接注入 JS；启动期排队的（比如窗口一创建就
   // 触发的 resize）在这里补发
   webviewJs.markReady();
+  // 把 socket 的端口和 token 交给自己的页面。监听器拿到的是 electrobun 的 ElectrobunEvent
+  // （`{ name, data }`），dom-ready 的 data.detail 是 document.location.href；
+  // 外部页面（被拦截前可能短暂加载）不拿 token。
+  const detail = (event as { data?: { detail?: unknown } } | undefined)?.data?.detail;
+  if (ipcSocket && typeof detail === "string" && isInternalNavigation(detail)) {
+    webviewJs.exec(
+      `window.__piAgentIPCConnect?.(${ipcSocket.port}, ${JSON.stringify(ipcSocket.token)})`,
+    );
+  }
   const { width, height } = mainWindow.getSize();
   syncViewportToWebview(width, height);
 });
