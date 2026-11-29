@@ -32,6 +32,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { getAppRoot } from "../shared/lib/app-root";
 import { buildScpArgs, buildSshArgs, shQuote, shRemotePath } from "./ssh-args";
 
 /** upstream engines（package.json）要求的最低 node 版本。 */
@@ -102,20 +103,56 @@ export function upstreamNodeModulesRoot(upstreamPackageDir: string): string {
   return upstreamPackageDir.replace(/(\/node_modules\/@earendil-works\/pi-coding-agent)$/, "");
 }
 
+/** app 根下"发版产物运行时依赖"清单（与 web 发版包同源）：上游 CLI + 扩展在运行时 import 的 npm 包。 */
+export function runtimeDepsManifestPath(appRoot: string = getAppRoot()): string {
+  return join(appRoot, "packaging", "web-deps.package.json");
+}
+
 /**
- * 从 app 的 node_modules 解析上游包的依赖闭包（BFS dependencies +
- * optionalDependencies；重复与自引用去重）。找不到的依赖静默跳过——缺失会在
- * 远端启动时以明确的 module-not-found 暴露，不在这里猜测。
+ * 清单里的根包名。扩展是 TS 源码、经 jiti 由 CLI 加载，它们 import 的 npm 包
+ * （typebox / strip-ansi / ignore / minimatch / yaml / diff / sandbox-runtime…）
+ * 不在上游包自己的依赖闭包里——只带上游闭包，远端会在加载第一个扩展时就
+ * `Cannot find module 'strip-ansi'`（2026-11-29 真实主机实测）。清单缺失时返回空表。
+ */
+export function readRuntimeDepsManifestNames(
+  manifestPath: string = runtimeDepsManifestPath(),
+): string[] {
+  try {
+    const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      dependencies?: Record<string, unknown>;
+    };
+    return Object.keys(parsed.dependencies ?? {}).filter(
+      (name) => name !== "@earendil-works/pi-coding-agent",
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 从 app 的 node_modules 解析依赖闭包（BFS dependencies + optionalDependencies；重复与
+ * 自引用去重）。起点是上游包本身，外加 extraRoots（清单里的扩展运行时依赖，按名字在
+ * 同一棵 node_modules 下找）。找不到的依赖静默跳过——缺失会在远端启动时以明确的
+ * module-not-found 暴露，不在这里猜测。
  */
 export function resolveUpstreamDependencyClosure(
   upstreamPackageDir: string,
-  options: { maxPackages?: number } = {},
+  options: { maxPackages?: number; extraRoots?: string[] } = {},
 ): string[] {
   const maxPackages = options.maxPackages ?? 400;
   const root = upstreamNodeModulesRoot(upstreamPackageDir);
-  const visited = new Set<string>();
-  const queue: string[] = [upstreamPackageDir];
+  const visited = new Set<string>([upstreamPackageDir]);
+  const queue: string[] = [];
   const result: string[] = [];
+  for (const name of options.extraRoots ?? []) {
+    const candidate = join(root, "node_modules", name);
+    if (existsSync(join(candidate, "package.json"))) {
+      visited.add(candidate);
+      result.push(candidate);
+      queue.push(candidate);
+    }
+  }
+  queue.unshift(upstreamPackageDir);
   while (queue.length > 0 && result.length < maxPackages) {
     const current = queue.shift();
     if (!current) break;
@@ -140,10 +177,11 @@ export function resolveUpstreamDependencyClosure(
   return result;
 }
 
-/** 内容 sha：上游版本 + dist 目录树（size 级）+ 扩展树。快速且足以作废旧版本目录。 */
+/** 内容 sha：上游版本 + dist 目录树（size 级）+ 扩展树 + 运行时依赖清单。快速且足以作废旧版本目录。 */
 export function sha256UpstreamRemoteArtifact(options: {
   localUpstreamPackageDir: string;
   localExtensionsDir: string;
+  runtimeDepsManifestPath?: string;
 }): string {
   const hash = createHash("sha256");
   const manifest = readPackageJson(options.localUpstreamPackageDir);
@@ -152,6 +190,10 @@ export function sha256UpstreamRemoteArtifact(options: {
   hashDirectoryTree(hash, join(options.localUpstreamPackageDir, "dist"));
   hash.update("extensions:");
   hashDirectoryTree(hash, options.localExtensionsDir);
+  hash.update("runtime-deps:");
+  if (options.runtimeDepsManifestPath && existsSync(options.runtimeDepsManifestPath)) {
+    hash.update(readFileSync(options.runtimeDepsManifestPath));
+  }
   return hash.digest("hex");
 }
 
@@ -257,9 +299,11 @@ export async function bootstrapUpstreamRemoteChild(
     remoteNodePath: options.remoteNodePath,
   });
 
+  const runtimeDepsManifest = runtimeDepsManifestPath();
   const sha256 = sha256UpstreamRemoteArtifact({
     localUpstreamPackageDir: options.localUpstreamPackageDir,
     localExtensionsDir: options.localExtensionsDir,
+    runtimeDepsManifestPath: runtimeDepsManifest,
   });
   const paths = buildUpstreamRemotePaths({
     remoteRuntimeDir: options.remoteRuntimeDir,
@@ -295,7 +339,9 @@ export async function bootstrapUpstreamRemoteChild(
       upstreamNodeModulesRoot(options.localUpstreamPackageDir),
       "node_modules",
     );
-    for (const depDir of resolveUpstreamDependencyClosure(options.localUpstreamPackageDir)) {
+    for (const depDir of resolveUpstreamDependencyClosure(options.localUpstreamPackageDir, {
+      extraRoots: readRuntimeDepsManifestNames(runtimeDepsManifest),
+    })) {
       const rel = relative(localNodeModulesRoot, depDir);
       if (!rel || rel.startsWith("..")) continue;
       copyDirRecursive(depDir, join(stagingNodeModules, rel));

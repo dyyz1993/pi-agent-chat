@@ -3,8 +3,17 @@
 > 状态（2026-11-29 更新）：两种 SSH 运行时都只存在于**上游后端**——`remote-agent-child`（Standard SSH）与
 > `ssh-command`（Quick Sandbox）。fork 时代的沙箱子系统（`SANDBOX_ENABLED` / `SANDBOX_PROVIDER=ssh|sandbox-box|cloudflare|local`、
 > `RemoteSshProvider` + 远端 `sandbox-agent.js` 桥、`SandboxRpcClient`、`scripts/remote-bootstrap.sh`、单文件二进制
-> remote child）已于 2026-11-29 整体移除，它们从未在上游后端上接通过。真实主机验收（网络 / 认证 / 远端 node / OS、
-> bootstrap 上传）仍待人工执行。
+> remote child）已于 2026-11-29 整体移除，它们从未在上游后端上接通过。
+>
+> **真实主机验收（2026-11-29，`remote-agent-child`，Intel Mac `ssh xyz-mac`，macOS 13.7.8 / node 22.23.1）：通过。**
+> 隔离的本机 app server + `REMOTE_CHILD_ENABLED=true`：首次 `agent.start` 57 s（bootstrap 上传约 50 s，机器负载 50+），
+> 之后 2.6~2.7 s；桥 hello 全部到达、通道能力表可用、23 个扩展、12 条命令（含 `/mcp`）。这一轮修掉四个只有真实
+> 主机才暴露的问题：① 启动命令被 ssh 拼接后由远端登录 shell 截断（`zsh: command not found: node`）→ 整条命令
+> 合成一个按 POSIX 转义的参数（`buildRemoteSshCommandArgs`）；② bootstrap 只带上游包自己的依赖闭包，扩展 import 的
+> npm 包没上传（`Cannot find module 'strip-ansi'`）→ 以 `packaging/web-deps.package.json` 为额外的闭包起点；③ 桥连接
+> 先到、`data` 监听后挂，hello 帧被丢（通道全部"未加载"）→ 监听侧从连入起缓冲、消费者挂上时回放；④ 远端扩展清单
+> 漏了 `_host` / `_multi-compaction`（`__host` 通道不存在）→ 与本地发现共用放行名单。未验证：真实模型回合
+> （远端用的是用户自己的 auth，没有替用户花 token）、`ssh-command` 运行时仍只有模拟传输的测试。
 
 ## Runtime Selection
 
@@ -22,8 +31,8 @@
 ```text
 pi-agent-chat local server
   -> UpstreamRpcClient（remoteSsh 传输）
-  -> ssh <target> <shell> -c '<launch>'        # 启动命令模板：upstream-remote-launch.ts
-  -> 远端 node <cli> --mode rpc -ne -e <extensions>...
+  -> ssh <target> '<shell> -c <launch>'        # 一个参数；启动命令模板：upstream-remote-launch.ts
+  -> 远端 node <cli> --mode rpc -e <extensions>...   # 不传 -ne：远端 runtime 自己发现它的用户扩展 / 包 / 项目级扩展
   <- ssh -R 反向转发把远端桥接回本机 TCP 桥监听（upstream-bridge-listener.ts）
 ```
 

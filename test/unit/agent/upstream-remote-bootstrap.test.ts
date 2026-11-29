@@ -4,7 +4,7 @@
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -14,6 +14,7 @@ import {
   buildUpstreamRemotePaths,
   buildUpstreamRemoteReadyCommand,
   nodeVersionSatisfies,
+  readRuntimeDepsManifestNames,
   resolveUpstreamDependencyClosure,
   sha256UpstreamRemoteArtifact,
   upstreamNodeModulesRoot,
@@ -123,6 +124,51 @@ describe("upstreamNodeModulesRoot / resolveUpstreamDependencyClosure", () => {
     const closure = resolveUpstreamDependencyClosure(pkgDir);
     expect(closure.length).toBeLessThan(400);
   });
+
+  it("extraRoots add the extensions' runtime deps and their transitive deps, once", () => {
+    // 扩展 import 的包不在上游包自己的依赖里（真实主机实测：bash-ext → strip-ansi）
+    const nm = join(root ?? "", "node_modules");
+    mkdirSync(join(nm, "strip-ansi"), { recursive: true });
+    writeFileSync(
+      join(nm, "strip-ansi", "package.json"),
+      JSON.stringify({ name: "strip-ansi", version: "7.1.0", dependencies: { "ansi-regex": "*" } }),
+    );
+    mkdirSync(join(nm, "ansi-regex"), { recursive: true });
+    writeFileSync(
+      join(nm, "ansi-regex", "package.json"),
+      JSON.stringify({ name: "ansi-regex", version: "6.1.0" }),
+    );
+
+    const nameOf = (dir: string) => basename(dir);
+    const withoutRoots = resolveUpstreamDependencyClosure(pkgDir).map(nameOf);
+    expect(withoutRoots).not.toContain("strip-ansi");
+
+    const withRoots = resolveUpstreamDependencyClosure(pkgDir, {
+      extraRoots: ["strip-ansi", "typebox", "not-installed"],
+    }).map(nameOf);
+    expect(withRoots).toContain("strip-ansi");
+    expect(withRoots).toContain("ansi-regex");
+    // 已经在上游闭包里的（typebox）不重复
+    expect(withRoots.filter((name) => name === "typebox")).toHaveLength(1);
+    // 没装的根静默跳过
+    expect(withRoots).not.toContain("not-installed");
+  });
+
+  it("reads the runtime deps manifest and skips the upstream package itself", () => {
+    const manifestPath = join(root ?? "", "web-deps.package.json");
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        dependencies: {
+          "@earendil-works/pi-coding-agent": "1.6.1",
+          typebox: "1.0.0",
+          "strip-ansi": "7.1.0",
+        },
+      }),
+    );
+    expect(readRuntimeDepsManifestNames(manifestPath)).toEqual(["typebox", "strip-ansi"]);
+    expect(readRuntimeDepsManifestNames(join(root ?? "", "missing.json"))).toEqual([]);
+  });
 });
 
 describe("remote paths / ready command / content sha", () => {
@@ -184,5 +230,23 @@ describe("remote paths / ready command / content sha", () => {
       localExtensionsDir: extensionsDir,
     });
     expect(sha3).not.toBe(sha1); // 扩展变化 → 新版本目录
+  });
+
+  it("content sha changes with the runtime deps manifest", () => {
+    const pkgDir = makeFakePackageTree(root ?? "");
+    const extensionsDir = join(root ?? "", "extensions");
+    mkdirSync(extensionsDir, { recursive: true });
+    const manifestPath = join(root ?? "", "web-deps.package.json");
+    writeFileSync(manifestPath, JSON.stringify({ dependencies: { typebox: "1.0.0" } }));
+    const base = { localUpstreamPackageDir: pkgDir, localExtensionsDir: extensionsDir };
+    const withManifest = sha256UpstreamRemoteArtifact({
+      ...base,
+      runtimeDepsManifestPath: manifestPath,
+    });
+    expect(withManifest).not.toBe(sha256UpstreamRemoteArtifact(base));
+    writeFileSync(manifestPath, JSON.stringify({ dependencies: { typebox: "1.0.1" } }));
+    expect(
+      sha256UpstreamRemoteArtifact({ ...base, runtimeDepsManifestPath: manifestPath }),
+    ).not.toBe(withManifest);
   });
 });

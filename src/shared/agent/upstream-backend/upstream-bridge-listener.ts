@@ -67,10 +67,27 @@ export function startTcpBridgeListener(port = 0): Promise<TcpBridgeListener> {
       }
       bridgeSocket = socket;
       socket.setEncoding("utf8");
+      // 连接先到、消费者后挂（start() 等 get_state 就绪后才 attachBridgeTransport）：
+      // 远端在扩展工厂里就连进来并发出 hello 帧，没有 data 监听时这些帧会被直接丢弃——
+      // 通道全部显示"未加载"（2026-11-29 真实主机实测；本机 fd 3 管道与假 ssh 的时序
+      // 刚好避开了它）。所以从连入那一刻起就挂一个缓冲监听，消费者挂上时先回放。
+      // 不能靠 socket.pause()：Bun 下已读入的帧照样会被消费掉（实测 bytesRead=523、回放 0 帧）。
+      let consumer: ((chunk: string) => void) | null = null;
+      const buffered: string[] = [];
+      socket.on("data", (chunk: string) => {
+        if (consumer) consumer(chunk);
+        else buffered.push(chunk);
+      });
       transport = {
         write: (chunk: string) => socket.write(chunk),
         on: (event: string, listener: (...args: unknown[]) => void) => {
-          socket.on(event, (...socketArgs: unknown[]) => listener(...socketArgs));
+          if (event !== "data") {
+            socket.on(event, (...socketArgs: unknown[]) => listener(...socketArgs));
+            return;
+          }
+          if (consumer) throw new Error("bridge transport supports a single data listener");
+          consumer = (chunk) => listener(chunk);
+          for (const chunk of buffered.splice(0)) listener(chunk);
         },
       };
       settleWaiters(transport);
