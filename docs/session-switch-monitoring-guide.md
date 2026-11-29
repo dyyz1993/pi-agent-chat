@@ -218,5 +218,5 @@ grep "session-perf" logs/2026-05-09.log | grep -oP '"ms":\d+|"totalMs":\d+|"\w+M
 ### Q4: 浏览器端没有看到 session-perf 日志
 
 - 服务端日志写入文件，浏览器控制台只显示 console 输出
-- 确认 `setLogSink` 已被调用（在 `server.ts` 和 `bun/index.ts` 中配置）
+- 确认 `setLogSink` 已被调用（在 `server.ts` 和 `bun/desktop-main.ts` 中配置）
 - 浏览器控制台筛选 `session-perf` 模块名即可

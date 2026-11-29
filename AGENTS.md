@@ -8,7 +8,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 
 - **升级运行时**：改 `package.json` 里三个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/` 的契约捕获做 diff（`capture-rpc.mjs` 对上游 CLI 以 `--mode rpc` 回放，`diff-captures.mjs` 对比新旧 summary），确认 RPC 形状变化后再改适配层。
 - **引用边界**：app 代码只能通过 `src/shared/agent/protocol/**` 引用上游类型；运行时适配在 `src/shared/agent/upstream-backend/`（详见下方 "Upstream backend" 一节）。
-- **CLI 路径**：`PI_CLI_PATH` 环境变量优先，缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）；部署/安装脚本把它当作可选覆盖，不再是必填项。
+- **CLI 路径**：`PI_CLI_PATH` 环境变量优先，缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）；部署/安装脚本把它当作可选覆盖，不再是必填项。app 根由 `src/shared/lib/app-root.ts` 的 `getAppRoot()` 给出（= 工作目录；桌面包由入口 `setAppRoot()` 声明为仓库根）。
 - **扩展**：fork 的全部扩展——20 个产品扩展目录（含 `auto-approver` 提供方入口和 `remote-ssh`）+ 内置压缩扩展 `_multi-compaction`——加上重做成扩展的权限运行时（`permissions`）都已迁到仓库根 `extensions/`（每个扩展目录带一份 `MIGRATION.md`：入口改动 / 非机械改动 / 与 fork 的行为差异 / 放弃的测试及原因），app 以 `-ne -e extensions/<name>/index.ts` 加载；用户扩展在 `~/.pi/agent/extensions/`。下划线目录是内部模块：`_compat/` 是扩展共享的兼容层（不是扩展，不能当扩展加载），`_multi-compaction` 和 `_host` 是内置扩展、经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行。app 与扩展之间的三样东西——**fd 3 桥**（宿主↔扩展带返回值的调用）、**保留 channel**（`__ui` / `__app` / `__host`，不进能力表）、**兼容层**（fork 私有 API 的等价物）——的协议与规则见 `extensions/_compat/README.md`。不要往 `node_modules` 里写任何东西。
 - **扩展开发的运行时事实**（上游 1.6.1，踩过的坑）：每个 `-e` 入口由独立的 jiti 实例加载，`_compat` 模块会被复制多份——跨扩展必须唯一的状态挂 `globalThis`；扩展工厂会在 reload / 会话切换时重跑，"只能装一次"的处理器按工厂运行计数而不是进程级 once；回合结束后做事挂 `agent_settled` 而不是 `agent_end`（后者发出时会话仍算活跃）；桥上 `registerChannel` 是"同名替换"，多个扩展共享一个 channel 用 `extensions/coordinator/shared-channel.ts`。
 
@@ -36,7 +36,13 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 ### Desktop dev 启动方式
 
 - Web/HMR 与 App Server 默认分开看：`bun run dev:web` 会同时启动 Vite `http://localhost:5173` 和 server `http://localhost:3100`；若它们已经在跑，不要重复启动一组新进程。
-- 桌面 dev app 的主流程优先使用 Vite HMR：`src/bun/index.ts` 在 dev channel 下会先探测 `http://localhost:5173`，可访问时桌面窗口直接加载该地址；因此只改 renderer/React/CSS 时，保持 5173 运行后直接打开 dev app 即可看到最新 UI。
+- 桌面 dev app 的主流程优先使用 Vite HMR：`src/bun/desktop-main.ts` 在 dev channel 下会先探测 `http://localhost:5173`，可访问时桌面窗口直接加载该地址；因此只改 renderer/React/CSS 时，保持 5173 运行后直接打开 dev app 即可看到最新 UI。
+- 桌面入口是两个文件：`src/bun/index.ts` 只做引导——从 bundle 所在目录向上找仓库根（`shared/lib/desktop-working-dir.ts`），`setAppRoot()` 声明它，再动态 import `src/bun/desktop-main.ts`（注册 handler、建窗口、启动预热）。上游 CLI 的缺省路径（`server-config.resolvePiCliPath`）和自带扩展目录（`agent-runtime-config.getAppExtensionsDir`）都以 `shared/lib/app-root.ts` 的 `getAppRoot()` 为基准，不再按工作目录——`.app` 的工作目录是 `Contents/MacOS`，那里既没有 `node_modules/` 也没有 `extensions/`。
+- **桌面主进程禁止 `process.chdir()`**：electrobun 的更新器按工作目录读 `../Resources/version.json`，读不到直接抛错，窗口都出不来（2026-11-29 实测）。护栏：`test/unit/utils/desktop-working-dir.test.ts` 扫入口源码。按工作目录解析的新路径，改成走 `getAppRoot()` 或显式绝对路径。
+- dev 包只能在仓库里跑：`.app` 被拷到仓库外时 `resolveDesktopWorkingDir` 返回 null，入口只打警告，会话起不来。可分发的桌面包需要把 `extensions/` 和运行时依赖打进包里（未做）。
+- 5173 没开时桌面端回退到 bundled views：`npx electrobun build --env=dev` 只是把现有 `dist/` 拷进包，`dist/` 过期就会加载旧界面，先 `bunx vite build`。bundled 模式下渲染层拿不到 `VITE_AUTH_TOKEN`，会停在 Token 门（桌面本地 IPC 并不需要 token，这是 `App.tsx` 的 `hasToken` 门的历史行为）；要免这一步就按上面的流程开着 5173。
+- 桌面主进程与 server 一样在启动时预热（`preforkWarmPoolAtBoot`）：实测 dev 包首个会话 350 ms（收养待命进程），冷起 0.9~1.3 s。
+- 桌面主进程日志在 `.app/Contents/MacOS/logs/<日期>.log`（`configureLogDir("logs")` 是相对工作目录的），每次重建包都会被清掉；排查时想留日志就从前台直接跑 `Contents/MacOS/bun ../Resources/main.js`。
 - Vite HMR 只覆盖 renderer 页面，不会刷新桌面主进程 bundle。凡是改到 `src/bun/**`、`src/shared/handlers/**`、`src/shared/modules/**`、`src/shared/register-all-handlers.ts`、`src/gateway/**`、`electrobun.config.ts`，或新增/修改桌面 IPC/RPC handler，都必须重建并重启桌面 app。
 - 稳定启动桌面端：
   1. 确认端口：`lsof -nP -iTCP:5173 -sTCP:LISTEN` 与 `lsof -nP -iTCP:3100 -sTCP:LISTEN`。

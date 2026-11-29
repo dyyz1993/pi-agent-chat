@@ -115,8 +115,7 @@ export async function createUpstreamRemoteChildClient(
   const remotePiAgentDir = remoteResourceSync?.remoteAgentDir ?? runtime.remotePiAgentDir;
 
   // 2) 远端 bootstrap：上游包 + 扩展目录（auto-upload 关闭时用预配置的远端路径）。
-  const localExtensionsDir =
-    config.remoteChildLocalExtensionsDir || getAppExtensionsDir(process.cwd());
+  const localExtensionsDir = config.remoteChildLocalExtensionsDir || getAppExtensionsDir();
   let bootstrap: UpstreamRemoteBootstrapResult | undefined;
   if (config.remoteChildAutoUpload) {
     bootstrap = await bootstrapUpstreamRemoteChild({

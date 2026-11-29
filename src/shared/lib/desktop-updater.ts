@@ -2,7 +2,7 @@
  * 桌面端自动更新接口
  *
  * 使用 setter 模式（同 native-clipboard.ts），
- * 桌面端（src/bun/index.ts）设置具体实现，
+ * 桌面端（src/bun/desktop-main.ts）设置具体实现，
  * updater handler 通过此模块调用。
  */
 

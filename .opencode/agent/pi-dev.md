@@ -293,7 +293,8 @@ src/
     ws-handler.ts              # WebSocket 网关
     http-routes.ts             # HTTP API 路由（含 debug 端点）
   server.ts                    # Web 模式服务入口
-  bun/index.ts                 # Electrobun 桌面模式入口
+  bun/index.ts                 # Electrobun 桌面模式入口（引导：声明 app 根后加载 desktop-main）
+  bun/desktop-main.ts          # 桌面主流程（注册 handler、建窗口、启动预热）
 ```
 
 ### Zustand Store 全景（32 个）
