@@ -1,11 +1,11 @@
 /**
  * @vitest-environment node
  *
- * 内置 MCP 扩展 live 回归：app 用 `-ne -e …` 拉起上游 CLI，而 `-ne` 连上游内置扩展
- * 一起关——MCP 连接器（dist/extensions/mcp）就是内置扩展。2026-11-29 实测：不带
- * `builtin:mcp` 时 mcp.json 里的 server 一个都不连（fork 时代有、重构后静默丢失的
- * 能力）。本测试用 app 真实的扩展参数（discoverUpstreamExtensionArgs）+ 一个最小的
- * stdio echo MCP server，断言：
+ * 内置 MCP 扩展 live 回归。历史：app 曾用 `-ne -e …` 拉起上游 CLI，而 `-ne` 连上游内置
+ * 扩展一起关——MCP 连接器（dist/extensions/mcp）就是内置扩展，于是 mcp.json 里的 server
+ * 一个都不连（fork 时代有、重构后静默丢失的能力，2026-11-29 实测）。现在 app 不传 `-ne`，
+ * 内置扩展由上游默认加载。本测试用 app 真实的扩展参数（discoverUpstreamExtensionArgs）
+ * + 一个最小的 stdio echo MCP server，断言：
  *  - `/mcp` 命令已注册（内置 MCP 扩展确实被加载）；
  *  - server 的工具以 `mcp__echo__echo` 出现在活跃工具里（真的连上了，不只是加载了）；
  *  - 结束按 PID 清理，SIGKILL 兜底，无残留子进程。
@@ -100,7 +100,7 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
         cwd: projectPath,
         sessionPath,
         env: isolatedCliEnv(root, agentDir, { PATH: process.env.PATH ?? "" }),
-        extraArgs: discoverUpstreamExtensionArgs({ includeUser: false }),
+        extraArgs: discoverUpstreamExtensionArgs(),
         readyTimeoutMs: 90_000,
       });
       await client.start();
@@ -123,12 +123,11 @@ describe.skipIf(!UPSTREAM_AVAILABLE)(
       }
     }, 30_000);
 
-    it("app 的扩展参数里显式带着内置 MCP 三件套", () => {
-      const args = discoverUpstreamExtensionArgs({ includeUser: false });
-      expect(args[0]).toBe("-ne");
-      expect(args).toContain("builtin:mcp");
-      expect(args).toContain("builtin:codemode");
-      expect(args).toContain("builtin:tool-search");
+    it("app 的扩展参数不传 -ne：上游的扩展发现和内置扩展保持打开", () => {
+      const args = discoverUpstreamExtensionArgs();
+      expect(args).not.toContain("-ne");
+      expect(args).not.toContain("--no-mcp");
+      expect(args).toContain("-e");
       expect(args).toContain(path.join(repoRoot, "extensions", "_host", "index.ts"));
     });
 

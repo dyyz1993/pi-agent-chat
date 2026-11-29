@@ -4,7 +4,10 @@
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import * as os from "os";
 import * as path from "path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 vi.mock("../../../src/server-config", () => ({
   config: {
@@ -115,17 +118,25 @@ describe("agent runtime config", () => {
     );
   });
 
-  it("app discovery loads the two bundled private extensions but never the _compat module dir", () => {
+  it("app discovery only covers the bundled directory: the two private extensions, never _compat", () => {
     // fork 时代的 app 显式加载内置压缩扩展（master 的 BUILTIN_INTERNAL_EXTENSION_NAMES）；
     // _host 是宿主面扩展（fork-only RPC 的 __host 通道）；_compat 是扩展共享的兼容层，
     // 不是扩展。对仓库真实的 extensions/ 目录做发现。
-    const names = discoverExtensionPaths({ includeUser: false }).map(extensionEntryName);
+    // 用户自己的扩展目录不在这里扫：由上游 CLI 自己发现（app 不传 -ne）。
+    const paths = discoverExtensionPaths();
+    const names = paths.map(extensionEntryName);
     expect(names).toContain("_multi-compaction");
     expect(names).toContain("_host");
     expect(names).not.toContain("_compat");
     // 其余下划线目录一律不加载
-    expect(names.filter((name) => name.startsWith("_")).sort()).toEqual(["_host", "_multi-compaction"]);
+    expect(names.filter((name) => name.startsWith("_")).sort()).toEqual([
+      "_host",
+      "_multi-compaction",
+    ]);
     expect([...BUILTIN_INTERNAL_EXTENSION_NAMES].sort()).toEqual(["_host", "_multi-compaction"]);
+    expect(paths.every((p) => p.startsWith(path.join(repoRoot, "extensions") + path.sep))).toBe(
+      true,
+    );
   });
 
   it("filters CLI-discovered extension paths using disabled settings entries", () => {
@@ -152,39 +163,26 @@ describe("agent runtime config", () => {
     expect(filterDisabledExtensionPaths([linkedIndex], [`-${targetIndex}`])).toEqual([]);
   });
 
-  it("renders upstream CLI extension args: -ne, the built-in MCP set, then explicit -e entries", () => {
-    // -ne 连上游内置扩展一起关；MCP 连接器是内置扩展，所以要显式点名加回来
-    expect(upstreamExtensionArgs([])).toEqual([
-      "-ne",
-      "-e",
-      "builtin:mcp",
-      "-e",
-      "builtin:codemode",
-      "-e",
-      "builtin:tool-search",
-    ]);
+  it("renders upstream CLI extension args without -ne: explicit -e entries only", () => {
+    // -ne 会把上游的扩展发现和内置扩展一起关掉（MCP 连接器、pi install 的包、项目级扩展、
+    // 用户新丢的扩展全没了）；app 只显式挂载自带扩展，其余交给上游发现
+    expect(upstreamExtensionArgs([])).toEqual([]);
     expect(upstreamExtensionArgs(["/ext/a/index.ts", "/ext/b/index.ts"])).toEqual([
-      "-ne",
-      "-e",
-      "builtin:mcp",
-      "-e",
-      "builtin:codemode",
-      "-e",
-      "builtin:tool-search",
       "-e",
       "/ext/a/index.ts",
       "-e",
       "/ext/b/index.ts",
     ]);
+    expect(upstreamExtensionArgs(["/ext/a/index.ts"])).not.toContain("-ne");
   });
 
-  it("includeMcp=false leaves the built-ins out (subagent processes)", () => {
-    expect(upstreamExtensionArgs(["/ext/a/index.ts"], { includeMcp: false })).toEqual([
-      "-ne",
+  it("skipMcp adds the official --no-mcp flag for subagent processes", () => {
+    expect(upstreamExtensionArgs(["/ext/a/index.ts"], { skipMcp: true })).toEqual([
+      "--no-mcp",
       "-e",
       "/ext/a/index.ts",
     ]);
-    expect(upstreamExtensionArgs([], { includeMcp: false })).toEqual(["-ne"]);
+    expect(upstreamExtensionArgs([], { skipMcp: true })).toEqual(["--no-mcp"]);
   });
 
   it("extracts extension directory names and excludes the subagent-blocked list", () => {

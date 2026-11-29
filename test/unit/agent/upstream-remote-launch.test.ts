@@ -121,41 +121,28 @@ describe("upstream-remote-child helpers", () => {
     writeFileSync(join(localDir, "beta", "index.ts"), "export default () => {};\n");
 
     const args = buildRemoteExtensionArgs(localDir, "/remote/runtime/extensions");
-    expect(args[0]).toBe("-ne");
+    // 与本地 spawn 一致：不传 -ne（远端 runtime 自己发现用户扩展 / 包 / 项目级扩展）
+    expect(args).not.toContain("-ne");
+    expect(args).not.toContain("--no-mcp");
     expect(args).toContain("-e");
-    // 内置 MCP 三件套与本地 spawn 一致（远端是同一份上游 CLI）
-    expect(args).toContain("builtin:mcp");
-    expect(args).toContain("builtin:codemode");
-    expect(args).toContain("builtin:tool-search");
     expect(args).toContain("/remote/runtime/extensions/alpha/index.ts");
     expect(args).toContain("/remote/runtime/extensions/beta/index.ts");
     // `_compat` 是私有目录，不作为扩展加载
     expect(args.join(" ")).not.toContain("_compat");
   });
 
-  it("includeMcp=false leaves the built-ins out (remote subagent child)", () => {
+  it("skipMcp puts --no-mcp first (remote subagent child)", () => {
     const args = buildRemoteExtensionArgs("/nonexistent/dir", "/remote/extensions", {
-      includeMcp: false,
+      skipMcp: true,
     });
-    expect(args).toEqual(["-ne"]);
+    expect(args).toEqual(["--no-mcp"]);
   });
 
-  it("degrades to -ne plus the built-in set when the remote extensions dir is missing", () => {
-    const expectedHead = [
-      "-ne",
-      "-e",
-      "builtin:mcp",
-      "-e",
-      "builtin:codemode",
-      "-e",
-      "builtin:tool-search",
-    ];
-    expect(buildRemoteExtensionArgs("/nonexistent/dir", "/remote/extensions")).toEqual(
-      expectedHead,
-    );
+  it("degrades to no args when the remote extensions dir is missing", () => {
+    expect(buildRemoteExtensionArgs("/nonexistent/dir", "/remote/extensions")).toEqual([]);
     const localDir = join(fixtureDir ?? "", "ext2");
     mkdirSync(localDir, { recursive: true });
-    expect(buildRemoteExtensionArgs(localDir, undefined)).toEqual(expectedHead);
+    expect(buildRemoteExtensionArgs(localDir, undefined)).toEqual([]);
   });
 
   it("resolves the upstream package dir from a dist cli path", () => {
