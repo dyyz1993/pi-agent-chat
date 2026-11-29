@@ -1,17 +1,16 @@
 import { readFileSync } from "node:fs";
 import type { ElectrobunConfig } from "electrobun";
 
-const desktopRenderer =
-	(process.env.PI_ELECTROBUN_RENDERER?.toLowerCase() === "native" ? "native" : "cef") as
-		| "native"
-		| "cef";
+const desktopRenderer = (
+  process.env.PI_ELECTROBUN_RENDERER?.toLowerCase() === "native" ? "native" : "cef"
+) as "native" | "cef";
 const useCEFRenderer = desktopRenderer === "cef";
 
 // 桌面包的版本号跟 package.json 走（出包前核对版本号 / 构建号时只有一个来源）
 const appVersion = (
-	JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
-		version?: string;
-	}
+  JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
+    version?: string;
+  }
 ).version;
 
 /**
@@ -23,11 +22,11 @@ const appVersion = (
 const bundleRuntime = process.env.PI_DESKTOP_BUNDLE_RUNTIME === "1";
 const runtimeCopies: Record<string, string> = bundleRuntime
   ? {
-        "build/desktop-runtime/package.json": "runtime/package.json",
-        "build/desktop-runtime/node_modules": "runtime/node_modules",
-        "build/desktop-runtime/extensions": "runtime/extensions",
-        "build/desktop-runtime/node": "runtime/node",
-      }
+      "build/desktop-runtime/package.json": "runtime/package.json",
+      "build/desktop-runtime/node_modules": "runtime/node_modules",
+      "build/desktop-runtime/extensions": "runtime/extensions",
+      "build/desktop-runtime/node": "runtime/node",
+    }
   : {};
 
 export default {
@@ -57,20 +56,27 @@ export default {
       // 也不用 electrobun 自带的（它要 Apple ID 密码），走账号文档里的 notarytool + API 密钥。
       codesign: false,
       notarize: false,
-			entitlements: {
-				"com.apple.security.device.microphone":
-					"PiAgentChat uses microphone access for macOS dictation and voice input.",
-				"com.apple.security.personal-information.speech-recognition":
-					"PiAgentChat uses speech recognition access for macOS dictation and voice input.",
-			},
-		},
-		linux: {
-			bundleCEF: false,
-			icon: "resources/app-icon.png",
-		},
-		win: {
-			bundleCEF: false,
-			icon: "resources/app-icon.ico",
-		},
-	},
+      entitlements: {
+        "com.apple.security.device.microphone":
+          "PiAgentChat uses microphone access for macOS dictation and voice input.",
+        "com.apple.security.personal-information.speech-recognition":
+          "PiAgentChat uses speech recognition access for macOS dictation and voice input.",
+      },
+    },
+    linux: {
+      bundleCEF: false,
+      icon: "resources/app-icon.png",
+    },
+    win: {
+      bundleCEF: false,
+      icon: "resources/app-icon.ico",
+    },
+  },
+  // 桌面主进程的启动环境（BUN_JSC_numberOfGCMarkers=1，bun 并行 GC 的崩溃缓解）要写进
+  // Info.plist 的 LSEnvironment；原因见 scripts/release/desktop-launch-env.mjs。hook 字符串
+  // 不分词，所以两个 hook 指向同一个脚本，由它按 electrobun 给的环境变量挑 plist。
+  scripts: {
+    postBuild: "scripts/release/desktop-launch-env.mjs",
+    postWrap: "scripts/release/desktop-launch-env.mjs",
+  },
 } satisfies ElectrobunConfig;
