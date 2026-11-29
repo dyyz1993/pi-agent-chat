@@ -4,10 +4,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildRpcClientArgs,
-  getSessionIdFromSessionPath,
-} from "../../../src/shared/agent/agent-runtime-client";
-import {
   getRemoteChildSessionDir,
   normalizeRemoteSessionJsonlForLocalIndex,
 } from "../../../src/shared/agent/remote-session-mirror";
@@ -16,58 +12,7 @@ import {
   buildSshCommandRuntimeEnv,
 } from "../../../src/shared/agent/runtime-resource-env";
 
-describe("agent runtime client helpers", () => {
-  it("keeps extension args and appends an existing session path", () => {
-    expect(
-      buildRpcClientArgs({
-        extensionArgs: ["--no-extensions", "--extension", "/tmp/ext"],
-        sessionPath: "/tmp/session.jsonl",
-        sessionExists: true,
-      }),
-    ).toEqual(["--no-extensions", "--extension", "/tmp/ext", "--session", "/tmp/session.jsonl"]);
-  });
-
-  it("skips missing or empty session paths", () => {
-    expect(
-      buildRpcClientArgs({
-        extensionArgs: ["--no-extensions"],
-        sessionPath: "/tmp/missing.jsonl",
-        sessionExists: false,
-      }),
-    ).toEqual(["--no-extensions"]);
-
-    expect(
-      buildRpcClientArgs({
-        extensionArgs: ["--no-extensions"],
-        sessionPath: undefined,
-        sessionExists: true,
-      }),
-    ).toEqual(["--no-extensions"]);
-  });
-
-  it("uses explicit session id for remote child resumes instead of local session paths", () => {
-    expect(
-      buildRpcClientArgs({
-        extensionArgs: ["--no-extensions"],
-        sessionId: "cfce2d8e-1e6b-4ce3-be9e-59059888e49d",
-        sessionDir: "~/.pi/agent/remote-runtime/child/agent-resources/sessions/--root-project--",
-        sessionPath: "/tmp/cfce2d8e-1e6b-4ce3-be9e-59059888e49d.jsonl",
-        sessionExists: true,
-      }),
-    ).toEqual([
-      "--no-extensions",
-      "--session-dir",
-      "~/.pi/agent/remote-runtime/child/agent-resources/sessions/--root-project--",
-      "--session-id",
-      "cfce2d8e-1e6b-4ce3-be9e-59059888e49d",
-    ]);
-  });
-
-  it("extracts session ids from local JSONL paths", () => {
-    expect(getSessionIdFromSessionPath("/tmp/cfce2d8e.jsonl")).toBe("cfce2d8e");
-    expect(getSessionIdFromSessionPath(undefined)).toBeUndefined();
-  });
-
+describe("remote runtime env and session mirror helpers", () => {
   it("marks quick SSH sandbox clients as ssh-command runtime", () => {
     expect(
       buildSshCommandRuntimeEnv({

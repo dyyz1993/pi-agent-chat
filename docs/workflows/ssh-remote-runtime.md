@@ -191,69 +191,17 @@ values equal the remote project path.
 
 ## Remote Child Runtime Smoke
 
-This smoke validates the standard SSH child-runtime path directly through
-`RpcClient`. It bootstraps a local child binary plus the extension directory to
-the remote host, starts multiple remote child processes, and verifies the core
-runtime before any browser UI checks.
-
-Build the fork child binary first, or reuse an existing local binary:
-
-```bash
-cd /Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent
-npm run build
-bun build --compile --target=bun-darwin-x64 \
-  ./dist/bun/cli.js ./src/utils/image-resize-worker.ts \
-  --outfile dist/pi-darwin-x64
-bun build --compile --target=bun-linux-x64 \
-  ./dist/bun/cli.js ./src/utils/image-resize-worker.ts \
-  --outfile dist/pi-linux-x64
-```
-
-Use a binary matching the remote host architecture. For `xyz-mac` on x86_64
-Darwin, use `dist/pi-darwin-x64`. For Linux x86_64 hosts, use
-`dist/pi-linux-x64`. The app must not upload the generic local `dist/pi` when
-the remote OS/arch is known, because that file may belong to the local machine's
-platform.
-
-Run the remote child verifier from the app repo:
-
-```bash
-npm run verify:remote-child -- \
-  --target xyz-mac \
-  --remote-project /tmp/pi-agent-remote-child-project \
-  --binary /Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent/dist/pi-darwin-x64 \
-  --extensions /Users/xuyingzhou/Project/temporary/pi-momo-fork/packages/coding-agent/dist/extensions \
-  --remote-runtime-dir /tmp/pi-agent-remote-runtime-child-verify \
-  --remote-agent-dir /tmp/pi-agent-remote-child-agent-dir \
-  --concurrency 2
-```
-
-The command checks:
-
-- bootstrap binary upload or cache hit
-- bootstrap extension upload or cache hit
-- two concurrent remote child clients
-- `getState`
-- `getExtensions`
-- `getSkills`
-- `getAgents`
-- remote `bash("pwd")`
-- `memory.list`
-- `memory.getStatus`
-- `getSystemPrompt`
-
-Expected output includes `"ok": true`, a remote binary path under
-`remote-runtime-child-verify/children/<hash>/pi`, a remote extensions directory,
-and both clients reporting the remote project path. It must also report:
-
-- `"runtimeKind": "remote-agent-child"`
-- `"remoteResourcesVisible": true`
-- `"localResourcesVisible": false`
-- a remote sentinel skill loaded from the remote `PI_CODING_AGENT_DIR`
-- a remote sentinel agent loaded from the remote `PI_CODING_AGENT_DIR`
-- memory directories under the remote agent dir
-- no local-only sentinel skill, agent dir, or local path leaked into the system
-  prompt
+> fork 时代的"单文件二进制 remote child"已随 fork 运行时一起移除（2026-11-29）：那套做法是
+> `bun build --compile` 出 `dist/pi-<platform>-<arch>`，再由 `tools/verify-remote-child-runtime.ts`
+> 经 `src/sandbox/remote-child-bootstrap.ts` 上传并验证。它只服务于不在 npm 上的 fork 运行时；
+> 上游后端的 Standard SSH 走 `src/sandbox/upstream-remote-bootstrap.ts`（上传上游 CLI 包 + 依赖闭包 +
+> 本仓 `extensions/`，远端 node >= 22.19），不再探测也不需要单文件二进制，`release.yml` 里的
+> `bun build --compile` 步骤一并去掉。
+>
+> 上游 remote-agent-child 的自动化验证入口是
+> `test/integration/remote/upstream-remote-child-live.test.ts`（fake `ssh` 夹具 + 独立"远端根目录"，
+> 不触真实主机）：启动 + TCP 桥注册 channel、真实一轮对话 + 会话镜像、remote-ssh 工具覆盖、
+> bash 走 provider 槽位、按 PID 干净退出。真实主机验收仍待人工执行（见文首状态横幅）。
 
 ## Remote Resource Sync Smoke
 

@@ -12,13 +12,6 @@ import {
   shQuote,
   shRemotePath,
 } from "../../../src/sandbox/providers/ssh";
-import {
-  buildRemoteChildExtensionsDir,
-  buildRemoteChildInstallCommand,
-  buildRemoteChildInstallExtensionsCommand,
-  buildRemoteChildPaths,
-  buildRemoteChildReadyCommand,
-} from "../../../src/sandbox/remote-child-bootstrap";
 
 describe("RemoteSshProvider helpers", () => {
   it("quotes shell arguments safely", () => {
@@ -147,66 +140,5 @@ describe("RemoteSshProvider helpers", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
-
-  it("builds versioned remote child paths from the local binary hash", () => {
-    expect(
-      buildRemoteChildPaths({
-        remoteRuntimeDir: "~/.pi/agent/remote-runtime/child",
-        localBinaryPath: "/tmp/pi remote child",
-        sha256: "abcdef0123456789ffffffffffffffffffffffffffffffffffffffffffffffff",
-        binaryName: "pi remote",
-      }),
-    ).toEqual({
-      remoteVersionDir: "~/.pi/agent/remote-runtime/child/children/abcdef0123456789",
-      remoteBinaryPath: "~/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi_remote",
-      remoteHashPath: "~/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi_remote.sha256",
-      remoteUploadPath:
-        "~/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi_remote.uploading",
-    });
-  });
-
-  it("builds remote child ready and install commands", () => {
-    const paths = buildRemoteChildPaths({
-      remoteRuntimeDir: "~/.pi/agent/remote-runtime/child",
-      localBinaryPath: "/tmp/pi",
-      sha256: "abcdef0123456789",
-      binaryName: "pi",
-    });
-
-    expect(buildRemoteChildReadyCommand({ ...paths, sha256: "abcdef0123456789" })).toBe(
-      'test -x "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi" && test "$(cat "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi.sha256" 2>/dev/null || true)" = \'abcdef0123456789\'',
-    );
-    expect(buildRemoteChildInstallCommand({ ...paths, sha256: "abcdef0123456789" })).toBe(
-      'mkdir -p "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789" && mv "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi.uploading" "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi" && chmod 755 "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi" && printf %s \'abcdef0123456789\' > "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/pi.sha256"',
-    );
-  });
-
-  it("includes the extension directory in remote child readiness when extensions are uploaded", () => {
-    const paths = buildRemoteChildPaths({
-      remoteRuntimeDir: "~/.pi/agent/remote-runtime/child",
-      localBinaryPath: "/tmp/pi",
-      sha256: "abcdef0123456789",
-      binaryName: "pi",
-    });
-    const remoteExtensionsDir = buildRemoteChildExtensionsDir(paths.remoteVersionDir);
-
-    expect(
-      buildRemoteChildReadyCommand({
-        ...paths,
-        remoteExtensionsDir,
-        sha256: "abcdef0123456789",
-      }),
-    ).toContain(
-      'test -d "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/extensions"',
-    );
-    expect(
-      buildRemoteChildInstallExtensionsCommand({
-        remoteExtensionsDir,
-        remoteExtensionsTarball: `${paths.remoteVersionDir}/extensions.tgz`,
-      }),
-    ).toBe(
-      'rm -rf "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/extensions" && mkdir -p "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/extensions" && tar xzf "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/extensions.tgz" -C "${HOME}/.pi/agent/remote-runtime/child/children/abcdef0123456789/extensions"',
-    );
   });
 });

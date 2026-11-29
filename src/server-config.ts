@@ -152,7 +152,10 @@ export const UPSTREAM_PI_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
  * 不做存在性校验：真正 spawn 的 createRpcClient / UpstreamRpcClient.start
  * 分支负责报错，pi/ion 之外的配置读取不受影响。
  */
-export function resolvePiCliPath(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): string {
+export function resolvePiCliPath(
+  env: NodeJS.ProcessEnv = process.env,
+  cwd: string = process.cwd(),
+): string {
   if (env.PI_CLI_PATH) return resolve(env.PI_CLI_PATH);
   return join(cwd, "node_modules", UPSTREAM_PI_PACKAGE_NAME, "dist", "cli.js");
 }
@@ -270,17 +273,13 @@ export const config = {
   remoteChildNodePath: process.env.REMOTE_CHILD_NODE_PATH ?? process.env.REMOTE_NODE_PATH ?? "node",
   /** Remote child shell wrapper */
   remoteChildShell: process.env.REMOTE_CHILD_SHELL ?? process.env.REMOTE_SHELL ?? "sh -lc",
-  /** Remote child 本地单文件二进制；设置后启动前会自动上传到远端版本目录 */
-  remoteChildLocalBinaryPath: process.env.REMOTE_CHILD_LOCAL_BINARY_PATH ?? "",
-  /** Remote child 本地内置 extensions 目录；不填则使用当前 pi 包的 dist/extensions */
+  /** Remote child 本地 extensions 目录；不填则使用 app 根的 extensions/ */
   remoteChildLocalExtensionsDir: process.env.REMOTE_CHILD_LOCAL_EXTENSIONS_DIR ?? "",
   /** Remote child 远端 runtime 根目录 */
   remoteChildRemoteRuntimeDir:
     process.env.REMOTE_CHILD_REMOTE_RUNTIME_DIR ??
     `${process.env.REMOTE_AGENT_DIR ?? "~/.pi/agent/remote-runtime"}/child`,
-  /** Remote child 远端二进制文件名 */
-  remoteChildBinaryName: process.env.REMOTE_CHILD_BINARY_NAME ?? "pi",
-  /** 是否自动上传本地 remote child 二进制 */
+  /** 是否在 Standard SSH 启动前自动把上游 CLI 包 + 依赖闭包 + extensions 上传到远端版本目录 */
   remoteChildAutoUpload: process.env.REMOTE_CHILD_AUTO_UPLOAD !== "false",
   /**
    * Remote child 远端扩展目录（上游包 bootstrap 未发生、即 auto upload 关闭时
