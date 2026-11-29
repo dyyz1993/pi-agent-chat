@@ -23,6 +23,11 @@ import { setOpenExternalFn } from "../shared/lib/native-open-external";
 import { getAppRoot } from "../shared/lib/app-root";
 import { resolveDesktopLogDir } from "../shared/lib/desktop-log-dir";
 import { createWebviewJsQueue } from "../shared/lib/webview-js-queue";
+import {
+  externalLinkLabel,
+  externalLinkTarget,
+  isInternalDesktopUrl,
+} from "../shared/lib/desktop-external-links";
 import { withDesktopIpcUrlFlag } from "../shared/lib/desktop-ipc-socket-info";
 import { preforkWarmPoolAtBoot } from "../shared/handlers/agent";
 
@@ -112,36 +117,6 @@ async function getMainViewUrl(): Promise<string> {
 
 const url = await getMainViewUrl();
 
-// 主视图初始加载的 URL，用于被外部链接覆盖后拉回
-const mainViewUrl = url;
-
-/**
- * 判断目标 URL 是否属于"内部导航"（不应交给系统浏览器）。
- * 包括：自有 scheme（views://）、dev server、about/blob/data 等本地资源。
- */
-function isInternalNavigation(targetUrl: string): boolean {
-  if (!targetUrl) return true;
-  if (
-    targetUrl.startsWith("views://") ||
-    targetUrl.startsWith("about:") ||
-    targetUrl.startsWith("blob:") ||
-    targetUrl.startsWith("data:")
-  ) {
-    return true;
-  }
-  try {
-    const u = new URL(targetUrl);
-    // dev server（Vite HMR 端口）
-    if ((u.hostname === "localhost" || u.hostname === "127.0.0.1") && u.port === "5173") {
-      return true;
-    }
-  } catch {
-    // 非 http(s) 标准 URL（如 mailto:、自定义 scheme）—— 不视为内部 webview 导航，
-    // 交给 openExternal 由系统处理
-  }
-  return false;
-}
-
 const transport = new ElectrobunTransport();
 const server = new RPCServer(transport);
 
@@ -213,42 +188,30 @@ const mainWindow = new BrowserWindow(windowOptions);
 // 会让进程 CHECK 崩溃（见 webview-js-queue.ts）。上面的函数声明在调用时才读到这里，不受声明顺序影响。
 const webviewJs = createWebviewJsQueue((js: string) => mainWindow.webview.executeJavascript(js));
 
-// ── 外部链接拦截 ──
-// Electrobun 的 will-navigate / new-window-open 事件无法阻止导航（导航决策在 native
-// 侧同步完成），因此这里在检测到外部 URL 时：1) 用系统默认浏览器打开；2) 把 webview
-// 拉回主视图，避免外部网页覆盖当前 UI。内部导航（dev server / views://）放行。
-// will-navigate: 普通 <a href> 点击 / location 跳转
-// new-window-open: target=_blank 链接 / window.open() —— 这类是当前覆盖问题的主因
-function interceptExternalUrl(targetUrl: string, source: string): void {
-  if (!targetUrl || isInternalNavigation(targetUrl)) return;
-  log.info("Intercepting external navigation, opening in system browser", { source, targetUrl });
-  try {
-    openExternal(targetUrl);
-  } catch (err) {
-    log.warn("openExternal failed", {
-      source,
-      targetUrl,
-      err: err instanceof Error ? err.message : String(err),
-    });
-  }
-  // 拉回主视图，防止外部网页覆盖当前页面
-  (mainWindow.webview as unknown as { loadURL: (url: string) => void }).loadURL(mainViewUrl);
-}
-
-mainWindow.webview.on("will-navigate", (event: unknown) => {
-  const detail = (event as { detail?: unknown }).detail;
-  const targetUrl = typeof detail === "string" ? detail : ((detail as { url?: string })?.url ?? "");
-  interceptExternalUrl(targetUrl, "will-navigate");
-});
-
+// ── 外部链接 ──
+// 页面里的 target=_blank / window.open()（markdown 链接、URL 卡片、PDF / HTML 卡片的按钮）在 electrobun
+// 里走 new-window-open：原生侧已经把弹窗拦下，这里用系统浏览器打开外部地址。
+// 监听器拿到的是 electrobun 的 ElectrobunEvent（`{ name, data }`），payload 在 data.detail——以前读的
+// 是 event.detail（永远是 undefined），所以这个拦截一直没生效。顶层的 will-navigate 不处理，原因见
+// desktop-external-links.ts（它对 iframe 预览也会触发）。
 // new-window-open 不在 BrowserView.on 的公开类型签名里，但 native 侧会广播
 (
   mainWindow.webview as unknown as { on: (name: string, handler: (event: unknown) => void) => void }
 ).on("new-window-open", (event: unknown) => {
-  const detail = (event as { detail?: unknown }).detail;
-  // detail 可能是 string 或 { url, isCmdClick, ... }
-  const targetUrl = typeof detail === "string" ? detail : ((detail as { url?: string })?.url ?? "");
-  interceptExternalUrl(targetUrl, "new-window-open");
+  const detail = (event as { data?: { detail?: unknown } } | undefined)?.data?.detail;
+  const targetUrl = externalLinkTarget(detail, DEV_SERVER_URL);
+  if (!targetUrl) return;
+  // 只记来源（origin）或 scheme：链接的 query 里可能带 token
+  const origin = externalLinkLabel(targetUrl);
+  log.info("Opening external link in the system browser", { origin });
+  try {
+    openExternal(targetUrl);
+  } catch (err) {
+    log.warn("openExternal failed", {
+      origin,
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
 });
 
 type DesktopEditCommand = "copy" | "cut" | "paste" | "selectAll" | "undo" | "redo";
@@ -282,7 +245,7 @@ mainWindow.webview.on("dom-ready", (event: unknown) => {
   // （`{ name, data }`），dom-ready 的 data.detail 是 document.location.href；
   // 外部页面（被拦截前可能短暂加载）不拿 token。
   const detail = (event as { data?: { detail?: unknown } } | undefined)?.data?.detail;
-  if (ipcSocket && typeof detail === "string" && isInternalNavigation(detail)) {
+  if (ipcSocket && typeof detail === "string" && isInternalDesktopUrl(detail, DEV_SERVER_URL)) {
     webviewJs.exec(
       `window.__piAgentIPCConnect?.(${ipcSocket.port}, ${JSON.stringify(ipcSocket.token)})`,
     );
