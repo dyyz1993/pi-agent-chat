@@ -121,6 +121,19 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - 视觉识别入口必须作为 provider/router 配置处理，不要硬编码进 `read` 或 `@file`。目标路由顺序是 native model vision、OCR、MCP vision、xBrowser/Doubao、Bash CLI provider/fallback；当前如果还没有统一开关，必须在文档和 `pi-expert` 中明确“未实现统一开关”和临时调用方式。
 - Bash 可以调用配置好的 CLI 解析图片/视频，但必须使用 allowlisted argv 模板、超时、输出预算和结构化结果；不能把用户路径或 prompt 拼成 shell 字符串，也不能把普通元数据工具伪装成语义视觉能力。
 
+### 配置在哪、界面上怎么看（资源面板）
+
+用户 2026-11-29 问"有没有全局 AGENTS.md 配置、配置界面在哪、Agent 配置在界面上看得到吗"。事实（上游 1.6.1，`dist/core/resource-loader.js`）：
+
+- **上下文文件（AGENTS.md）**：全局 `<PI_AGENT_DIR>/AGENTS.md` + 从 cwd 向上到根的每一级目录（每个目录取第一个存在的：`AGENTS.override.md`、`AGENTS.md`、`AGENTS.MD`、`CLAUDE.md`、`CLAUDE.MD`），按"根方向在前"的顺序生效，内容拼进系统提示词；`-nc` 关掉。所以家目录下的 `~/AGENTS.md` 会对它下面的所有项目生效。改文件后要对运行时 reload 才生效。
+- **Agents**：全局 `<PI_AGENT_DIR>/agents/*.md`（source `user`）、项目 `<cwd>/.pi/agents/*.md`（从 cwd 向上找最近的一层，source `project`）、内置（build / explore / plan）。看配置：右侧边栏 **Agent 面板**（来源、文件路径、系统提示词、钩子）。
+- **Skills / 提示词 / 主题**：`<PI_AGENT_DIR>/{skills,prompts,themes}/` 与 `<cwd>/.pi/{skills,prompts,themes}/`，外加 settings.json 里 `skills` / `extensions` 的 `+`/`-` 路径。
+- **界面入口**：右侧边栏的 **「资源」tab**（`src/mainview/components/resources-panel/`）把上面这些按分区列全——每一项带归属徽标（全局 / 项目 / 上级目录 / 内置）和来源文件路径，点一行看文件内容。数据全是运行时的真实加载结果，不是按目录猜的：
+  - `agent.getContextFiles({ sessionId })` → `__host get_agents_files`（上游 `loadProjectContextFiles()`）+ app 侧标注归属（`src/shared/agent/context-file-scope.ts`），并带回 `agentDir` / `projectPath`；
+  - `agent.readResourceFile({ sessionId, path })` → `__host read_resource_file`（`extensions/_host/resource-files.ts`）：**只放行运行时当作资源加载过的文件**——上下文文件、Agent 定义、技能 baseDir 之下、全局 / 项目 settings.json；按 realpath 比较，`auth.json` / `oauth.json` / `models.json` / `models-store.json` / `.env` 在任何目录下一律拒绝。扩展入口文件、斜杠命令、MCP 这些"没有可看的文件"的条目只列不读。
+  - 不走 `file.readFile` 的原因：网关的路径白名单不覆盖 `<PI_AGENT_DIR>` 下的资源目录（那一层有 auth.json），而放宽白名单等于把机密暴露给浏览器。
+- Agents / Skills / 扩展 / MCP 的开关仍在状态面板和 Agent 面板；规则在 Rules 面板、钩子在 Hooks 面板，资源面板底部有跳转。
+
 ### Pi Expert 角色同步规则
 
 - 项目级核心 skill/rule 清单见 `docs/workflows/pi-core-skills-and-rules.md`。当前 `.pi/skills` 覆盖目标编写、hooks、Agent 定义、规则编写、验收包、worktree、session context、asset preview；`.pi/rules` 覆盖源码边界、验证顺序、git 安全、移动端 SideNav、session context、远程资源同步、项目状态路径和 UI 验收。
@@ -371,6 +384,7 @@ src/
       right-sidebar/         # Status panel (deprecated, merged into status-panel)
       status-panel/          # Agent/Model/Extension/Skill 状态面板
       agent-panel/           # Agent 选择面板
+      resources-panel/       # 「资源」面板：一个入口看全会话实际加载的上下文文件 / Agents / Skills / 提示词 / 扩展 / MCP / 设置文件
       change-review/         # 变更审查面板
       model-picker/          # 模型选择器
       project-picker/        # Project selection dialog

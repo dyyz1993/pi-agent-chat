@@ -90,6 +90,8 @@ disallowedTools: []
 
 Agent 文件是 Markdown + YAML frontmatter + 正文 systemPrompt。位置：全局 `~/.pi/agent/agents/<name>.md`，项目 `<project>/.pi/agents/<name>.md`；优先级 builtin → user → project（同名后者覆盖）。
 
+**配置在哪、界面上怎么看**：全局上下文文件是 `~/.pi/agent/AGENTS.md`（候选名 `AGENTS.override.md` / `AGENTS.md` / `AGENTS.MD` / `CLAUDE.md` / `CLAUDE.MD`，每级目录取第一个存在的），加上从 cwd 向上每一级目录的同名文件，按"根方向在前"生效（`~/AGENTS.md` 会覆盖它下面所有项目）；`-nc` 关掉。界面上：右侧边栏 **Agent 面板** 看单个 Agent 的来源 / 文件 / 系统提示词；**「资源」tab** 一个入口列全会话实际加载的上下文文件 / Agents / Skills / 提示词 / 扩展 / MCP / 设置文件及其来源路径，点一行看文件内容。对应 RPC：`agent.getContextFiles`（→ `__host get_agents_files` + 归属标注）和 `agent.readResourceFile`（→ `__host read_resource_file`，只放行运行时加载过的资源文件，机密文件名一律拒绝；见 `extensions/_host/resource-files.ts`）。
+
 frontmatter 只用 `extensions/_host/agents.ts` 的 `KNOWN_FIELDS` 支持的字段（上游根入口 `parseFrontmatter` 解析；未知字段 console.warn 不阻断）：
 
 | 字段                                                                        | 必填 | 说明                                                                                                                    |
@@ -242,14 +244,15 @@ KB 里的架构文档大多写作 fork 时代，目标仓库是 `pi-momo-fork`�
 
 ### 面板 — 右侧边栏
 
-| Store                  | 主要数据                                                 | 关键 Actions                                                                            |
-| ---------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `useStatusStore`       | yoloEnabled, planMode, mcpServers[], plugins[], skills[] | `toggleYolo`, `toggleSkillEnabled`（MCP toggle/restart 上游后端不可用）                 |
-| `useMemoryStore`       | eventsBySession, filesBySession                          | `addEvent`, `loadFiles`, `addRule`                                                      |
-| `useHooksStore`        | entries[], ruleStats[], configSnapshot                   | `fetchLog`, `fetchConfig`                                                               |
-| `useRulesStore`        | rules[], injectedRuleNames[], matchHistory[]             | `handleRulesEvent`（rules channel）                                                     |
-| `useSnapshotStore`     | snapshotsBySession, treeEntriesBySession                 | `fetchSnapshots`, `rollback`, `navigateTree`（经 `__host`）                             |
-| `useChangeReviewStore` | changes[], loading                                       | `fetchPending`, `approveChange`, `rejectChange`（file-review channel + JSONL fallback） |
+| Store                  | 主要数据                                                      | 关键 Actions                                                                                |
+| ---------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `useStatusStore`       | yoloEnabled, planMode, mcpServers[], plugins[], skills[]      | `toggleYolo`, `toggleSkillEnabled`（MCP toggle/restart 上游后端不可用）                     |
+| `useMemoryStore`       | eventsBySession, filesBySession                               | `addEvent`, `loadFiles`, `addRule`                                                          |
+| `useHooksStore`        | entries[], ruleStats[], configSnapshot                        | `fetchLog`, `fetchConfig`                                                                   |
+| `useRulesStore`        | rules[], injectedRuleNames[], matchHistory[]                  | `handleRulesEvent`（rules channel）                                                         |
+| `useSnapshotStore`     | snapshotsBySession, treeEntriesBySession                      | `fetchSnapshots`, `rollback`, `navigateTree`（经 `__host`）                                 |
+| `useChangeReviewStore` | changes[], loading                                            | `fetchPending`, `approveChange`, `rejectChange`（file-review channel + JSONL fallback）     |
+| 资源面板（无 store）   | 上下文文件 / Agents / Skills / 提示词 / 扩展 / MCP / 设置文件 | 组件内 hook `useResourceInventory` 并行拉 6 条只读 RPC；文件内容经 `agent.readResourceFile` |
 
 ### 架构要点
 

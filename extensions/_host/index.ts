@@ -61,6 +61,7 @@ import {
 import { getAgentDir } from "../_compat/storage";
 import { discoverAgents, type DiscoveredAgent } from "./agents";
 import { synthesizeExtensions } from "./extension-inventory";
+import { readResourceFile } from "./resource-files";
 import { readScopedSettings, writeScopedSettings, type SettingsRecord } from "./settings-io";
 
 /**
@@ -464,6 +465,23 @@ function stringParam(value: unknown, name: string): string {
   return value;
 }
 
+/** read_resource_file 的范围 = 这个会话实际加载到的资源文件（上下文文件 / Agent / 技能 / 设置） */
+function readResourceFileFor(ctx: ExtensionContext, requestedPath: string) {
+  const agentDir = getAgentDir();
+  const contextFiles = loadProjectContextFiles({ cwd: ctx.cwd, agentDir });
+  return readResourceFile(requestedPath, {
+    cwd: ctx.cwd,
+    agentDir,
+    contextFilePaths: contextFiles.map((file) => file.path),
+    agentFilePaths: discoverAgents(ctx.cwd)
+      .agents.map((agent) => agent.filePath)
+      .filter((filePath) => filePath.length > 0),
+    skillBaseDirs: loadSkillsFor(ctx)
+      .map((skill) => skill.baseDir)
+      .filter((baseDir): baseDir is string => typeof baseDir === "string" && baseDir.length > 0),
+  });
+}
+
 function numberParam(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
@@ -575,6 +593,7 @@ export default function hostExtension(pi: ExtensionAPI): void {
     "get_current_agent",
     "get_latest_agent_change",
     "get_agents_files",
+    "read_resource_file",
     "copy_fork",
   ]);
 
@@ -749,6 +768,9 @@ export default function hostExtension(pi: ExtensionAPI): void {
             agentDir: getAgentDir(),
           }),
         };
+      case "read_resource_file":
+        // 界面「资源」面板看文件内容用；放行范围 = 运行时已加载的资源（见 resource-files.ts）
+        return readResourceFileFor(requireContext(), stringParam(call.path, "path"));
       case "copy_fork":
         return copyBranchedSession(requireContext(), stringParam(call.entryId, "entryId"), {
           compact: call.compact === true,

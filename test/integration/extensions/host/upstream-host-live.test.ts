@@ -345,6 +345,44 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     );
   }, 60_000);
 
+  it("资源面板：read_resource_file 只放行运行时当作资源加载过的文件", async () => {
+    // 上下文文件（cwd 的 AGENTS.md）——放行
+    const contextFile = await client.readResourceFile(path.join(projectDir, "AGENTS.md"));
+    expect(contextFile.content).toContain("probe project context");
+    expect(contextFile.size).toBe(contextFile.content.length);
+    // 全局 / 项目设置文件——放行
+    expect((await client.readResourceFile(path.join(agentDir, "settings.json"))).content.trim()).toBe(
+      "{}",
+    );
+    // 用户 Agent 定义（启动后新建也能读：范围按"此刻的发现结果"算）
+    const agentsDir = path.join(agentDir, "agents");
+    mkdirSync(agentsDir, { recursive: true });
+    const agentFile = path.join(agentsDir, "probe-agent.md");
+    writeFileSync(agentFile, "---\nname: probe-agent\ndescription: probe\n---\nYou are a probe.\n");
+    expect((await client.getAgents()).map((agent) => agent.name)).toContain("probe-agent");
+    expect((await client.readResourceFile(agentFile)).content).toContain("You are a probe.");
+    // 技能目录下的 SKILL.md——放行
+    const skillDir = path.join(agentDir, "skills", "probe-skill");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(path.join(skillDir, "SKILL.md"), "---\nname: probe-skill\ndescription: probe\n---\n# probe\n");
+    expect((await client.readResourceFile(path.join(skillDir, "SKILL.md"))).content).toContain("# probe");
+
+    // 范围外：项目里的普通文件、Agent 目录里没被当成 Agent 的文件、机密文件名——全部拒绝
+    const readme = path.join(projectDir, "README.md");
+    writeFileSync(readme, "not a resource\n");
+    await expect(client.readResourceFile(readme)).rejects.toThrow(/not an allowed resource file/);
+    const stray = path.join(agentsDir, "notes.txt");
+    writeFileSync(stray, "stray\n");
+    await expect(client.readResourceFile(stray)).rejects.toThrow(/not an allowed resource file/);
+    // models.json 就在 agentDir 根下、也确实是运行时读过的配置，但它是机密：一律不给
+    await expect(client.readResourceFile(path.join(agentDir, "models.json"))).rejects.toThrow(
+      /not an allowed resource file/,
+    );
+    await expect(client.readResourceFile(path.join(projectDir, "missing.md"))).rejects.toThrow(
+      /not an allowed resource file/,
+    );
+  }, 60_000);
+
   it("设置 + reload 往返：写入 → reload → 通道恢复可用", async () => {
     // 初始全局/项目设置（探针 agentDir 为空设置文件；上游启动可能补写自己的
     // 版本记录键，所以只断言对象形状，不断言恰好为空）

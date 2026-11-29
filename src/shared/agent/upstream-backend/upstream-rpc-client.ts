@@ -38,6 +38,7 @@ import type {
   ThinkingLevel,
 } from "../protocol";
 import type {
+  ResourceFile,
   RpcResponse,
   RuntimeClientAPI,
   SystemEventType,
@@ -1515,6 +1516,16 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     return (Array.isArray(data.agentsFiles) ? data.agentsFiles : []) as Awaited<
       ResultOf<"getAgentsFiles">
     >;
+  }
+
+  /** 界面「资源」面板读文件内容 → `__host read_resource_file`（范围在运行时把关，拒绝时原样抛错）。 */
+  async readResourceFile(path: string): Promise<ResourceFile> {
+    const data = await this.callHost("read_resource_file", { path });
+    return {
+      path: typeof data.path === "string" ? data.path : path,
+      content: typeof data.content === "string" ? data.content : "",
+      size: typeof data.size === "number" ? data.size : 0,
+    };
   }
 
   /** fork copy_fork（分支复制到新会话文件，不切换）→ `__host copy_fork`。 */

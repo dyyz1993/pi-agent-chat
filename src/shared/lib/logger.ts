@@ -13,6 +13,7 @@ export type LogModule =
   | "agent"
   | "bash"
   | "config"
+  | "resources"
   | "snapshot"
   | "subagent"
   | "linked-projects"

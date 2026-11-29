@@ -9,6 +9,7 @@ export type PanelTabId =
   | "status"
   | "goal"
   | "agent"
+  | "resources"
   | "rpc"
   | "learning"
   | "rules"
@@ -28,6 +29,7 @@ export const PANEL_TABS: PanelTab[] = [
   { id: "status", label: "状态" },
   { id: "goal", label: "Goal" },
   { id: "agent", label: "Agent" },
+  { id: "resources", label: "资源" },
   { id: "rpc", label: "RPC" },
   { id: "learning", label: "Learning" },
   { id: "rules", label: "Rules" },

@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   KeyRound,
   Target,
+  BookOpen,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLayoutStore } from "../../layouts/use-layout-store";
@@ -27,6 +28,7 @@ import { PermissionsPanel } from "../permissions-panel/PermissionsPanel";
 import { HooksPanel } from "../hooks-panel/HooksPanel";
 import { SnapshotPanel } from "../snapshot-panel/SnapshotPanel";
 import { AgentPanel } from "../agent-panel/AgentPanel";
+import { ResourcePanel } from "../resources-panel/ResourcePanel";
 import { ChangeReviewPanel } from "../change-review/ChangeReviewPanel";
 import { useProjectPendingCount } from "../chat/UIPendingCenter";
 import { PanelPinButton } from "../primitives/PanelPinButton";
@@ -45,6 +47,7 @@ const TAB_ICONS: Record<PanelTabId, React.ComponentType<{ className?: string }>>
   status: Target,
   goal: Target,
   agent: Bot,
+  resources: BookOpen,
   rpc: Terminal,
   learning: Brain,
   rules: Shield,
@@ -164,6 +167,8 @@ export function RightSidebar({ width, overlay, className }: RightSidebarProps) {
         return <GoalPanel />;
       case "agent":
         return <AgentPanel />;
+      case "resources":
+        return <ResourcePanel />;
       case "rpc":
         return <RpcPanel />;
       case "learning":

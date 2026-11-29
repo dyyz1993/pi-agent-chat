@@ -304,6 +304,26 @@ export interface AgentMethods {
       }>;
     };
   };
+  /** 生效中的上下文文件（AGENTS.md / CLAUDE.md）：全局 + 项目向上逐级目录，按生效顺序；Agent 没启动时为空 */
+  "agent.getContextFiles": {
+    params: { sessionId: string };
+    result: {
+      files: Array<{
+        path: string;
+        content: string;
+        /** global = agent 目录下（对所有项目生效）；project = 当前项目根；ancestor = 项目根的上级目录 */
+        scope: "global" | "project" | "ancestor";
+      }>;
+      /** 运行时的 agent 目录和这个会话的项目根；界面据此列设置文件的位置 */
+      agentDir: string;
+      projectPath: string;
+    };
+  };
+  /** 只读地看一份运行时已加载的资源文件（上下文文件 / Agent 定义 / 技能 / 设置文件）；其它路径报错 */
+  "agent.readResourceFile": {
+    params: { sessionId: string; path: string };
+    result: { path: string; content: string; size: number };
+  };
   "agent.getDisabledSkills": {
     params: Record<string, never>;
     result: { disabledSkills: string[] };

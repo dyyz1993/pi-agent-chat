@@ -449,6 +449,12 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
   r("agent.getSkills", async (params) => {
     return m.getSkills(params.sessionId) as Promise<R<"agent.getSkills">>;
   });
+  r("agent.getContextFiles", async (params) => {
+    return m.getContextFiles(params.sessionId);
+  });
+  r("agent.readResourceFile", async (params) => {
+    return m.readResourceFile(params.sessionId, params.path);
+  });
 
   r("agent.reload", async (params) => {
     return m.reload(params.sessionId) as Promise<R<"agent.reload">>;

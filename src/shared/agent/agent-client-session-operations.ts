@@ -1,4 +1,4 @@
-import type { RuntimeClientAPI } from "./runtime-client-api";
+import type { AgentsFile, ResourceFile, RuntimeClientAPI } from "./runtime-client-api";
 
 import { createLogger } from "../lib/logger";
 
@@ -24,6 +24,8 @@ interface ManagedClientLike {
     | "getQueue"
     | "getExtensions"
     | "getSkills"
+    | "getAgentsFiles"
+    | "readResourceFile"
     | "reload"
     | "getTools"
     | "getMcpServers"
@@ -332,6 +334,44 @@ export async function getSkillsOperation<TManaged extends ManagedClientLike>(opt
     });
     return { skills: [] };
   }
+}
+
+/**
+ * 上下文文件（AGENTS.md / CLAUDE.md）：经 `__host get_agents_files` 读运行时真实的加载结果
+ * （全局 + cwd 向上逐级目录，按生效顺序）。Agent 没启动或读取失败时为空，不抛错。
+ */
+export async function getContextFilesOperation<TManaged extends ManagedClientLike>(options: {
+  sessionId: string;
+  getActiveManaged: (sessionId: string) => TManaged | null;
+}): Promise<{ files: AgentsFile[] }> {
+  const managed = options.getActiveManaged(options.sessionId);
+  if (!managed) return { files: [] };
+  try {
+    const result = await withTimeout(managed.client.getAgentsFiles(), 10_000, "getContextFiles");
+    return { files: Array.isArray(result) ? result : [] };
+  } catch (err: unknown) {
+    log.warn("getContextFiles error", {
+      sessionId: options.sessionId,
+      err: errorMessage(err),
+    });
+    return { files: [] };
+  }
+}
+
+/**
+ * 读一份"运行时已加载的资源文件"（上下文文件 / Agent 定义 / 技能 / 设置文件）。
+ * 放行范围由 `__host read_resource_file` 把关；被拒绝时把运行时的错误原样抛给前端。
+ */
+export async function readResourceFileOperation<TManaged extends ManagedClientLike>(options: {
+  sessionId: string;
+  path: string;
+  getActiveManaged: (sessionId: string) => TManaged | null;
+}): Promise<ResourceFile> {
+  const managed = options.getActiveManaged(options.sessionId);
+  if (!managed) {
+    throw new Error(`Agent not started for session ${options.sessionId}`);
+  }
+  return withTimeout(managed.client.readResourceFile(options.path), 10_000, "readResourceFile");
 }
 
 export async function reloadOperation<TManaged extends ManagedClientLike>(options: {

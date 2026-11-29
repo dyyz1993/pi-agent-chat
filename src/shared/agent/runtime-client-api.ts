@@ -191,6 +191,14 @@ export interface AgentsFile {
   content: string;
 }
 
+/** `__host read_resource_file` 的返回：运行时已加载的一份资源文件（AGENTS.md / Agent 定义 / 技能 / 设置） */
+export interface ResourceFile {
+  /** realpath 之后的路径 */
+  path: string;
+  content: string;
+  size: number;
+}
+
 /** appendSystemEvent 的事件类型（fork session-manager.SystemEventType）。 */
 export type SystemEventType =
   | "model_changed"
@@ -657,6 +665,8 @@ export interface RuntimeClientAPI {
   getFlagValues(): Promise<Record<string, boolean | string>>;
   setFlag(name: string, value: boolean | string): Promise<void>;
   getAgentsFiles(): Promise<AgentsFile[]>;
+  /** 只读；放行范围由运行时把关（上下文文件 / Agent 定义 / 技能 / 设置文件），其余路径抛错 */
+  readResourceFile(path: string): Promise<ResourceFile>;
   getAgents(): Promise<RpcAgentSummary[]>;
   switchAgent(agentName: string): Promise<{
     agentName: string;

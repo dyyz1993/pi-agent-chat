@@ -7,7 +7,22 @@ import type {
   RemoteSshStatus,
 } from "../modules/agent";
 import type { AssistantMessage, AssistantMessageEvent, ImageContent } from "./protocol";
-import type { ChannelTypeRegistry, RuntimeClientAPI } from "./runtime-client-api";
+import type {
+  AgentsFile,
+  ChannelTypeRegistry,
+  ResourceFile,
+  RuntimeClientAPI,
+} from "./runtime-client-api";
+import {
+  classifyContextFilePath,
+  type ContextFileScope,
+} from "./context-file-scope";
+import { getPiAgentDir } from "../lib/pi-agent-paths";
+
+/** `agent.getContextFiles` 的一项：上下文文件 + 归属（全局 / 项目 / 上级目录） */
+export interface ContextFile extends AgentsFile {
+  scope: ContextFileScope;
+}
 import type { TreeEntry } from "../modules/agent";
 import { performance } from "perf_hooks";
 import { SessionMessageReader } from "./session-message-reader";
@@ -80,6 +95,8 @@ import {
   promoteQueuedFollowUpOperation,
   getExtensionsOperation,
   getSkillsOperation,
+  getContextFilesOperation,
+  readResourceFileOperation,
   reloadOperation,
   getToolsOperation,
   getMcpServersOperation,
@@ -1841,6 +1858,37 @@ export class AgentProcessManager {
   }> {
     return getSkillsOperation({
       sessionId,
+      getActiveManaged: (sid) => this.getActiveManaged(sid),
+    });
+  }
+
+  /** 上下文文件（AGENTS.md / CLAUDE.md）：全局 + 项目向上逐级目录，按生效顺序；运行时真相经 `__host` 读取 */
+  async getContextFiles(
+    sessionId: string,
+  ): Promise<{ files: ContextFile[]; agentDir: string; projectPath: string }> {
+    const { files } = await getContextFilesOperation({
+      sessionId,
+      getActiveManaged: (sid) => this.getActiveManaged(sid),
+    });
+    const agentDir = getPiAgentDir();
+    const projectPath = this.getProjectPathForSession(sessionId) ?? "";
+    return {
+      agentDir,
+      projectPath,
+      files: files.map((file) => ({
+        ...file,
+        scope: projectPath
+          ? classifyContextFilePath(file.path, { agentDir, projectPath })
+          : ("global" as const),
+      })),
+    };
+  }
+
+  /** 读一份运行时已加载的资源文件（上下文文件 / Agent 定义 / 技能 / 设置文件）；范围由 `__host` 把关 */
+  async readResourceFile(sessionId: string, path: string): Promise<ResourceFile> {
+    return readResourceFileOperation({
+      sessionId,
+      path,
       getActiveManaged: (sid) => this.getActiveManaged(sid),
     });
   }
