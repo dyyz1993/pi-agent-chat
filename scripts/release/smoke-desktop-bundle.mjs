@@ -12,8 +12,12 @@
  *  - 会话到达 `status:"started"`；
  *  - 主进程日志确认 GC 标记线程已降到 1 个（bun 并行 GC 的崩溃缓解，desktop-launch-env.mjs）；
  *  - 结束按 PID 清理，SIGKILL 兜底，无残留子进程；临时目录删除。
+ *  - 页面把 RPC 挂到了本机回环 socket 上，并且双向都走通了（Electrobun 的 postMessage 桥在
+ *    1.13.1 里缓冲 1 秒就释放，不能当主路，见 src/gateway/desktop-ipc-socket.ts）。
  *
- * 用法：node scripts/release/smoke-desktop-bundle.mjs <path/to/PiAgentChat*.app> [--keep]
+ * `--in-place`：不拷贝、不查自包含那几条，只给 dev 包用（dev 包只能在仓库里跑）。
+ *
+ * 用法：node scripts/release/smoke-desktop-bundle.mjs <path/to/PiAgentChat*.app> [--keep] [--in-place]
  */
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -24,8 +28,9 @@ import { fileURLToPath } from "node:url";
 const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const appArg = process.argv[2];
 const keep = process.argv.includes("--keep");
+const inPlace = process.argv.includes("--in-place");
 if (!appArg || !existsSync(appArg)) {
-  console.error("usage: node scripts/release/smoke-desktop-bundle.mjs <PiAgentChat*.app> [--keep]");
+  console.error("usage: node scripts/release/smoke-desktop-bundle.mjs <PiAgentChat*.app> [--keep] [--in-place]");
   process.exit(2);
 }
 
@@ -36,7 +41,7 @@ const ok = (label, pass, detail = "") => {
 };
 
 const work = mkdtempSync(join(tmpdir(), "pi-desktop-bundle-smoke-"));
-const appCopy = join(work, "PiAgentChat-smoke.app");
+const appCopy = inPlace ? resolve(appArg) : join(work, "PiAgentChat-smoke.app");
 const dirs = {
   home: join(work, "home"),
   agent: join(work, "agent"),
@@ -46,7 +51,7 @@ const dirs = {
 const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 
 try {
-  cpSync(resolve(appArg), appCopy, { recursive: true });
+  if (!inPlace) cpSync(resolve(appArg), appCopy, { recursive: true });
   for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(join(dirs.project, "README.md"), "# desktop bundle smoke\n");
   writeFileSync(
@@ -60,28 +65,30 @@ try {
   const runtimePath = join(appCopy, "Contents", "Resources", "app", "runtime");
   // 包里没有运行时时 realpathSync 会抛错；这种情况留给下面的断言去报
   const runtimeDir = existsSync(runtimePath) ? realpathSync(runtimePath) : runtimePath;
-  ok("bundle carries a self-contained runtime", existsSync(join(runtimeDir, "package.json")), runtimeDir);
   const bundledNode = join(runtimeDir, "node", "bin", "node");
   let bundledNodeVersion = [0, 0];
-  if (existsSync(bundledNode)) {
-    bundledNodeVersion = execFileSync(bundledNode, ["-v"], { encoding: "utf8" })
-      .trim()
-      .replace(/^v/, "")
-      .split(".")
-      .map(Number);
+  if (!inPlace) {
+    ok("bundle carries a self-contained runtime", existsSync(join(runtimeDir, "package.json")), runtimeDir);
+    if (existsSync(bundledNode)) {
+      bundledNodeVersion = execFileSync(bundledNode, ["-v"], { encoding: "utf8" })
+        .trim()
+        .replace(/^v/, "")
+        .split(".")
+        .map(Number);
+    }
+    ok(
+      "bundle carries node >= 22.19",
+      bundledNodeVersion[0] > 22 || (bundledNodeVersion[0] === 22 && bundledNodeVersion[1] >= 19),
+      bundledNodeVersion.join("."),
+    );
   }
-  ok(
-    "bundle carries node >= 22.19",
-    bundledNodeVersion[0] > 22 || (bundledNodeVersion[0] === 22 && bundledNodeVersion[1] >= 19),
-    bundledNodeVersion.join("."),
-  );
 
   const macosDir = join(appCopy, "Contents", "MacOS");
   const child = spawn(join(macosDir, "bun"), ["../Resources/main.js"], {
     cwd: macosDir,
     env: {
-      // 故意不放 node：CLI 子进程只能用包里的
-      PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+      // 故意不放 node：CLI 子进程只能用包里的（dev 包靠 PATH 里的 node）
+      PATH: inPlace ? process.env.PATH : "/usr/bin:/bin:/usr/sbin:/sbin",
       HOME: dirs.home,
       PI_CODING_AGENT_DIR: dirs.agent,
       PI_APP_CONFIG_DIR: dirs.appConfig,
@@ -106,41 +113,43 @@ try {
   }
   const cliPids = [...new Set([...log.matchAll(/CLI ready \{[^\n]*?"pid":(\d+)/g)].map((m) => Number(m[1])))];
 
-  ok("app root is the bundled runtime", log.includes(`app root -> ${runtimeDir} (bundled runtime)`));
   ok("session reached started", /"status":"started"/.test(log));
   const cliLine = log.split("\n").find((line) => line.includes("CLI ready")) ?? "";
-  ok("CLI is the bundled cli.js", cliLine.includes(`${runtimeDir}/node_modules/@earendil-works/pi-coding-agent/dist/cli.js`));
   const cliArgs = /"args":"((?:[^"\\]|\\.)*)"/.exec(cliLine)?.[1] ?? "";
-  // 预览会在半截路径处截断：只核对以 /index.ts 结尾的完整条目
-  const extArgs = [...cliArgs.matchAll(/-e (\S+)/g)]
-    .map((m) => m[1])
-    .filter((p) => p.endsWith("/index.ts"));
-  // 日志里的 args 是截断的预览，只能核对看得见的那几条
-  ok(
-    "every complete -e points into the bundle",
-    extArgs.length > 0 && extArgs.every((p) => p.startsWith(`${runtimeDir}/extensions/`)),
-    `${extArgs.length} visible: ${extArgs.map((p) => p.replace(runtimeDir, "<runtime>")).join(" ")}`.slice(0, 300),
-  );
-  ok("no repository path leaks into the launch", cliArgs && !cliArgs.includes(repoRoot) && !log.includes(`app root -> ${repoRoot}`));
-  // 上游 CLI 会把进程标题改成 "pi"，ps 的 comm/args 都看不到 node 路径；用 lsof 的 txt 段拿可执行文件
-  const cliExe = cliPids
-    .map((pid) => {
-      try {
-        return execFileSync("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"], { encoding: "utf8" })
-          .split("\n")
-          .find((line) => line.startsWith("n/"))
-          ?.slice(1)
-          .trim();
-      } catch {
-        return undefined;
-      }
-    })
-    .filter(Boolean);
-  ok(
-    "CLI child runs on the bundled node",
-    cliExe.length > 0 && cliExe.every((exe) => exe.startsWith(join(runtimeDir, "node", "bin", "node"))),
-    cliExe.join(" "),
-  );
+  if (!inPlace) {
+    ok("app root is the bundled runtime", log.includes(`app root -> ${runtimeDir} (bundled runtime)`));
+    ok("CLI is the bundled cli.js", cliLine.includes(`${runtimeDir}/node_modules/@earendil-works/pi-coding-agent/dist/cli.js`));
+    // 预览会在半截路径处截断：只核对以 /index.ts 结尾的完整条目
+    const extArgs = [...cliArgs.matchAll(/-e (\S+)/g)]
+      .map((m) => m[1])
+      .filter((p) => p.endsWith("/index.ts"));
+    // 日志里的 args 是截断的预览，只能核对看得见的那几条
+    ok(
+      "every complete -e points into the bundle",
+      extArgs.length > 0 && extArgs.every((p) => p.startsWith(`${runtimeDir}/extensions/`)),
+      `${extArgs.length} visible: ${extArgs.map((p) => p.replace(runtimeDir, "<runtime>")).join(" ")}`.slice(0, 300),
+    );
+    ok("no repository path leaks into the launch", cliArgs && !cliArgs.includes(repoRoot) && !log.includes(`app root -> ${repoRoot}`));
+    // 上游 CLI 会把进程标题改成 "pi"，ps 的 comm/args 都看不到 node 路径；用 lsof 的 txt 段拿可执行文件
+    const cliExe = cliPids
+      .map((pid) => {
+        try {
+          return execFileSync("lsof", ["-a", "-p", String(pid), "-d", "txt", "-Fn"], { encoding: "utf8" })
+            .split("\n")
+            .find((line) => line.startsWith("n/"))
+            ?.slice(1)
+            .trim();
+        } catch {
+          return undefined;
+        }
+      })
+      .filter(Boolean);
+    ok(
+      "CLI child runs on the bundled node",
+      cliExe.length > 0 && cliExe.every((exe) => exe.startsWith(join(runtimeDir, "node", "bin", "node"))),
+      cliExe.join(" "),
+    );
+  }
   const loadErrors = log.split("\n").filter((line) => /Failed to load extension|Cannot find module/.test(line));
   ok("no extension load errors", loadErrors.length === 0, loadErrors[0]?.slice(0, 160));
   ok("bun GC markers limited to 1 (parallel GC crash mitigation)", log.includes("Bun GC markers limited to 1"));
@@ -168,6 +177,17 @@ try {
     }
   });
   ok("no leftover CLI children", alive.length === 0, `${cliPids.length} seen`);
+  // 页面把 RPC 挂到了回环 socket 上、双向都走通了；断开那行带总数（进程被 SIGTERM 直接带走时可能没有）
+  const ipcClosed = /Desktop IPC socket: renderer disconnected (\{[^\n]*\})/.exec(log)?.[1] ?? "";
+  const framesIn = Number(/"framesIn":(\d+)/.exec(ipcClosed)?.[1] ?? 0);
+  const framesOut = Number(/"framesOut":(\d+)/.exec(ipcClosed)?.[1] ?? 0);
+  ok("renderer attached to the loopback IPC socket", log.includes("Desktop IPC socket: renderer attached"));
+  ok(
+    "RPC frames went both ways over the loopback socket",
+    log.includes("Desktop IPC socket: first renderer → bun frame received") &&
+      log.includes("Desktop IPC socket: first bun → renderer frame pushed"),
+    ipcClosed ? `in=${framesIn} out=${framesOut}` : "no disconnect line",
+  );
   if (keep) console.log(`kept: ${work}`);
 } catch (err) {
   ok("smoke ran without exceptions", false, err instanceof Error ? err.message : String(err));
