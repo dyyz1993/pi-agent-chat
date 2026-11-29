@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   isPiAgentChatRepoRoot,
+  resolveBundledNodePath,
+  resolveBundledRuntimeDir,
   resolveDesktopWorkingDir,
 } from "../../../src/shared/lib/desktop-working-dir";
 
@@ -91,9 +93,50 @@ describe("desktop entry (src/bun/index.ts)", () => {
   });
 
   it("declares the app root before the desktop main flow is imported", () => {
-    const declaredAt = source.indexOf("setAppRoot(repoRoot)");
+    const declaredAt = source.indexOf("setAppRoot(appRoot)");
     const importedAt = source.indexOf('await import("./desktop-main")');
     expect(declaredAt).toBeGreaterThan(-1);
     expect(importedAt).toBeGreaterThan(declaredAt);
+  });
+
+  it("prefers the repository root and falls back to the bundled runtime", () => {
+    expect(source).toContain("resolveDesktopWorkingDir(bundleDir, isPiAgentChatRepoRoot)");
+    expect(source).toContain("resolveBundledRuntimeDir(bundleDir)");
+    // 自包含运行时里的 node 必须在 server-config 被 import 之前通过 PI_NODE_PATH 告知
+    const nodeAt = source.indexOf("process.env.PI_NODE_PATH ??= bundledNode");
+    expect(nodeAt).toBeGreaterThan(-1);
+    expect(source.indexOf('await import("./desktop-main")')).toBeGreaterThan(nodeAt);
+  });
+});
+
+describe("bundled runtime (self-contained .app copied outside the repository)", () => {
+  it("is found next to the bundle when no repository root exists, and exposes its node", () => {
+    const root = mkdtempSync(join(tmpdir(), "pi-desktop-bundle-"));
+    dirs.push(root);
+    const appDir = join(root, "PiAgentChat.app", "Contents", "Resources", "app");
+    const bundleDir = join(appDir, "bun");
+    const runtime = join(appDir, "runtime");
+    mkdirSync(bundleDir, { recursive: true });
+    mkdirSync(join(runtime, "extensions", "bash-ext"), { recursive: true });
+    mkdirSync(join(runtime, "node_modules", "@earendil-works", "pi-coding-agent", "dist"), {
+      recursive: true,
+    });
+    writeFileSync(join(runtime, "package.json"), "{}");
+    writeFileSync(
+      join(runtime, "node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js"),
+      "",
+    );
+    mkdirSync(join(runtime, "node", "bin"), { recursive: true });
+    writeFileSync(join(runtime, "node", "bin", "node"), "");
+
+    expect(resolveDesktopWorkingDir(bundleDir, isPiAgentChatRepoRoot)).toBeNull();
+    expect(resolveBundledRuntimeDir(bundleDir)).toBe(runtime);
+    expect(resolveBundledNodePath(runtime)).toBe(join(runtime, "node", "bin", "node"));
+  });
+
+  it("is null for the plain dev bundle and when the node binary is missing", () => {
+    const { root, bundleDir } = makeTree();
+    expect(resolveBundledRuntimeDir(bundleDir)).toBeNull();
+    expect(resolveBundledNodePath(root)).toBeNull();
   });
 });
