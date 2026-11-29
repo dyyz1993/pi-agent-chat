@@ -26,10 +26,11 @@ export const PANEL_TABS: PanelTab[] = [
   { id: "changeReview", label: "审核" },
   { id: "git", label: "Git" },
   { id: "files", label: "文件" },
+  // 顶部 tab 条是横向滚动、滚动条隐藏的：1440 宽只放得下前 5 个，所以「资源」要排在前面才找得到
+  { id: "resources", label: "资源" },
   { id: "status", label: "状态" },
   { id: "goal", label: "Goal" },
   { id: "agent", label: "Agent" },
-  { id: "resources", label: "资源" },
   { id: "rpc", label: "RPC" },
   { id: "learning", label: "Learning" },
   { id: "rules", label: "Rules" },
