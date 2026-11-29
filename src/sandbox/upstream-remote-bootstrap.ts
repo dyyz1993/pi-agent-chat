@@ -327,6 +327,7 @@ export async function bootstrapUpstreamRemoteChild(
 
   // staging 布局与远端 children/<dir> 完全一致：upstream-pi 包进 node_modules 层
   const staging = mkdtempSync(join(tmpdir(), "pi-upstream-remote-child-"));
+  const tarball = `${staging}.tgz`;
   try {
     const stagingNodeModules = join(staging, "node_modules");
     const stagingPackageDir = join(
@@ -348,7 +349,6 @@ export async function bootstrapUpstreamRemoteChild(
     }
     copyDirRecursive(options.localExtensionsDir, join(staging, "extensions"));
 
-    const tarball = `${staging}.tgz`;
     await exec("tar", ["-czf", tarball, "-C", staging, "."]);
     await exec("ssh", [
       ...buildSshArgs(sshBase),
@@ -371,7 +371,9 @@ export async function bootstrapUpstreamRemoteChild(
     ]);
     return { ...paths, sha256, uploaded: true };
   } finally {
+    // tarball 有 30 MB，以前只删了 staging 目录、把它留在了 /tmp（每次上传留一个）
     rmSync(staging, { recursive: true, force: true });
+    rmSync(tarball, { force: true });
   }
 }
 
