@@ -29,6 +29,8 @@ import {
   isBashBackgroundProcessType,
   normalizeBashBackgroundProcess,
 } from "./bash-background-process";
+import { RunResumeCard } from "./RunResumeCard";
+import { isRunResumeType } from "./run-resume";
 import {
   CHAT_CARD_HEADER_BASE_CLASS,
   CHAT_CARD_INTERACTIVE_SHELL_CLASS,
@@ -196,6 +198,7 @@ export const MessageCard = memo(function MessageCard({
         !MEMORY_CUSTOM_TYPES.has(b.customType) &&
         !isLspCustomType(b.customType) &&
         !isBashBackgroundProcessType(b.customType) &&
+        !isRunResumeType(b.customType) &&
         b.customType !== "step_snapshot" &&
         b.customType !== "pi-goal-complete" &&
         b.customType !== "model_changed"
@@ -223,6 +226,15 @@ export const MessageCard = memo(function MessageCard({
     return (
       <div data-msg-card-id={message.id} className={CHAT_CARD_SHELL_CLASS}>
         <GoalCompleteCard data={(customBlock as { data?: unknown }).data} blockId={message.id} />
+      </div>
+    );
+  }
+
+  // 「已继续」胶囊：和模型切换胶囊一样是无头部的居中小卡，不套通用的 entry 卡
+  if (hasCustomContent && customBlock && isRunResumeType(customBlock.customType)) {
+    return (
+      <div data-msg-card-id={message.id} className={CHAT_CARD_SHELL_CLASS}>
+        <RunResumeCard data={(customBlock as { data?: unknown }).data} />
       </div>
     );
   }

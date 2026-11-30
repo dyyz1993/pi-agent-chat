@@ -29,9 +29,12 @@ jobs:
       # L1 smoke (fast, every PR). The legacy project's compact/message specs
       # need real model round-trips, which CI cannot provide — run those
       # locally where a model + real sessions exist.
+      # L5 acceptance: self-contained (its own isolated API server + mock model),
+      # so it runs in CI too.
       - run: >
           bunx playwright test
           --project=smoke
+          --project=acceptance
           --reporter=list
           --max-failures=5
         env:

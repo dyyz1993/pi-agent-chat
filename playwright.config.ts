@@ -90,6 +90,15 @@ export default defineConfig({
       testMatch: /e2e\/[^/]+\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], launchOptions },
     },
+    // L5 acceptance: product behaviour the owner used to check by hand, now automated
+    // against an isolated API server + mock model the spec starts itself (~30s).
+    {
+      name: "acceptance",
+      testMatch: /e2e\/acceptance\/.*\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], launchOptions, locale: "en-US" },
+      workers: 1,
+      timeout: 180_000,
+    },
   ],
   webServer,
 });

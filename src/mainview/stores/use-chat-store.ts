@@ -17,6 +17,7 @@ import {
 import { useMemoryStore } from "./use-memory-store";
 import { ALL_MEMORY_TYPE_KEYS } from "../components/chat/memory-config";
 import { isBashBackgroundProcessType } from "../components/chat/bash-background-process";
+import { isRunResumeType } from "../components/chat/run-resume";
 import { messageToChatMessage } from "../lib/message-mapper";
 import { findNearestProviderRequest } from "../lib/provider-error-diagnostics";
 import {
@@ -817,15 +818,18 @@ function memoryEntriesToChatMessages(customEntries: MemoryCustomEntry[]): ChatMe
 
 function renderableCustomEntriesToChatMessages(customEntries: MemoryCustomEntry[]): ChatMessage[] {
   const memoryMessages = memoryEntriesToChatMessages(customEntries);
-  const bashBackgroundMessages = customEntries
-    .filter((entry) => isBashBackgroundProcessType(entry.customType))
+  // 后台进程卡、续跑胶囊：普通 custom 条目原样变成一条 custom 消息，交给 ContentBlockRenderer
+  const plainCustomMessages = customEntries
+    .filter(
+      (entry) => isBashBackgroundProcessType(entry.customType) || isRunResumeType(entry.customType),
+    )
     .map((entry) => ({
       id: entry.id,
       role: "custom" as const,
       content: [{ type: "custom" as const, customType: entry.customType, data: entry.data }],
       timestamp: entry.timestamp,
     }));
-  return [...memoryMessages, ...bashBackgroundMessages];
+  return [...memoryMessages, ...plainCustomMessages];
 }
 
 function mergeRenderableCustomMessages(

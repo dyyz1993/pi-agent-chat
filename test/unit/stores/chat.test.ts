@@ -687,6 +687,56 @@ describe("loadSessionMessages custom entry recovery", () => {
     });
   });
 
+  it("hydrates the run-resume custom entry after refresh and skips its bookkeeping entries", async () => {
+    vi.mocked(apiClient.call).mockResolvedValue({
+      messages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "please sleep" }],
+          timestamp: 100,
+        },
+      ],
+      customEntries: [
+        {
+          id: "started-1",
+          customType: "run_resume_started",
+          data: { at: 100 },
+          timestamp: 101,
+        },
+        {
+          id: "resume-1",
+          customType: "run_resume",
+          data: { trigger: "manual", kind: "aborted", toolCalls: [], at: 150 },
+          timestamp: 200,
+        },
+        {
+          id: "settled-1",
+          customType: "run_resume_settled",
+          data: { outcome: "aborted", at: 150 },
+          timestamp: 151,
+        },
+      ],
+      hasMore: false,
+    });
+
+    await useChatStore.getState().loadSessionMessages("sess-1", { force: true });
+
+    const messages = useChatStore.getState().messagesBySession["sess-1"];
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toMatchObject({
+      id: "resume-1",
+      role: "custom",
+      timestamp: 200,
+      content: [
+        {
+          type: "custom",
+          customType: "run_resume",
+          data: { trigger: "manual", kind: "aborted", toolCalls: [], at: 150 },
+        },
+      ],
+    });
+  });
+
   it("merges memory prefetch start/result by operationId after refresh", async () => {
     vi.mocked(apiClient.call).mockResolvedValue({
       messages: [],
