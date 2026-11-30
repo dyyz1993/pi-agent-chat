@@ -269,6 +269,10 @@ fork 扩展（23 个）实际用到的 `pi.on(...)` 事件名 × 上游 41 个�
   记下的 PID（`UpstreamRpcClient.getProcessSnapshot().pid`）。
 - 卡死的扩展进程会忽略 SIGTERM：`stop()` 已有 SIGTERM → 2s → SIGKILL 兜底；
   自写驱动脚本必须结尾 `process.exit`，并按 PID + SIGKILL 兜底清理。
+- CLI **异常**死亡后它留下的进程（上游给每条命令 `detached: true`，不在 CLI 的进程组里）
+  由 app 侧清：CLI 存活期间拍进程树快照记下后代 `{ pid → 启动时间 }`，异常退出后核对
+  启动时间再按进程组 SIGKILL（`src/shared/agent/upstream-backend/cli-session.ts`）。
+  app 自己 `stop()` 的不清理，后台进程照旧保留；扩展侧不要为此再做一套。
 
 ## jiti 副本与进程级单例（多扩展共存语义）
 

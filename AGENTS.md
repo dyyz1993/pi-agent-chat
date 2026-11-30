@@ -526,8 +526,18 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 - **续跑 = `pi.sendMessage({ customType: "run_resume", … }, { triggerTurn: true })`**：标记进模型上下文（说明上次停在哪、哪些工具调用没有结果、有副作用的先查再重跑），界面渲染成「已继续」胶囊（`details.trigger` 区分手动 / 自动）。
 - **只能由 app 触发，不在 `session_start` 里自动拉起**：实测在 `session_start` 里 `triggerTurn`，那一轮在 `switch_session` 应答的同一毫秒就开始，app 还没恢复权限档位、也赶不上之后的 `set_model`。前端在会话就绪且 `restoreRememberedPermissionProfile` 之后再调 `agent.autoResume`（每次进会话至多一次）。
 - **自动续跑策略**在全局 settings.json 的 `runResume`：`{ auto: true, windowHours: 24, maxAutoResume: 3 }`——只有 crash 才自动；aborted / error 永远只留「继续」按钮；超时间窗或超过次数上限也只留按钮。
-- **坑**：兼容层的 `api.on` 只认 fork 事件名，`agent_settled` / `agent_before_settle` 会被当未知事件静默丢弃——这个扩展的事件一律走上游原生 `pi.on`；桥的 channel 回包带 `invokeId`，断言 / 透传前要整理；CLI 被 `kill -9` 后它起的工具进程会变成孤儿继续跑（尚未处理）。
+- **坑**：兼容层的 `api.on` 只认 fork 事件名，`agent_settled` / `agent_before_settle` 会被当未知事件静默丢弃——这个扩展的事件一律走上游原生 `pi.on`；桥的 channel 回包带 `invokeId`，断言 / 透传前要整理；CLI 被 `kill -9` 后它起的工具进程会变成孤儿继续跑（app 侧已清理，见下方「CLI 异常死亡后的孤儿清理」）。
 - **测试**：`test/unit/extensions/run-resume/`、`test/unit/agent/run-resume-reply.test.ts`、真进程 `test/integration/extensions/run-resume/run-resume-live.test.ts`（上游 CLI + 本地假模型：kill -9 重开自动续跑 / 主动停止后 continue / 模型 500 后 continue / 正常会话不触发 / 扩展未加载明确拒绝）。改到续跑判定、策略或标记文案时同步更新这些测试和本节。
+
+### CLI 异常死亡后的孤儿清理（2026-11-30 新增）
+
+上游给每条命令 `detached: true`（自己的进程组 + 会话），CLI 被 `kill -9` 后命令继续跑；事后按进程组 / 会话都够不着（它们不在 CLI 的组里，CLI 死后父子关系也没了），macOS 上还读不到别的进程的环境（环境变量标记那条路只适用于 Linux）。所以趁 CLI 活着的时候记：
+
+- **记录**：`upstream-rpc-client.ts` 只对本地 CLI 做——工具开跑后的 50 / 400 / 1500 ms（1 秒内至多一批，连续的短工具调用合并掉）和一轮运行期间每 5 秒，各拍一张进程树快照（`cli-session.ts`：Linux 读 `/proc/<pid>/stat`，macOS 用 `ps -axo pid=,ppid=,lstart=`），记下它的全部后代 `{ pid → 启动时间 }`；启动后 1.5 s 也拍一张（MCP / LSP 服务不是工具起的）。
+- **清理**：CLI **异常**退出（被信号杀死 / 非零退出，且不是 app 自己 `stop()` 的）后，逐个核对启动时间——PID 已被别的进程复用就跳过——再按进程组 SIGKILL，组杀不动的单杀。只按 PID 杀，不看进程名。
+- **边界**：app 自己停掉的（正常停止、闲置回收）不清理，后台进程照旧保留；异常死亡时该 CLI 起的所有东西（跑到一半的命令、后台进程、MCP / LSP 服务）一并清掉——管理它们的登记表随进程没了，留着也管不了。远程（remote-agent-child）与其它平台不清理。
+- **局限**：工具开始后约 50 ms 内就崩、或快照之后才自己另起会话的孙进程，可能漏掉。
+- **测试**：`test/unit/agent/cli-session.test.ts`、真进程 `test/integration/agent/cli-session-cleanup-live.test.ts`（真实上游 CLI + 假模型：命令跑到一半 SIGKILL CLI → 命令被清掉；graceful `stop()` → 上游自己收掉）。
 
 ## 数据持久化
 
