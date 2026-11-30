@@ -55,11 +55,13 @@ disallowedTools: []
 
 | 命令                                   | 原因                                                                                                                                                     |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `continue` / `setCwd`                  | 上游没有对应 API                                                                                                                                         |
+| `setCwd`                               | 上游 cwd 来自启动参数且固定，扩展 API 没有重挂入口                                                                                                       |
 | `deleteEntries` / `summarizeEntries`   | 上游 SessionManager 没有 deletion / segment_summary 条目类型                                                                                             |
 | `switchAgent`                          | 上游没有系统提示词覆盖/Agent 切换运行时（`get_agents` 等发现类命令可用）                                                                                 |
 | `toggleMcpServer` / `restartMcpServer` | 上游扩展 API 看不到 MCP 连接状态（`getMcpServers` 是按工具名 + 设置合成的近似实现）                                                                      |
 | `get_tier_models` / `set_tier_models`  | 档位模型已上移到 app 层（`<PI_APP_CONFIG_DIR>/config.json` 的 `tierModels` / `sessionTierConfigs`，见 `docs/architecture/model-tier-scope-contract.md`） |
+
+**`continue`（从停止处续跑）2026-11-30 起可用**，由 `extensions/run-resume` 的 `resume` channel 提供（不归 `__host`）：在当前会话分支上写一条进模型上下文的续跑标记，并由上游拉起一轮。配套 RPC：`agent.getResumeStatus`（上一轮是 `crash` / `aborted` / `error` 哪一种、现在能否续跑）、`agent.continue`（用户点「继续」）、`agent.autoResume`（进会话时按策略自动续跑，只有进程中途死掉、24 小时内、同一段最多 3 次才自动；策略在全局 settings.json 的 `runResume`）。设计、触发时机与坑见 `AGENTS.md`「中断后续跑」。
 
 另有 app 侧队列命令的部分形态不可用（`promoteQueuedFollowUp`、带 item 的 `clearQueue`），以 `AGENTS.md`「WebSocket RPC 端到端测试方法」的注意事项清单为准。对话回滚 + 文件回滚（`navigateTree` + `skipFiles`）经 `__host` 可用。
 

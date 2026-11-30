@@ -9,12 +9,12 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - **升级运行时**：改 `package.json` 里三个 `@earendil-works/pi-*` 的精确版本 → `bun install --registry https://registry.npmjs.org` → 重跑 `scripts/pi-contract/` 的契约捕获做 diff（`capture-rpc.mjs` 对上游 CLI 以 `--mode rpc` 回放，`diff-captures.mjs` 对比新旧 summary），确认 RPC 形状变化后再改适配层。
 - **引用边界**：app 代码只能通过 `src/shared/agent/protocol/**` 引用上游类型；运行时适配在 `src/shared/agent/upstream-backend/`（详见下方 "Upstream backend" 一节）。
 - **CLI 路径**：`PI_CLI_PATH` 环境变量优先，缺省解析为 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`）；部署/安装脚本把它当作可选覆盖，不再是必填项。app 根由 `src/shared/lib/app-root.ts` 的 `getAppRoot()` 给出（= 工作目录；桌面包由入口 `setAppRoot()` 声明为仓库根）。
-- **扩展**：fork 的全部扩展——20 个产品扩展目录（含 `auto-approver` 提供方入口和 `remote-ssh`）+ 内置压缩扩展 `_multi-compaction`——加上重做成扩展的权限运行时（`permissions`）都已迁到仓库根 `extensions/`（每个扩展目录带一份 `MIGRATION.md`：入口改动 / 非机械改动 / 与 fork 的行为差异 / 放弃的测试及原因），app 以 `-e extensions/<name>/index.ts` 显式加载自带扩展，**从不传 `-ne`**（`-ne` = 上游"关闭扩展发现 + 内置扩展"的开关，2026-11-29 之前一直传，代价见下方 Upstream backend 一节）；用户自己的扩展由上游 CLI 自己发现：`<PI_AGENT_DIR>/extensions/`、`pi install` 的包（settings `packages`）、项目级 `<cwd>/.pi/extensions/`（需项目信任）、settings `extensions` 的 `+`/`-` 路径。下划线目录是内部模块：`_compat/` 是扩展共享的兼容层（不是扩展，不能当扩展加载），`_multi-compaction` 和 `_host` 是内置扩展、经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行。app 与扩展之间的三样东西——**fd 3 桥**（宿主↔扩展带返回值的调用）、**保留 channel**（`__ui` / `__app` / `__host`，不进能力表）、**兼容层**（fork 私有 API 的等价物）——的协议与规则见 `extensions/_compat/README.md`。不要往 `node_modules` 里写任何东西。
+- **扩展**：fork 的全部扩展——21 个产品扩展目录（含 `auto-approver` 提供方入口、`remote-ssh`，以及 2026-11-30 新增的 `run-resume`——fork 没有对应物，见下方「中断后续跑」）+ 内置压缩扩展 `_multi-compaction`——加上重做成扩展的权限运行时（`permissions`）都已迁到仓库根 `extensions/`（每个扩展目录带一份 `MIGRATION.md`：入口改动 / 非机械改动 / 与 fork 的行为差异 / 放弃的测试及原因），app 以 `-e extensions/<name>/index.ts` 显式加载自带扩展，**从不传 `-ne`**（`-ne` = 上游"关闭扩展发现 + 内置扩展"的开关，2026-11-29 之前一直传，代价见下方 Upstream backend 一节）；用户自己的扩展由上游 CLI 自己发现：`<PI_AGENT_DIR>/extensions/`、`pi install` 的包（settings `packages`）、项目级 `<cwd>/.pi/extensions/`（需项目信任）、settings `extensions` 的 `+`/`-` 路径。下划线目录是内部模块：`_compat/` 是扩展共享的兼容层（不是扩展，不能当扩展加载），`_multi-compaction` 和 `_host` 是内置扩展、经 `agent-runtime-config.ts` 的 `BUILTIN_INTERNAL_EXTENSION_NAMES` 放行。app 与扩展之间的三样东西——**fd 3 桥**（宿主↔扩展带返回值的调用）、**保留 channel**（`__ui` / `__app` / `__host`，不进能力表）、**兼容层**（fork 私有 API 的等价物）——的协议与规则见 `extensions/_compat/README.md`。不要往 `node_modules` 里写任何东西。
 - **扩展开发的运行时事实**（上游 1.6.1 起如此，1.7.0 复核过，踩过的坑）：每个 `-e` 入口由独立的 jiti 实例加载，`_compat` 模块会被复制多份——跨扩展必须唯一的状态挂 `globalThis`；扩展工厂会在 reload / 会话切换时重跑，"只能装一次"的处理器按工厂运行计数而不是进程级 once；回合结束后做事挂 `agent_settled` 而不是 `agent_end`（后者发出时会话仍算活跃）；桥上 `registerChannel` 是"同名替换"，多个扩展共享一个 channel 用 `extensions/coordinator/shared-channel.ts`。
 
 ### Session Context / Compaction Flow
 
-- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时。**当前事实（2026-11-29 核对）**：上游 1.7.0 自带 `session_before_compact` / `session_compact` / `context` / `turn_end` / `after_provider_response` 事件，`_multi-compaction` 已按它迁好（钩子对账见该扩展的 `MIGRATION.md`）；`fork` / `compact` / `navigateTree` / `getTree` 在上游后端已实现（`upstream-backend/upstream-rpc-client.ts`）。仍缺的只有上游确实做不到的那几条——`continue` / `setCwd` / `switchAgent` / `deleteEntries` / `summarizeEntries` / 单条队列操作 / `toggleMcpServer` / `restartMcpServer` / `sendRemoteToolResult`，调用即抛 `not implemented`，原因写在 `upstream-rpc-client.ts` 的"明确保持 not implemented"注释处；界面上对应入口由能力表隐藏，别伪造假成功。
+- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时。**当前事实（2026-11-29 核对）**：上游 1.7.0 自带 `session_before_compact` / `session_compact` / `context` / `turn_end` / `after_provider_response` 事件，`_multi-compaction` 已按它迁好（钩子对账见该扩展的 `MIGRATION.md`）；`fork` / `compact` / `navigateTree` / `getTree` 在上游后端已实现（`upstream-backend/upstream-rpc-client.ts`）。仍缺的只有上游确实做不到的那几条——`setCwd` / `switchAgent` / `deleteEntries` / `summarizeEntries` / 单条队列操作 / `toggleMcpServer` / `restartMcpServer` / `sendRemoteToolResult`，调用即抛 `not implemented`，原因写在 `upstream-rpc-client.ts` 的"明确保持 not implemented"注释处；界面上对应入口由能力表隐藏，别伪造假成功。（`continue` 自 2026-11-30 起由 `extensions/run-resume` 提供，见下方「中断后续跑」。）
 - `session_before_compact` 扩展要优先使用 `preparation` 里的有效历史；`branchEntries` 只作为审计/诊断/raw 数据使用，除非扩展明确重新应用同样的 materialization 规则。（fork-era 规则，随扩展迁移恢复生效。）
 - 改到压缩准备、历史投影、provider payload 转换或 context diagnostics 时，必须同步更新该文档和对应测试。
 
@@ -517,6 +517,18 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 3. 如果需要持久化 → **`src/shared/lib/project-config.ts`**（config.json 读写）
 4. 如果需要 CLI 侧逻辑 → 上游 CLI 已支持的命令走 `src/shared/agent/upstream-backend/` 的映射；上游没有的命令在 `extensions/_host/index.ts` 加一个 `__host` 方法（返回形状照 fork 的 rpc-mode，错误文案也照搬），app 侧在 `upstream-rpc-client.ts` 经 `callHost` 调用，**没有 fork 源码可改**。上游确实做不到的（没有等价 API）保持显式 not implemented 并在方法注释里写清原因，不要伪造假成功。
 
+### 中断后续跑（run-resume，2026-11-30 新增）
+
+一轮运行没正常收尾时，会话上下文是完整的（之前跑过的工具结果都在），可以在它上面再拉起一轮而不用重发用户消息。三种中断：`crash`（CLI / app 进程中途死掉）、`aborted`（用户点停止）、`error`（模型请求重试用尽后失败）。它在上游后端补上了 fork 时代 `agent.continue()` 的缺口。
+
+- **归属**：`extensions/run-resume/`（`contract.ts` 契约、`analyze.ts` 分支分析、`policy.ts` 自动续跑策略、`notice.ts` 给模型的说明、`index.ts` 接线）。channel `resume` 三个方法 `status` / `continue` / `autoResume`；RPC `agent.getResumeStatus` / `agent.continue` / `agent.autoResume`（`src/shared/handlers/agent.ts` 经 `callResumeChannel`，回包整理在 `src/shared/agent/run-resume-reply.ts`）；`RuntimeClientAPI.continue()` 在上游后端经同一 channel 实现。类型两侧各一份：`extensions/run-resume/contract.ts` 与 `src/shared/agent/run-resume-types.ts`，字段必须一致（扩展不 import app 源码）。
+- **不落旁路状态**：「上一轮是怎么结束的」全靠会话文件——每轮 `agent_settled` 写一条 `run_resume_settled` 自定义条目（不进模型上下文、界面不显示）；它之后开了头没收尾的就是 crash（带 toolCall 没结果的助手消息 / 末尾是 toolResult / 用户消息 / 续跑标记）。老会话没有这种条目时退回按助手消息的 `stopReason` 判定。
+- **续跑 = `pi.sendMessage({ customType: "run_resume", … }, { triggerTurn: true })`**：标记进模型上下文（说明上次停在哪、哪些工具调用没有结果、有副作用的先查再重跑），界面渲染成「已继续」胶囊（`details.trigger` 区分手动 / 自动）。
+- **只能由 app 触发，不在 `session_start` 里自动拉起**：实测在 `session_start` 里 `triggerTurn`，那一轮在 `switch_session` 应答的同一毫秒就开始，app 还没恢复权限档位、也赶不上之后的 `set_model`。前端在会话就绪且 `restoreRememberedPermissionProfile` 之后再调 `agent.autoResume`（每次进会话至多一次）。
+- **自动续跑策略**在全局 settings.json 的 `runResume`：`{ auto: true, windowHours: 24, maxAutoResume: 3 }`——只有 crash 才自动；aborted / error 永远只留「继续」按钮；超时间窗或超过次数上限也只留按钮。
+- **坑**：兼容层的 `api.on` 只认 fork 事件名，`agent_settled` / `agent_before_settle` 会被当未知事件静默丢弃——这个扩展的事件一律走上游原生 `pi.on`；桥的 channel 回包带 `invokeId`，断言 / 透传前要整理；CLI 被 `kill -9` 后它起的工具进程会变成孤儿继续跑（尚未处理）。
+- **测试**：`test/unit/extensions/run-resume/`、`test/unit/agent/run-resume-reply.test.ts`、真进程 `test/integration/extensions/run-resume/run-resume-live.test.ts`（上游 CLI + 本地假模型：kill -9 重开自动续跑 / 主动停止后 continue / 模型 500 后 continue / 正常会话不触发 / 扩展未加载明确拒绝）。改到续跑判定、策略或标记文案时同步更新这些测试和本节。
+
 ## 数据持久化
 
 ### 前端持久化：`~/.pi/chat/config.json`
@@ -1010,7 +1022,7 @@ bunx playwright test        # e2e/*.spec.ts
 
 **核心 RPC 方法**：
 
-> 注意：`agent.navigateTree` / `previewRollback` 在上游后端经 `extensions/_host` 的 `__host` 通道重新提供（对话回滚 + 文件回滚仍是一个动作，`skipFiles` 只回滚对话）。上游没有等价 API、仍会抛 `not implemented` 的 fork-era 命令：`deleteEntries` / `summarizeEntries`（上游 SessionManager 没有 deletion / segment_summary 条目类型）、`switchAgent`（没有系统提示词覆盖 API）、`setCwd`、`continue`、`promoteQueuedFollowUp`、带 item 的 `clearQueue`、`toggleMcpServer` / `restartMcpServer`。裸聊天链路（create/start/send/getFullMessages/stop）全部可用。
+> 注意：`agent.navigateTree` / `previewRollback` 在上游后端经 `extensions/_host` 的 `__host` 通道重新提供（对话回滚 + 文件回滚仍是一个动作，`skipFiles` 只回滚对话）。上游没有等价 API、仍会抛 `not implemented` 的 fork-era 命令：`deleteEntries` / `summarizeEntries`（上游 SessionManager 没有 deletion / segment_summary 条目类型）、`switchAgent`（没有系统提示词覆盖 API）、`setCwd`、`promoteQueuedFollowUp`、带 item 的 `clearQueue`、`toggleMcpServer` / `restartMcpServer`（`continue` 已于 2026-11-30 由 `extensions/run-resume` 补上，见「中断后续跑」）。裸聊天链路（create/start/send/getFullMessages/stop）全部可用。
 
 | 方法                    | 参数                                      | 用途                                          |
 | ----------------------- | ----------------------------------------- | --------------------------------------------- |
