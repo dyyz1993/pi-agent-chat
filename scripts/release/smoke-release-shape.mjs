@@ -337,10 +337,11 @@ async function main() {
       available = Object.entries(caps.result?.channels ?? {})
         .filter(([, channel]) => channel.available === true)
         .map(([name]) => name);
-      if (available.length >= 13) break;
+      if (available.length >= 14) break;
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
-    ok("13 bridge channels available", available.length === 13, available.sort().join(","));
+    // 14 = 13 个迁自 fork 的 channel + resume（run-resume，2026-11-30 新增）
+    ok("14 bridge channels available", available.length === 14, available.sort().join(","));
 
     const ext = await rpc("agent.getExtensions", { sessionId });
     const extensions = ext.result?.extensions ?? [];

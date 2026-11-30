@@ -241,6 +241,11 @@ fork 扩展（23 个）实际用到的 `pi.on(...)` 事件名 × 上游 41 个�
 （fork 的 `test_event` 只出现在 fork 自己的测试代码里，不在映射表内；未知事件名
 一律 no-op + 告警一次。）
 
+**上游新增、fork 没有的事件（`agent_settled`、`agent_before_settle` 等）同样算"未知"**：
+经 `api.on` 注册会被静默丢弃（run-resume 的单测实测，收尾条目永远写不下去）。要监听
+这类事件就注册上游原生 `pi.on(event, handler)`——handler 拿到的是上游原形的 ctx
+（`ctx.sessionManager` 等可直接用），只是不再享受 fork 形状的 ctx 与事件名映射。
+
 ## 与 fork 的其它差异（迁移时核对）
 
 | fork API                                                                                              | 上游 1.6.1 状况                                                                                                                                                                                                                                                      |
