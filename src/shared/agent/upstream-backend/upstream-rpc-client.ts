@@ -45,6 +45,7 @@ import type {
   RpcExtension,
 } from "../runtime-client-api";
 import { createLogger } from "../../lib/logger";
+import { RESUME_CHANNEL_NAME, RESUME_METHODS } from "../../constants/channel-methods";
 import { HOST_BOOTSTRAP_COMMAND, HOST_CONTROL_CHANNEL } from "./bridge-channels";
 import {
   flattenUpstreamTree,
@@ -1194,8 +1195,6 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   // ── fork-only 命令的上游还原（`__host` 控制通道 / 上游命令 / app 侧合成）──
   //
   // 明确保持 not implemented（fork 有、上游 1.6.1 做不到，不伪造假成功）：
-  //  - continue：fork agent.continue() 从中断处续跑；上游 AgentSession 没有
-  //    continue 入口（agent 循环只在 prompt/steer 时续）。
   //  - setCwd：fork runtimeHost.setCwd 重挂 workspace；上游 cwd 来自 spawn 且
   //    固定（ctx.cwd 是 runner 的只读值，扩展 API 无重挂入口）。
   //  - deleteEntries / summarizeEntries：fork 写 deletion / segment_summary 会话
@@ -1561,13 +1560,26 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     return { mode: reply.mode };
   }
 
+  /**
+   * fork agent.continue()（从停止处续跑）→ run-resume 扩展的 `resume.continue`：
+   * 在当前分支上写一条续跑标记，并由上游拉起一轮（`sendMessage(triggerTurn)`）。
+   * 2026-11-30 起可用。扩展被禁用 / 没有桥时与其它 channel 一样以
+   * "channel resume not available" 拒绝；没拉起（在跑、没有可续跑的中断）也拒绝。
+   */
+  async continue(): Promise<void> {
+    const reply = (await this.channel(RESUME_CHANNEL_NAME).call(RESUME_METHODS.CONTINUE, {})) as {
+      started?: unknown;
+      reason?: unknown;
+    };
+    if (reply?.started !== true) {
+      throw new Error(
+        `upstream backend: continue did not start (${String(reply?.reason ?? "unexpected reply shape")})`,
+      );
+    }
+  }
+
   // ── 明确保持 not implemented 的 fork-only 命令（原因见本节顶部注释）──
 
-  async continue(): Promise<never> {
-    notImplemented(
-      "continue (fork resumes from the interrupted run; upstream has no continue entry)",
-    );
-  }
   async getTierModels(): Promise<never> {
     notImplemented("getTierModels (tier mapping is app-layer state; not a runtime concern)");
   }

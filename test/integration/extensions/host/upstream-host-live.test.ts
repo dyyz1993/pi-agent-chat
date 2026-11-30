@@ -558,8 +558,10 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     rmSync(copy.newSessionFile as string, { force: true });
   }, 120_000);
 
-  it("缺口保持显式：continue 抛 not implemented；保留通道不进能力表", async () => {
-    await expect(client.continue()).rejects.toThrow(/not implemented/);
+  it("缺口保持显式：其余 fork-only 命令抛 not implemented；保留通道不进能力表", async () => {
+    // continue 自 2026-11-30 起由 run-resume 扩展提供（见 run-resume/run-resume-live.test.ts）；
+    // 这里没加载它，channel 以 not available 明确拒绝，而不是 not implemented 或伪装成功
+    await expect(client.continue()).rejects.toThrow(/channel resume .*not available/);
     await expect(client.switchAgent("explore")).rejects.toThrow(/not implemented/);
     await expect(client.deleteEntries(["x"])).rejects.toThrow(/not implemented/);
     await expect(client.setCwd(projectDir)).rejects.toThrow(/not implemented/);

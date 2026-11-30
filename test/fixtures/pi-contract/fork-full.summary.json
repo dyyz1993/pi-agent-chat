@@ -1476,6 +1476,11 @@
         "remove",
         "toggle",
         "update"
+      ],
+      "resume": [
+        "autoResume",
+        "continue",
+        "status"
       ]
     },
     "probes": [

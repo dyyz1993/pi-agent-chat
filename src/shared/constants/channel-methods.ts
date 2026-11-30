@@ -138,6 +138,14 @@ export const REMOTE_SSH_METHODS = {
   SMOKE_TEST: "smokeTest",
 } as const;
 
+// ---- resume channel (registered by the run-resume extension) ----
+export const RESUME_CHANNEL_NAME = "resume";
+export const RESUME_METHODS = {
+  STATUS: "status",
+  CONTINUE: "continue",
+  AUTO_RESUME: "autoResume",
+} as const;
+
 /** All valid channel method names (flat set for O(1) lookup) */
 export const ALL_CHANNEL_METHODS: ReadonlySet<string> = new Set([
   ...Object.values(FILE_REVIEW_METHODS),
@@ -151,6 +159,7 @@ export const ALL_CHANNEL_METHODS: ReadonlySet<string> = new Set([
   ...Object.values(RULES_METHODS),
   ...Object.values(COORDINATOR_METHODS),
   ...Object.values(REMOTE_SSH_METHODS),
+  ...Object.values(RESUME_METHODS),
   "getStatus",
   "getConfig",
 ]);
@@ -176,5 +185,14 @@ export const CHANNEL_METHOD_MAP: Readonly<Record<string, ReadonlySet<string>>> =
   "rules-engine": new Set(Object.values(RULES_METHODS)),
   coordinator: new Set(Object.values(COORDINATOR_METHODS)),
   "remote-ssh": new Set(Object.values(REMOTE_SSH_METHODS)),
-  "loop-scheduler": new Set(["list", "create", "update", "toggle", "remove", "getStatus", "becomeScheduler"]),
+  resume: new Set(Object.values(RESUME_METHODS)),
+  "loop-scheduler": new Set([
+    "list",
+    "create",
+    "update",
+    "toggle",
+    "remove",
+    "getStatus",
+    "becomeScheduler",
+  ]),
 };
