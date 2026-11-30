@@ -61,6 +61,23 @@ Important distinction:
 | `ChangeReviewPanel`, `HooksPanel`, panels | Raw `p-1` / `p-1.5` icon buttons                           | Repeated dense action pattern; migrate gradually to shared compact icon primitives.        |
 | `FileAttachment`, `QuickActionToolbar`    | Raw `p-1.5` icon buttons                                   | Input-adjacent controls; check touch target on mobile before compacting further.           |
 
+## Composer Primary Button (ChatPanel)
+
+The chat composer's primary action button (`ChatPanel.tsx`, the round button next to the composer dock) is a state machine, not a free-form button. Order matters:
+
+| State                        | Icon      | Title / aria (`chat` ns) | Style                                  |
+| ---------------------------- | --------- | ------------------------ | -------------------------------------- |
+| Goal mode                    | `Target`  | `goal.create`            | Accent                                 |
+| Streaming + typed text       | `Clock`   | `sendFollowUp`           | Info                                   |
+| Streaming                    | `Zap`     | `steer`                  | Warning                                |
+| Resume available (see below) | `Play`    | `resume.continue`        | Accent                                 |
+| Otherwise                    | `ArrowUp` | `send`                   | Accent when enabled, dim when disabled |
+
+- The **resume / continue** state appears when the previous run ended abnormally (`useResumeStore`: `status.supported && status.canContinue`) and the session is idle with an empty composer (no text, attachments, or placeholders). Clicking calls `agent.continue` instead of sending. Typed content always wins back the normal Send.
+- All pre-existing gates beat the resume state: streaming, permission pending, no model, remote disconnected, goal approval pending, goal mode, session switching, aborting. In those states the button keeps its previous disabled/steer behavior — do not show a playable `Play` there.
+- The button shares the composer's existing density classes (`p-2.5`, `max-[768px]:p-2`, 16px icon); do not resize it per state — states differ only by icon, color, and label.
+- Keep `title` and `aria-label` in sync for every state.
+
 ## Migration Checklist
 
 When touching a button-heavy component:

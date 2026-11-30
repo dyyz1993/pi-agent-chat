@@ -36,6 +36,7 @@ import { isProviderRequestContextUsage } from "./provider-error-diagnostics";
 import { isBillingErrorMessage } from "./billing-utils";
 import { ALL_MEMORY_TYPE_KEYS } from "../components/chat/memory-config";
 import { isBashBackgroundProcessType } from "../components/chat/bash-background-process";
+import { useResumeStore } from "../stores/use-resume-store";
 import { createLogger } from "../../shared/lib/logger";
 import {
   closeRunningToolExecutions,
@@ -915,6 +916,8 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
 
   if (event.type === "agent_start") {
     storeGet().updateSessionStatus(sessionId, "streaming");
+    // 一轮开跑：刷新续跑状态（运行中必然不可续跑，按钮回到发送态）。
+    void useResumeStore.getState().refresh(sessionId);
     // Bump updatedAt so the session bubbles to the top of the sidebar list
     const now = Date.now();
     const { sessionsByProject } = storeGet();
@@ -932,9 +935,19 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
     return;
   }
 
+  if (event.type === "agent_settled") {
+    // 真正落定：扩展在这一刻才把"运行中"清掉，而上游在 agent_end 与 agent_settled
+    // 之间隔着多个 await——只在 agent_end 刷新可能读到"还在跑"，播放键就不亮。
+    // 所以这里再刷新一次续跑状态。
+    void useResumeStore.getState().refresh(sessionId);
+  }
+
   if (event.type === "agent_end") {
     clearAgentStarted(sessionId);
     storeGet().updateSessionStatus(sessionId, "idle");
+    // 一轮收尾（正常结束 / 用户停止 / 出错都走这里）：先刷新一次续跑状态；
+    // 真正落定（agent_settled）时还会再刷新一次。
+    void useResumeStore.getState().refresh(sessionId);
     useUIDialogStore.getState().clearPendingBySession(sessionId);
     useChangeReviewStore.getState().fetchPending();
     useSessionQueueStore.getState().clearSessionQueue(sessionId);
@@ -1229,9 +1242,7 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
         return;
       }
       const level: NotificationLevel =
-        event.notifyType === "warning" || event.notifyType === "error"
-          ? event.notifyType
-          : "info";
+        event.notifyType === "warning" || event.notifyType === "error" ? event.notifyType : "info";
       if (extensionNotifyGate.shouldShow(sessionId, message)) {
         useNotificationStore.getState().push({ message, level, sessionId });
       }

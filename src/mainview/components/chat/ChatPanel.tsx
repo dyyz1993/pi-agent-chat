@@ -18,6 +18,7 @@ import {
   FolderOpen,
   Sparkles,
   Target,
+  Play,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Message } from "../../../shared/agent/protocol";
@@ -73,6 +74,7 @@ import { useAgentStore } from "../../stores/use-agent-store";
 import { agentColorStyle } from "../../utils/agent-color";
 import { useGoalMode } from "./use-goal-mode";
 import { useGoalStore } from "../../stores/use-goal-store";
+import { useResumeStore } from "../../stores/use-resume-store";
 import { CardPrimitive } from "../primitives/CardPrimitive";
 import { useProjectPendingCount } from "./UIPendingCenter";
 import { useMessageActions } from "./use-message-actions";
@@ -910,6 +912,36 @@ export function ChatPanel() {
     hasNoModel ||
     activeRemoteDisconnected ||
     goalApprovalPending;
+  // 选择器只返回 store 持有的对象引用（不能在 selector 里造新对象，
+  // 否则 getSnapshot 缓存检查会无限循环）。
+  const resumeStatus = useResumeStore(
+    useCallback(
+      (s) => (activeSessionId ? s.statusBySession[activeSessionId] : undefined),
+      [activeSessionId],
+    ),
+  );
+  const continueRun = useResumeStore((s) => s.continueRun);
+  // 续跑态：上一轮没正常收尾、现在空闲、输入框没有要发的内容——
+  // 发送按钮变成「继续」。已打字/有附件时正常发送优先；
+  // 流式中、权限待批、无模型、远端断连、goal 待批、goal 模式、切换会话中都不进续跑态。
+  const showResumePlay =
+    !goalMode &&
+    !isStreaming &&
+    !isCreatingGoal &&
+    !isAborting &&
+    agentReady &&
+    !isSwitchingSession &&
+    !isPermissionPending &&
+    !hasNoModel &&
+    !activeRemoteDisconnected &&
+    !goalApprovalPending &&
+    !hasSendableContent &&
+    !!resumeStatus?.supported &&
+    !!resumeStatus?.canContinue;
+  const handleResumeContinue = useCallback(() => {
+    if (!activeSessionId || isViewingSubagent) return;
+    void continueRun(activeSessionId);
+  }, [activeSessionId, continueRun, isViewingSubagent]);
 
   useEffect(() => {
     if (!activeSessionPath) return;
@@ -1942,10 +1974,14 @@ export function ChatPanel() {
                     )}
                     <button
                       onClick={() =>
-                        goalMode ? void handleCreateGoal() : inputBarRef.current?.send()
+                        goalMode
+                          ? void handleCreateGoal()
+                          : showResumePlay
+                            ? handleResumeContinue()
+                            : inputBarRef.current?.send()
                       }
-                      disabled={sendDisabled}
-                      className={`p-2.5 max-[768px]:p-2 rounded-lg transition-colors flex items-center justify-center ${!sendDisabled ? (goalMode ? "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20" : isStreaming ? "bg-status-warning text-white hover:bg-status-warning shadow-sm shadow-status-warning/20" : "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20") : "bg-surface-dim text-text-tertiary cursor-not-allowed"}`}
+                      disabled={showResumePlay ? false : sendDisabled}
+                      className={`p-2.5 max-[768px]:p-2 rounded-lg transition-colors flex items-center justify-center ${!sendDisabled || showResumePlay ? (goalMode ? "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20" : isStreaming ? "bg-status-warning text-white hover:bg-status-warning shadow-sm shadow-status-warning/20" : "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20") : "bg-surface-dim text-text-tertiary cursor-not-allowed"}`}
                       title={
                         isPermissionPending
                           ? t("waitPermission")
@@ -1953,28 +1989,34 @@ export function ChatPanel() {
                             ? t("remoteDisconnectedPlaceholder")
                             : hasNoModel
                               ? t("sendDisabledNoModel")
-                              : goalMode
-                                ? t("goal.create")
-                                : isStreaming
-                                  ? t("steer")
-                                  : t("send")
+                              : showResumePlay
+                                ? t("resume.continue")
+                                : goalMode
+                                  ? t("goal.create")
+                                  : isStreaming
+                                    ? t("steer")
+                                    : t("send")
                       }
                       aria-label={
                         isPermissionPending
                           ? t("waitPermission")
                           : hasNoModel
                             ? t("sendDisabledNoModel")
-                            : goalMode
-                              ? t("goal.create")
-                              : isStreaming
-                                ? t("steer")
-                                : t("send")
+                            : showResumePlay
+                              ? t("resume.continue")
+                              : goalMode
+                                ? t("goal.create")
+                                : isStreaming
+                                  ? t("steer")
+                                  : t("send")
                       }
                     >
                       {isCreatingGoal ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : goalMode ? (
                         <Target className="w-4 h-4" />
+                      ) : showResumePlay ? (
+                        <Play className="w-4 h-4" />
                       ) : isStreaming ? (
                         <Zap className="w-4 h-4" />
                       ) : (
