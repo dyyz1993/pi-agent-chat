@@ -371,3 +371,16 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
   - 一次性 `--json` 的结果行加了 `answer`（= 最终回答，和 MCP 的 `send` 同名；`text` 保留）。
 - **上游 pi 当 MCP 客户端时实测到的事实**（写测试时踩的）：① 它给 MCP 工具起名会把 server 名里的 `-` 换成 `_`（`mcp__pi_agent_chat__sessions_list`），写成带连字符的就一直 "Tool not found"；② `--no-builtin-tools` 会把 MCP 工具一起关掉；③ print 模式下首个 prompt 不等 MCP server 连上（系统提示里可能还没声明这些工具），连接在 ~150ms 内完成，之后调用正常；④ `pi mcp list --json` 是独立的连接诊断，能看到 `state` / `exposure` / 工具清单；⑤ 它把 MCP server 的日志记在 `<agentDir>/mcp.log`。
 - **测试侧的坑**：假模型和测试跑在同一个进程里，用 `spawnSync` 跑被测进程会堵住事件循环、假模型无法应答（表现为 CLI 等到超时、退出码 4）——一律用异步 `spawn`。
+
+### PR #209 / #210 的"人工验收"改成自动化（2026-12-01，用户："接下来呢，还有什么东西没操作的吗"）
+
+按"验收默认自己自动化做掉再报"的规矩，把中断后续跑（A1~A5）和孤儿进程清理（B1~B3）里原本留给人工的项全部写成测试。**两轮都验出了真 bug**，都已修、都有红→绿证据：
+
+- **A4 强杀 app 后不自动续跑**：原来只验过 `kill -9` CLI；整个 app server 被强杀时，CLI 的 stdin 断开，上游的 `shutdown()` 把正在跑的一轮**正常中止**（补 toolResult、落一条 `stopReason:"aborted"` 的助手消息）再退出，`agent_settled` 写不了收尾条目——和用户点停止长得一模一样，重开判成"被你停止"、只留按钮。修法：`agent_start` 多写一条 `run_resume_started`，"有开始、没收尾、末尾是 aborted"一律按 crash。用户点停止 / app 主动 stop 都写收尾条目，仍是 aborted。
+- **A2 的「已继续」胶囊从来没显示过**，而且是三处叠在一起：① `MessageCard.tsx` 自己那份"custom 块是否全隐藏"的清单漏了 `run_resume`，整条消息被当全隐藏 `return null`；② 上游不把 `custom_message` 投影给界面（`getFullMessages` 里没有），刷新后就算显示了也会消失；③ 上游把 fork 时代的 `custom_entry` 事件换成了 `entry_appended`，前端只认旧名字——**所有**靠这条路实时出现的东西（续跑胶囊、模型切换胶囊、后台进程卡、步骤快照、learning 的记忆条目）在上游运行时上都要等刷新才看得到。修法：扩展续跑时先写一条普通 `custom/run_resume` 条目（胶囊读它：历史走 `customEntries`、实时走 `entry_appended`）；前端把 `entry_appended` 里的普通 custom 条目归一化回 `custom_entry`；`MessageCard` 补白名单并直接渲染 `RunResumeCard`；`message_start`（role=custom，给模型看的标记）那条路径跳过 `run_resume`，否则一次续跑两条胶囊。
+- **B1~B3 全部成立**（实测）：sleep 是 server → `pi` → `sleep` 的后代；app 被 SIGKILL 后 CLI 和 sleep 都在 ~0.5 秒内消失（上游自己收的）；app 主动 `agent.stop` 时已转后台的进程保留。
+- **A1 / A3 / A5 行为成立**：用户停止 → `manual_only`；模型 500 → `error` → 续跑正常；中断超过 24 小时 → `window_elapsed`、手动续跑仍可。
+
+**测试**：`test/integration/acceptance/interrupted-runs-live.test.ts`（6 个，隔离真 server + 假模型，走前端同款 RPC；A4 那条去掉修复必红）+ Playwright `e2e/acceptance/run-resume.spec.ts`（project `acceptance`，CI 的 e2e 一起跑：流式中点停止 → 播放键 → 胶囊 + 接着答 → 刷新后胶囊还在且只有一条）。前端单测新增 `agent-event-entry-appended.test.ts`（9）、`MessageCard-run-resume.test.tsx`（2，去掉修复必红）、`chat.test.ts` 加刷新重建一条；扩展单测加开始条目 / 胶囊条目三条。假模型加了 `LONGRUN` / `BACKGROUND` / `MODELFAIL` 三个路由和 `RESUMED_TEXT`。
+
+**测试侧的坑**：① 假模型按"对话里出现过这条 sleep 命令"判断要不要再要一次——续跑标记会成为新的 user 消息，所以要看全部 user 消息而不是最后一条；② `failNextRequests=1` 会被标题生成 / 记忆抽取这类旁路请求吃掉，要让模型失败得按用户消息里的标记路由；③ Playwright spec 不能用 `import.meta.url`（会被当 ESM 加载，`require is not defined`）；④ 刷新后侧栏的会话标题就是首条用户消息，`getByText` 整页会数到两个，数消息要按 `[data-msg-card-id]`；⑤ 这台机器负载 250+ 时 UI 验收会假失败（模型回答 60 秒内没渲染出来），跑之前看 `uptime`。

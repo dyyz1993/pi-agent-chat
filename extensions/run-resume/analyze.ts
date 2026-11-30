@@ -11,18 +11,22 @@
  *       - 末尾是带 toolCall 的助手消息、后面没有对应 toolResult → 工具执行中被杀；
  *       - 末尾是 toolResult → 工具跑完了、模型还没回话就被杀；
  *       - 末尾是用户消息 → 模型还没吐出任何可落盘的内容就被杀；
- *       - 末尾是我们自己的续跑标记 → 续跑刚发起就又被杀。
- *  4. 没有任何收尾条目（扩展启用之前的老会话）→ 退回按消息内容判定：助手消息的
- *     stopReason 是 aborted / error 就是对应的中断，否则同第 3 条。
+ *       - 末尾是我们自己的续跑标记 → 续跑刚发起就又被杀；
+ *       - 末尾是 stopReason:"aborted" 的助手消息，且这段里有 `run_resume_started`
+ *         （每轮 agent_start 时由 index.ts 写入）→ app 暴死：上游的 shutdown 把这一轮
+ *         正常中止后才退出，收尾条目写不上（2026-11-30 实测）。
+ *  4. 没有任何开始 / 收尾条目（扩展启用之前的老会话，或开始条目都来不及写）→ 退回按消息
+ *     内容判定：助手消息的 stopReason 是 aborted / error 就是对应的中断，否则同第 3 条。
  *
- * 用户主动停止永远落在第 2 条（aborted）或第 4 条（stopReason === "aborted"），
- * 不会被当成 crash。
+ * 用户主动停止永远落在第 2 条（写收尾条目 aborted）或第 4 条（stopReason === "aborted"、
+ * 没有开始条目），不会被当成 crash；app 主动停 agent（SIGTERM）同样会写收尾条目。
  */
 import type { SessionEntry, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
 
 import {
   RESUME_CUSTOM_MESSAGE_TYPE,
   SETTLED_ENTRY_TYPE,
+  STARTED_ENTRY_TYPE,
   type ResumeInterrupted,
   type ResumeInterruptedKind,
   type ResumeInterruptedToolCall,
@@ -154,15 +158,25 @@ function interrupted(
   return out;
 }
 
-/** 一段「开了头但没收尾」的消息，按叶子形状判定为哪一种 crash。 */
+/**
+ * 一段「开了头但没收尾」的消息，按叶子形状判定为哪一种中断。
+ * `runStarted`：这段里有本扩展写的开始条目（run_resume_started）。
+ */
 function classifyUnsettled(
   state: ScanState,
   fallbackAt: number | undefined,
+  runStarted: boolean,
 ): ResumeInterrupted | null {
   switch (state.leaf) {
     case "assistant":
-      if (state.stopReason === "aborted")
+      if (state.stopReason === "aborted") {
+        // 有开始条目却没有收尾条目，末尾又是 aborted：这一轮是被 shutdown 顺带中止的
+        // （app 暴死 → CLI 的 stdin 断开 → 上游 dispose 后直接退出），不是用户点的停止——
+        // 用户点停止 / app 主动停 agent 都会走 agent_settled 写收尾条目。判 crash 才会自动续跑。
+        if (runStarted)
+          return interrupted("crash", state.at, { ...state, errorDetail: undefined }, fallbackAt);
         return interrupted("aborted", state.at, state, fallbackAt);
+      }
       if (state.stopReason === "error") return interrupted("error", state.at, state, fallbackAt);
       if (state.pending.size > 0) return interrupted("crash", state.at, state, fallbackAt);
       // 带完整工具结果或正常 stopReason 的收尾消息：老会话里的一轮正常结束
@@ -174,6 +188,12 @@ function classifyUnsettled(
     default:
       return null;
   }
+}
+
+function startedMarker(entry: SessionEntry): boolean {
+  return (
+    entry.type === "custom" && (entry as { customType?: unknown }).customType === STARTED_ENTRY_TYPE
+  );
 }
 
 /**
@@ -188,7 +208,7 @@ export function analyzeBranch(
   let settledIndex = -1;
   let settled: { outcome: SettledOutcome; errorDetail?: string } | null = null;
   let settledAt: number | undefined;
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
+  for (let index = entries.length - 1; index >= 0; index--) {
     const found = settledMarker(entries[index]);
     if (!found) continue;
     settledIndex = index;
@@ -199,6 +219,8 @@ export function analyzeBranch(
 
   const tail = entries.slice(settledIndex + 1);
   const state = scan(tail);
+  // 最后一次 agent_start 在最后一次收尾之后：这一轮确实开了头（本扩展在场的正证）
+  const runStarted = tail.some(startedMarker);
 
   if (state.leaf === null) {
     if (!settled || settled.outcome === "completed") return null;
@@ -210,5 +232,5 @@ export function analyzeBranch(
     return interrupted(settled.outcome, settledAt, base, fallbackAt);
   }
 
-  return classifyUnsettled(state, fallbackAt);
+  return classifyUnsettled(state, fallbackAt, runStarted);
 }

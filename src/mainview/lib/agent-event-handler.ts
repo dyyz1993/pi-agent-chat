@@ -36,6 +36,7 @@ import { isProviderRequestContextUsage } from "./provider-error-diagnostics";
 import { isBillingErrorMessage } from "./billing-utils";
 import { ALL_MEMORY_TYPE_KEYS } from "../components/chat/memory-config";
 import { isBashBackgroundProcessType } from "../components/chat/bash-background-process";
+import { isRunResumeType } from "../components/chat/run-resume";
 import { useResumeStore } from "../stores/use-resume-store";
 import { createLogger } from "../../shared/lib/logger";
 import {
@@ -910,6 +911,25 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
     return;
   }
 
+  // 上游把 fork 时代的 custom_entry 改成了 entry_appended（带整条会话条目），server 原样透传。
+  // 普通 custom 条目换回 custom_entry 的形状、走原来的逻辑——否则靠这条路实时出现的东西
+  // （续跑胶囊、模型切换胶囊、后台进程卡、步骤快照、learning 的 memory_* 记忆条目）在上游
+  // 运行时上都要等刷新才看得到（2026-12-01 验收实测）。memory 类也照原样交给下面的分支：
+  // useMemoryStore.addEvent 按条目 id / 去重键合并，和刷新后从 customEntries 重建不会重复。
+  if ((event as { type?: string }).type === "entry_appended") {
+    const entry = (event as { entry?: Record<string, unknown> }).entry;
+    if (!entry || entry.type !== "custom") return;
+    const customType = String(entry.customType ?? "");
+    if (!customType) return;
+    event = {
+      type: "custom_entry",
+      customType,
+      data: entry.data,
+      id: String(entry.id ?? ""),
+      ...(typeof entry.display === "boolean" ? { display: entry.display } : {}),
+    } as AgentEvent;
+  }
+
   if (shouldDropInactiveSessionRenderEvent(sessionId, event)) {
     return;
   }
@@ -1287,6 +1307,10 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
         "customType" in msgObj && typeof msgObj.customType === "string"
           ? msgObj.customType
           : "unknown";
+
+      // 续跑标记的胶囊只认扩展写的那条普通 custom 条目（entry_appended，刷新后是 customEntries，
+      // 同一个条目 id）：给模型看的 custom_message 再画一遍会出现两条胶囊（2026-12-01 验收实测）
+      if (isRunResumeType(customType)) return;
 
       const data: Record<string, unknown> =
         "details" in msgObj && typeof msgObj.details === "object" && msgObj.details !== null
@@ -1849,16 +1873,19 @@ export function handleAgentEvent(sessionId: string, event: AgentEvent) {
     const isSnapshot = event.customType === SNAPSHOT_TYPE;
     const isBashBackgroundProcess = isBashBackgroundProcessType(event.customType);
     const isModelSwitch = event.customType === "model_changed";
+    // 续跑标记的界面条目（extensions/run-resume 写的普通 custom 条目）→「已继续」胶囊
+    const isRunResume = isRunResumeType(event.customType);
     if (
       !ALL_MEMORY_TYPE_KEYS.has(event.customType) &&
       !isSnapshot &&
       !isBashBackgroundProcess &&
-      !isModelSwitch
+      !isModelSwitch &&
+      !isRunResume
     ) {
       return;
     }
 
-    if (isSnapshot || isBashBackgroundProcess || isModelSwitch) {
+    if (isSnapshot || isBashBackgroundProcess || isModelSwitch || isRunResume) {
       if (event.display === false) return;
       if (isModelSwitch) {
         // Parser filters init/legacy entries on restore; mirror that here so a

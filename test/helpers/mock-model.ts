@@ -9,7 +9,13 @@
  * 路由按会话内容（不看请求顺序）：
  *   最后一条是 tool 结果 → 收尾文本；用户文本含 TOOLCALL → bash；含 DANGEROUS → 危险命令（触发权限审批）；
  *   含 ASKUSER → ask-user-question；SLOW:<n> → n 个慢 chunk（每个 100ms）；其它 → 短文本。
+ *   含 LONGRUN → 前台跑一条几分钟的 sleep（中断 / 续跑 / 孤儿进程验收用）；含 BACKGROUND → 同样的 sleep
+ *   但 1 秒后转后台。两条都是一个会话里只触发一次：之后再问到（比如续跑后模型又看到同一句用户消息）
+ *   就回答 "The run resumed."。sleep 的秒数带每个假模型实例独有的小数尾巴，ps 里一眼能认出来。
  * bash 的参数要带 description：这个 app 的 bash 工具是 bash-ext 扩展给的，description 必填。
+ *
+ * `mock.failNextRequests = n`：接下来 n 个模型请求回 500。用户消息含 `MODELFAIL` 时回 500（上游不重试，
+ * 这一轮以 error 收尾）——app 里起标题 / 记忆预取这类旁路请求也会调模型，按内容失败才不会被它们吃掉。
  *
  * 用户文本以 `ACCEPT:<场景>` 开头时改走脚本化场景（scriptedDecide）：给"外部 Agent"用——
  * 外部 Agent（上游 pi 的 print 模式）经 MCP 调本 app 的工具，假模型按对话里已有的工具结果
@@ -24,12 +30,25 @@ import path from "node:path";
 export const MOCK_MODEL = "mock/mock-1";
 export const HELLO_TEXT = "Hello from mock model.";
 export const FINAL_TEXT = "The tool ran. Final answer from mock model.";
+/** 续跑之后（同一句用户消息又被问到）的回答 */
+export const RESUMED_TEXT = "The run resumed.";
 
 export interface MockModel {
   baseUrl: string;
   /** 每次模型请求的消息文本（按顺序；一条消息一项） */
   requests: string[][];
+  /** 本实例的两条 sleep 命令（LONGRUN / BACKGROUND 路由）；小数尾巴每个实例不同 */
+  sleep: MockSleepCommands;
+  /** 设成 N：接下来 N 个模型请求回 500（这一轮以 error 收尾）。 */
+  failNextRequests: number;
   close: () => Promise<void>;
+}
+
+export interface MockSleepCommands {
+  /** LONGRUN：前台 sleep，几分钟 */
+  foreground: string;
+  /** BACKGROUND：1 秒后转后台的 sleep，几分钟 */
+  background: string;
 }
 
 export interface MockModelOptions {
@@ -69,10 +88,50 @@ export function lastUserText(messages: Message[]): string {
 /** 触发真实权限审批的危险命令（dangerous-command provider 命中 rm -rf）；放行后也只是删一个不存在的目录 */
 export const DANGEROUS_COMMAND = "rm -rf ./scratch-dir";
 
-export function decide(messages: Message[]): Decision {
+/** 每个假模型实例独有的 sleep 尾巴：ps 里按它认进程，不会和机器上别的 sleep 混 */
+function makeSleepCommands(): MockSleepCommands {
+  const tag = Math.floor(Math.random() * 900_000 + 100_000);
+  return { foreground: `sleep 300.${tag}`, background: `sleep 301.${tag}` };
+}
+
+/** 对话里出现过这个词的 user 消息（续跑标记会变成新的 user 消息，所以不能只看最后一条） */
+function anyUserTextIncludes(messages: Message[], keyword: string): boolean {
+  return messages.some((m) => m.role === "user" && textOf(m.content).includes(keyword));
+}
+
+/** 用户消息含 MODELFAIL：这一轮的模型请求一律 500（上游不重试，以 error 收尾）。续跑后标记取代它成为最后一条 user 消息，就恢复正常 */
+export const MODEL_FAIL_MARKER = "MODELFAIL";
+
+export function decide(messages: Message[], sleepCommands?: MockSleepCommands): Decision {
   const last = messages.at(-1);
   if (last?.role === "tool") return { kind: "text", text: FINAL_TEXT };
   const text = lastUserText(messages);
+  // 这个会话里模型已经要过这条命令（之后模型又看到同一句用户消息，比如续跑时）→ 直接收尾
+  const alreadyRequested = (command: string | undefined) =>
+    command !== undefined && JSON.stringify(messages).includes(command);
+  if (sleepCommands && anyUserTextIncludes(messages, "LONGRUN")) {
+    if (alreadyRequested(sleepCommands.foreground)) return { kind: "text", text: RESUMED_TEXT };
+    return {
+      kind: "tool",
+      name: "bash",
+      args: {
+        command: sleepCommands.foreground,
+        description: "sleep for five minutes in the foreground",
+      },
+    };
+  }
+  if (sleepCommands && anyUserTextIncludes(messages, "BACKGROUND")) {
+    if (alreadyRequested(sleepCommands.background)) return { kind: "text", text: HELLO_TEXT };
+    return {
+      kind: "tool",
+      name: "bash",
+      args: {
+        command: sleepCommands.background,
+        description: "start a long sleep that moves to the background",
+        backgroundAfter: 1,
+      },
+    };
+  }
   if (text.includes("TOOLCALL")) {
     return {
       kind: "tool",
@@ -307,6 +366,8 @@ export function scriptedDecide(
 export async function startMockModel(options: MockModelOptions = {}): Promise<MockModel> {
   const { slowChunkDelayMs = 100, projectPath = process.cwd() } = options;
   const requests: string[][] = [];
+  const sleepCommands = makeSleepCommands();
+  const state = { failNextRequests: 0 };
   let counter = 0;
   const server = createServer(async (req, res) => {
     if (req.method === "GET") {
@@ -319,6 +380,20 @@ export async function startMockModel(options: MockModelOptions = {}): Promise<Mo
     const parsed = JSON.parse(body) as { messages?: Message[]; model?: string };
     const messages = parsed.messages ?? [];
     requests.push(messages.map((m) => textOf(m.content)));
+    const outage = () => {
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "mock model outage", type: "server_error" } }));
+    };
+    if (state.failNextRequests > 0) {
+      state.failNextRequests -= 1;
+      outage();
+      return;
+    }
+    // 按对话内容失败（不被起标题 / 记忆预取这类旁路请求吃掉）
+    if (lastUserText(messages).includes(MODEL_FAIL_MARKER)) {
+      outage();
+      return;
+    }
     const userText = lastUserText(messages);
     // "Tool … not found" 重试之间留一点时间给 MCP server 连接（外部 pi 的 print 模式不等到它连上）
     const lastText = textOf(messages.at(-1)?.content);
@@ -330,7 +405,7 @@ export async function startMockModel(options: MockModelOptions = {}): Promise<Mo
           userText.slice(ACCEPT_PREFIX.length).trim().split(/\s+/)[0],
           projectPath,
         )
-      : decide(messages);
+      : decide(messages, sleepCommands);
 
     const id = `chatcmpl-mock-${++counter}`;
     const created = Math.floor(Date.now() / 1000);
@@ -404,6 +479,13 @@ export async function startMockModel(options: MockModelOptions = {}): Promise<Mo
   return {
     baseUrl: `http://127.0.0.1:${port}`,
     requests,
+    sleep: sleepCommands,
+    get failNextRequests() {
+      return state.failNextRequests;
+    },
+    set failNextRequests(value: number) {
+      state.failNextRequests = value;
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());

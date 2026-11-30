@@ -12,8 +12,11 @@
  * 经 channel 触发**：实测在 `session_start` 里直接 triggerTurn，那一轮在 `switch_session`
  * 应答的同一毫秒就开始，app 还没来得及恢复权限档位、也赶不上之后的 set_model。
  *
- * 「上一轮是怎么结束的」全靠会话文件本身（analyze.ts）：每轮 `agent_settled` 写一条
- * `run_resume_settled` 条目；它之后开了头没收尾的就是 crash。没有旁路状态文件。
+ * 「上一轮是怎么结束的」全靠会话文件本身（analyze.ts）：每轮 `agent_start` 写一条
+ * `run_resume_started`、`agent_settled` 写一条 `run_resume_settled`；开了头没收尾的就是 crash。
+ * 没有「开始」这条正证就不行：app 暴死时上游的 shutdown 会把正在跑的一轮正常中止、落一条
+ * stopReason:"aborted" 的消息后直接退出（收尾条目写不上），光看消息形状和用户点停止没有区别。
+ * 没有旁路状态文件。
  */
 
 import { statSync } from "node:fs";
@@ -26,7 +29,9 @@ import { decideAutoResume, resolveResumePolicy } from "./policy.ts";
 import {
   RESUME_CHANNEL_NAME,
   RESUME_CUSTOM_MESSAGE_TYPE,
+  RESUME_NOTICE_ENTRY_TYPE,
   SETTLED_ENTRY_TYPE,
+  STARTED_ENTRY_TYPE,
   type ResumeChannelContract,
   type ResumeContinueResult,
   type ResumeNoticeDetails,
@@ -89,6 +94,12 @@ export default function runResumeExtension(pi: ExtensionAPI) {
     track(ctx);
     running = true;
     settleHint = "completed";
+    // 开头的正证（见 contract.ts STARTED_ENTRY_TYPE）：落不了只影响之后的判定精度
+    try {
+      pi.appendEntry(STARTED_ENTRY_TYPE, { at: Date.now() });
+    } catch {
+      /* 退回按收尾条目 / 消息形状判定 */
+    }
   });
 
   pi.on("agent_before_settle", (event, ctx) => {
@@ -178,6 +189,14 @@ export default function runResumeExtension(pi: ExtensionAPI) {
       ...(interrupted.at !== undefined ? { at: interrupted.at } : {}),
       ...(interrupted.errorDetail ? { errorDetail: interrupted.errorDetail } : {}),
     };
+    // 界面的「已继续」胶囊读的是普通 custom 条目（历史加载走 customEntries、实时走 entry_appended）：
+    // 给模型看的 custom_message 上游不投影给界面（2026-12-01 实测 getFullMessages 里没有它）。
+    // 先写这条再发标记：时间戳上胶囊排在续跑的回答之前。
+    try {
+      pi.appendEntry(RESUME_NOTICE_ENTRY_TYPE, details);
+    } catch {
+      /* 胶囊显示不出来不影响续跑本身 */
+    }
     pi.sendMessage(
       {
         customType: RESUME_CUSTOM_MESSAGE_TYPE,

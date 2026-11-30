@@ -32,12 +32,14 @@ const user = (text = "do it") =>
     message: { role: "user", content: [{ type: "text", text }] },
   });
 
-function assistant(options: {
-  text?: string;
-  stopReason?: string;
-  toolCalls?: Array<{ id: string; name: string; arguments?: unknown }>;
-  errorMessage?: string;
-} = {}): SessionEntry {
+function assistant(
+  options: {
+    text?: string;
+    stopReason?: string;
+    toolCalls?: Array<{ id: string; name: string; arguments?: unknown }>;
+    errorMessage?: string;
+  } = {},
+): SessionEntry {
   const content: Array<Record<string, unknown>> = [];
   if (options.text) content.push({ type: "text", text: options.text });
   for (const call of options.toolCalls ?? []) {
@@ -77,6 +79,9 @@ const settled = (outcome: string, errorDetail?: string) =>
     customType: "run_resume_settled",
     data: { outcome, at: Date.now(), ...(errorDetail ? { errorDetail } : {}) },
   });
+
+const started = () =>
+  entry({ type: "custom", customType: "run_resume_started", data: { at: Date.now() } });
 
 const marker = (trigger: "manual" | "auto") =>
   entry({
@@ -124,7 +129,11 @@ describe("run-resume analyzeBranch", () => {
 
   it("reports a failed run with its error detail", () => {
     reset();
-    const result = analyzeBranch([user(), assistant({ stopReason: "error" }), settled("error", "rate limited")]);
+    const result = analyzeBranch([
+      user(),
+      assistant({ stopReason: "error" }),
+      settled("error", "rate limited"),
+    ]);
     expect(result).toMatchObject({ kind: "error", errorDetail: "rate limited", toolCalls: [] });
   });
 
@@ -156,7 +165,11 @@ describe("run-resume analyzeBranch", () => {
 
   it("reports a crash when tools finished but the model never answered", () => {
     reset();
-    const branch = [user(), assistant({ toolCalls: [{ id: "c1", name: "read" }] }), toolResult("c1")];
+    const branch = [
+      user(),
+      assistant({ toolCalls: [{ id: "c1", name: "read" }] }),
+      toolResult("c1"),
+    ];
     const result = analyzeBranch(branch);
     expect(result).toMatchObject({ kind: "crash", toolCalls: [] });
     expect(result?.at).toBe(Date.parse(branch[2].timestamp));
@@ -191,7 +204,11 @@ describe("run-resume analyzeBranch", () => {
       toolCalls: [{ id: "a" }, { id: "b" }],
     });
     reset();
-    const manual = [user(), assistant({ toolCalls: [{ id: "a", name: "bash" }] }), marker("manual")];
+    const manual = [
+      user(),
+      assistant({ toolCalls: [{ id: "a", name: "bash" }] }),
+      marker("manual"),
+    ];
     expect(analyzeBranch(manual)).toMatchObject({ kind: "crash", autoResumes: 0 });
     reset();
     const moved = [...twice, user("new question")];
@@ -211,14 +228,96 @@ describe("run-resume analyzeBranch", () => {
 
   it("treats an aborted leaf as aborted even when its tool calls never got results", () => {
     reset();
-    const branch = [user(), assistant({ toolCalls: [{ id: "c1", name: "bash" }], stopReason: "aborted" })];
+    const branch = [
+      user(),
+      assistant({ toolCalls: [{ id: "c1", name: "bash" }], stopReason: "aborted" }),
+    ];
     expect(analyzeBranch(branch)).toMatchObject({ kind: "aborted", toolCalls: [{ id: "c1" }] });
+  });
+
+  it("started-but-unsettled + aborted leaf = crash (the app died and upstream's shutdown aborted the run)", () => {
+    // 2026-11-30 实测：SIGKILL app server → CLI 的 stdin 断开 → 上游 dispose 把这一轮正常中止、
+    // 落 toolResult + assistant(aborted) 后直接退出，收尾条目写不上。没有开始条目时它和用户点停止无法区分。
+    reset();
+    const branch = [
+      user(),
+      started(),
+      assistant({ toolCalls: [{ id: "c1", name: "bash" }] }),
+      toolResult("c1", true),
+      assistant({ stopReason: "aborted" }),
+    ];
+    expect(analyzeBranch(branch)).toMatchObject({ kind: "crash", toolCalls: [] });
+    // shutdown 的中止文案不是"出错"，不带给模型 / 界面
+    expect(analyzeBranch(branch)?.errorDetail).toBeUndefined();
+  });
+
+  it("a started marker never overrides the settled marker: user stop and app-initiated stop stay aborted", () => {
+    reset();
+    const stoppedByUser = [
+      user(),
+      started(),
+      assistant({ toolCalls: [{ id: "c1", name: "bash" }] }),
+      toolResult("c1", true),
+      assistant({ stopReason: "aborted" }),
+      settled("aborted"),
+    ];
+    expect(analyzeBranch(stoppedByUser)).toMatchObject({ kind: "aborted" });
+    // 正常完成
+    reset();
+    expect(
+      analyzeBranch([user(), started(), assistant({ text: "done" }), settled("completed")]),
+    ).toBeNull();
+    // 只看最后一次开始：上一轮的旧开始条目不影响之后已收尾的判定
+    reset();
+    expect(
+      analyzeBranch([
+        user(),
+        started(),
+        assistant({ text: "one" }),
+        settled("completed"),
+        user(),
+        assistant({ text: "two" }),
+        settled("completed"),
+      ]),
+    ).toBeNull();
+  });
+
+  it("other unsettled shapes stay crash with or without a started marker", () => {
+    reset();
+    expect(
+      analyzeBranch([user(), started(), assistant({ toolCalls: [{ id: "c1", name: "bash" }] })]),
+    ).toMatchObject({
+      kind: "crash",
+      toolCalls: [{ id: "c1" }],
+    });
+    reset();
+    expect(analyzeBranch([user(), started()])).toMatchObject({ kind: "crash" });
+    // 开了头、没收尾，但末尾是一条完整回答：只差 agent_settled 没落（进程在回答落盘后的瞬间死的，
+    // 或收尾条目写失败）——从用户看这一轮已经做完，不当中断、不自动续跑
+    reset();
+    expect(analyzeBranch([user(), started(), assistant({ text: "a complete answer" })])).toBeNull();
+  });
+
+  it("an error leaf without a settled marker is still error (manual), never auto-resumed", () => {
+    reset();
+    expect(
+      analyzeBranch([user(), started(), assistant({ stopReason: "error", errorMessage: "boom" })]),
+    ).toMatchObject({
+      kind: "error",
+      errorDetail: "boom",
+    });
   });
 
   it("ignores unrelated custom entries and system messages", () => {
     reset();
     const system = entry({ type: "message", message: { role: "system", content: [] } });
-    const branch = [system, user(), otherCustom(), assistant({ text: "done" }), settled("completed")];
+    const branch = [
+      system,
+      user(),
+      otherCustom(),
+      assistant({ text: "done" }),
+      settled("completed"),
+    ];
     expect(analyzeBranch([system, otherCustom()])).toBeNull();
     expect(analyzeBranch(branch)).toBeNull();
   });

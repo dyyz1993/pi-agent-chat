@@ -10,10 +10,18 @@ import type { ChannelContract } from "../_compat/index.ts";
 export const RESUME_CHANNEL_NAME = "resume";
 
 /**
- * 续跑时写进会话的自定义消息：进模型上下文（告诉模型上次停在哪），界面上是一条
- * 「已继续」胶囊。`details` 给界面用，不进模型上下文。
+ * 续跑时写进会话的自定义消息：进模型上下文（告诉模型上次停在哪）。
+ * `details`（trigger / kind / at / toolCalls / errorDetail）不进模型上下文。
  */
 export const RESUME_CUSTOM_MESSAGE_TYPE = "run_resume";
+
+/**
+ * 续跑时同时写进会话的**普通** custom 条目（不进模型上下文）：界面上的「已继续」胶囊读的是它
+ * （历史加载经 getFullMessages 的 customEntries、实时经 entry_appended）。上游不把 custom_message
+ * 投影给界面——2026-12-01 实测 getFullMessages 里没有那条标记，胶囊刷新后就消失。
+ * data 和 custom_message 的 details 一致。两条条目的 customType 同名，靠 entry.type 区分。
+ */
+export const RESUME_NOTICE_ENTRY_TYPE = "run_resume";
 
 /**
  * 每轮运行收尾时写进会话的自定义条目（不进模型上下文，界面不显示）：
@@ -21,6 +29,17 @@ export const RESUME_CUSTOM_MESSAGE_TYPE = "run_resume";
  * 不依赖上游对 aborted / error 消息的落盘细节，也不需要任何旁路状态文件。
  */
 export const SETTLED_ENTRY_TYPE = "run_resume_settled";
+
+/**
+ * 每轮运行**开始**时写进会话的自定义条目（同样不进模型上下文、界面不显示）：`{ at }`。
+ *
+ * 它是"这一轮开了头"的正证。app 暴死（CLI 的 stdin 断开）时，上游的 shutdown 会把正在跑的
+ * 一轮**正常中止**并落一条 stopReason:"aborted" 的助手消息——和用户点停止长得一模一样，
+ * 唯一的差别是进程随即退出、收尾条目写不上（2026-11-30 实测：强杀 app server → 重开判定成
+ * "被你停止"、不自动续跑）。用户点停止、app 主动停 agent 都会写收尾条目。所以：
+ * 有开始条目、没收尾条目、末尾却是 aborted ⇒ 进程是被 shutdown 带走的 ⇒ crash。
+ */
+export const STARTED_ENTRY_TYPE = "run_resume_started";
 
 /** crash = 进程中途死掉（含 app 被关）；aborted = 用户点了停止；error = 模型请求最终失败。 */
 export type ResumeInterruptedKind = "crash" | "aborted" | "error";
