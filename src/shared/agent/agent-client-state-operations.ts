@@ -1,4 +1,5 @@
 import type { RuntimeClientAPI } from "./runtime-client-api";
+import { mergePendingUiRequests } from "./upstream-backend/upstream-ui";
 
 import { createLogger } from "../lib/logger";
 import type { ExtensionUIRequestEvent } from "../modules/agent";
@@ -107,7 +108,11 @@ export async function getStateOperation<TManaged extends ManagedClientLike>(opti
       messageCount: Number(state.messageCount ?? 0),
       streamingMessage,
       activeToolExecutions: managed.info?.activeToolExecutions ?? [],
-      pendingUIRequests: stateWithStreaming.pendingUIRequests ?? [],
+      // 上游 state 只报它自己的原生对话框；桥来源的（askUserQuestion / 权限确认）合并进来
+      pendingUIRequests: mergePendingUiRequests(
+        stateWithStreaming.pendingUIRequests,
+        managed.client,
+      ),
     };
   } catch (err: unknown) {
     const msg = errorMessage(err);

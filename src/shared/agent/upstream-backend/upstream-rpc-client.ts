@@ -31,6 +31,7 @@ import type {
   AppAgentEvent,
   Channel,
   CompactionResult,
+  ExtensionUIRequestEvent,
   ImageContent,
   ModelInfo,
   RpcSessionState,
@@ -1362,6 +1363,14 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
    */
   respondUI(requestId: string, response: Record<string, unknown>): void {
     this.uiChannel.respondUI(requestId, response);
+  }
+
+  /**
+   * 桥来源（fork 机制：askUserQuestion / 权限确认）还没解决的交互式请求。上游
+   * `get_state` 的 pendingUIRequests 里没有它们，getState 组装时合并进去。
+   */
+  getPendingBridgeUiRequests(): ExtensionUIRequestEvent[] {
+    return this.uiChannel.pendingBridgeRequests();
   }
 
   // ── fork-only 命令的上游还原（`__host` 控制通道 / 上游命令 / app 侧合成）──

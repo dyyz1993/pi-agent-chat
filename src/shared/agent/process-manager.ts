@@ -17,6 +17,7 @@ import {
   classifyContextFilePath,
   type ContextFileScope,
 } from "./context-file-scope";
+import { mergePendingUiRequests } from "./upstream-backend/upstream-ui";
 import { getPiAgentDir } from "../lib/pi-agent-paths";
 
 /** `agent.getContextFiles` 的一项：上下文文件 + 归属（全局 / 项目 / 上级目录） */
@@ -1317,7 +1318,11 @@ export class AgentProcessManager {
         messageCount: Number(state.messageCount ?? 0),
         streamingMessage: stateWithStreaming.streamingMessage,
         activeToolExecutions: stateWithStreaming.activeToolExecutions ?? [],
-        pendingUIRequests: stateWithStreaming.pendingUIRequests ?? [],
+        // 上游 state 只报它自己的原生对话框；桥来源的（askUserQuestion / 权限确认）合并进来
+        pendingUIRequests: mergePendingUiRequests(
+          stateWithStreaming.pendingUIRequests,
+          managed.client,
+        ),
       };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

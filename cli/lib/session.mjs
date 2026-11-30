@@ -78,11 +78,13 @@ export async function findSessionByIdPrefix(connection, projectPath, prefix) {
  * @param options.onEvent   (agentEvent, payload) => void   每个事件都会回调（调用方负责渲染）
  * @param options.onAction (action) => void                 applyEvent 产生的渲染动作
  * @param options.answerUi async (request) => response      交互请求的应答器；不传 = 全部取消
+ * @param options.deferUi  true = 不在这里应答也不取消：请求只经 onAction 冒出去，由别的通道
+ *                        （MCP 的 status + respond_ui）回答；收尾时也不等它们
  * @param options.timeoutMs 等待收尾的上限；超时抛 SessionError(code=timeout)，**不**中止会话
  * @param options.signal    AbortSignal：中止等待（不发 abort；要停用 stopRun）
  *
  * 断线：server 没有事件重放，断线期间可能漏掉 agent_settled。重连后问一次 getState：
- *   不在跑 → 按收尾处理（notes 里记一笔）；未决的 UI 请求重新拿出来应答。
+ *   不在跑 → 按收尾处理（notes 里记一笔）；未决的 UI 请求重新拿出来应答（deferUi 时不拿）。
  *   重连失败 → 抛 SessionError(code=disconnected)。
  */
 export async function sendAndWait(
@@ -94,6 +96,7 @@ export async function sendAndWait(
     onEvent,
     onAction,
     answerUi,
+    deferUi = false,
     timeoutMs = 10 * 60_000,
     signal,
     log = () => {},
@@ -120,7 +123,7 @@ export async function sendAndWait(
   const handleActions = (actions) => {
     for (const action of actions) {
       onAction?.(action);
-      if (action.kind === "ui_request" && isInteractive(action.request)) {
+      if (!deferUi && action.kind === "ui_request" && isInteractive(action.request)) {
         queueAnswer(action.request);
       }
     }
@@ -147,11 +150,11 @@ export async function sendAndWait(
   unwatch = watchConnection(connection, sessionId, {
     onReconnected: async () => {
       if (done) return;
-      // 断线期间漏掉的未决请求：重新拿出来问
+      // 断线期间漏掉的未决请求：重新拿出来问（deferUi 时只冒出去，由别的通道回答）
       try {
         for (const request of await fetchPendingUiRequests(connection, sessionId)) {
           if (done) return;
-          acc.uiRequests.push(request.id);
+          if (!acc.uiRequests.includes(request.id)) acc.uiRequests.push(request.id);
           handleActions([{ kind: "ui_request", request }]);
         }
       } catch {

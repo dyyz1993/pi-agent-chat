@@ -37,29 +37,54 @@ export type UiRequestSource = "stdout" | "bridge";
 
 const UI_RESOLVE_REASONS: ReadonlySet<string> = new Set(["responded", "timeout", "aborted"]);
 
+/** 需要人回答的 UI 请求；notify / setStatus / setWidget / setTitle / set_editor_text 是单向的，不算未决 */
+const UI_INTERACTIVE_METHODS: ReadonlySet<string> = new Set([
+  "askUserQuestion",
+  "select",
+  "confirm",
+  "input",
+  "editor",
+]);
+
 /**
  * 未决 UI 请求的来源记账。同 id 重复登记按"先登记者为准"（两边 id 空间重叠时
  * 保持确定性，不互相覆盖）；解决/关闭时删除。
+ *
+ * 桥来源的交互式请求原文也留着：上游 `get_state` 的 `pendingUIRequests` 只认它自己的
+ * 原生对话框，fork 机制的 askUserQuestion / 权限确认（走 `__ui`）不在里面——不留的话
+ * 断线重连的客户端和 MCP 的 `status` 工具都看不到它们。解决 / 桥关闭 / CLI 退出时一起清，
+ * 数量天然有界（每个请求要么被回答要么在扩展侧超时）。
  */
 export class UpstreamUIRegistry {
   private sources = new Map<string, UiRequestSource>();
+  private bridgeRequests = new Map<string, ExtensionUIRequestEvent>();
 
-  noteRequest(id: string, source: UiRequestSource): void {
+  noteRequest(id: string, source: UiRequestSource, frame?: ExtensionUIRequestEvent): void {
     if (this.sources.has(id)) return;
     this.sources.set(id, source);
+    if (source === "bridge" && frame && UI_INTERACTIVE_METHODS.has(frame.method)) {
+      this.bridgeRequests.set(id, frame);
+    }
   }
 
   noteResolved(id: string): void {
     this.sources.delete(id);
+    this.bridgeRequests.delete(id);
   }
 
   sourceOf(id: string): UiRequestSource | undefined {
     return this.sources.get(id);
   }
 
+  /** 桥来源、还没解决的交互式请求（上游 state 里看不到的那部分）。 */
+  pendingBridgeRequests(): ExtensionUIRequestEvent[] {
+    return [...this.bridgeRequests.values()];
+  }
+
   /** CLI 退出：全部清空。 */
   reset(): void {
     this.sources.clear();
+    this.bridgeRequests.clear();
   }
 
   /** 桥关闭：只清桥来源（stdout 侧未决请求不受桥影响）。 */
@@ -67,12 +92,35 @@ export class UpstreamUIRegistry {
     for (const [id, source] of [...this.sources]) {
       if (source === "bridge") this.sources.delete(id);
     }
+    this.bridgeRequests.clear();
   }
 
   /** 诊断/测试用：未决请求数。 */
   get size(): number {
     return this.sources.size;
   }
+}
+
+/**
+ * `pendingUIRequests` = 上游 state 里的 + 桥来源的（按 id 去重，上游的在前面）。
+ * client 没有 `getPendingBridgeUiRequests`（ion 后端等）时只返回上游那部分。
+ */
+export function mergePendingUiRequests(
+  upstream: ExtensionUIRequestEvent[] | undefined,
+  client: unknown,
+): ExtensionUIRequestEvent[] {
+  const fromUpstream = Array.isArray(upstream) ? upstream : [];
+  const getter = (client as { getPendingBridgeUiRequests?: unknown } | null | undefined)
+    ?.getPendingBridgeUiRequests;
+  if (typeof getter !== "function") return fromUpstream;
+  const seen = new Set(fromUpstream.map((request) => request.id));
+  const merged = [...fromUpstream];
+  for (const request of getter.call(client) as ExtensionUIRequestEvent[]) {
+    if (seen.has(request.id)) continue;
+    seen.add(request.id);
+    merged.push(request);
+  }
+  return merged;
 }
 
 /** respondUI 的 I/O 面：写 stdin 与回桥（桥不存在时为 no-op）。 */
@@ -177,9 +225,15 @@ export class UpstreamUIChannel {
     frame: UiRequestEvent,
     source: UiRequestSource,
   ): ExtensionUIRequestEvent | null {
-    this.registry.noteRequest(frame.id, source);
+    // 桥来源的交互式请求留原文（上游 state 里看不到它们）；stdout 来源上游自己会报
+    this.registry.noteRequest(frame.id, source, source === "bridge" ? frame : undefined);
     // 字段不变透传（谓词已按契约 method 全集校验）
     return frame;
+  }
+
+  /** 桥来源、还没解决的交互式请求（合并进 getState 的 pendingUIRequests）。 */
+  pendingBridgeRequests(): ExtensionUIRequestEvent[] {
+    return this.registry.pendingBridgeRequests();
   }
 
   /**

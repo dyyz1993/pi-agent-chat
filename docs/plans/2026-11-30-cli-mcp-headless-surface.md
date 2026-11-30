@@ -1,6 +1,6 @@
 # CLI / MCP 无头接入面：把整套架构的功能暴露给终端与外部 Agent
 
-> 状态：**P0 已实现并合并（2026-11-30，PR #214）；P1 的 server 侧已实现（coordinator WS RPC），MCP server 未开始**。本文 2026-11-30 基于对 master `8363a002` 的两轮代码调研写成（前端→RPC 映射盘点 + 上游 1.7.0 能力盘点，全部结论带文件出处）。本文是施工图：功能清单、分期、每期测试与验收标准都在，实现者不需要重新调研；实现进度见 §7。
+> 状态：**P0 已实现并合并（2026-11-30，PR #214）；P1 的 server 侧已实现并合并（coordinator WS RPC，PR #215 → master `a90bdee1`）；P1 的 MCP server 已实现（本 PR）**。本文 2026-11-30 基于对 master `8363a002` 的两轮代码调研写成（前端→RPC 映射盘点 + 上游 1.7.0 能力盘点，全部结论带文件出处）。本文是施工图：功能清单、分期、每期测试与验收标准都在，实现者不需要重新调研；实现进度见 §7。
 >
 > 用户原话（2026-11-30）："所有的功能都能够通过 CLI 去实现哦，或者 MCP 都可以。这样的话，有时候不太方便做 UI 去对话的话，可以通过 MCP 呀，或者是 CLI 去对话。" —— 目标：**不打开 UI，也能用上整个架构（同一个大脑、同一份会话、同一套扩展）**。
 
@@ -344,9 +344,18 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 - **偏离 / 补充的决定**：① 鉴权失败的判定改成"WS 连不上后再发一次 HTTP GET"（Node 自带 WebSocket 的 401 文案没有状态码，§3.1 原设想按文案判不出来）；② 一次性模式退出前 `agent.stop`（照 §3.1），REPL 的 `/quit`、Ctrl-D 同样；③ 结果行带 `sessionId` / `sessionPath`（脚本接 `--session` 要用，原设计没写）；④ `--max-turns` 定义为"助手发工具调用的轮数"上限，`--quiet` 只输出最终回答，`PI_CHAT_RUN_TIMEOUT` 可调等收尾上限（原设计没写）；⑤ TOKEN_USERS 下 server 对别人的会话是 **Forbidden**（`scanSessions` 仍列得出），CLI 翻成"无权使用会话"退出 2——不是"看不见"。
 - **没做**：REPL 富渲染（diff / 图片 / mermaid）、npm 全局发包、装到部署机（§3.4 P2）。§6 的三个开放问题仍待用户（远程 server 是否开放使用 / MCP 只读模式 / delegate 入参）。
 
-### P1（server 侧）— `coordinator.*` WS RPC（2026-11-30）
+### P1（server 侧）— `coordinator.*` WS RPC（2026-11-30，PR #215 → master `a90bdee1`；CI 六项绿，全量 5963 用例过）
 
 - **交付**：`coordinator.delegate` / `delegate_send` / `delegate_status` / `delegate_list` 有了 handler（`src/shared/handlers/coordinator.ts` → `src/shared/agent/coordinator-rpc.ts` → channel `coordinator`）。这四个名字原本只在 `src/shared/modules/coordinator.ts` 里有声明、没进 `RPCMethods` 也没有 handler（调用必 `Method not found`）；现在声明改了形状：`sessionId` = **发起委派的父会话**（与 agent.\* 一致，多用户部署的归属闸门就是按 `params.sessionId` 查的），子会话叫 `targetSessionId`；`delegate` 多了 `timeoutMs`。channel 现有 9 个方法一个没改。死方法 `agent.replayHoldEvents` 已删（复核过：代码里只剩声明，其余是历史文档和注释）。
 - **测试**：单测 9 个（`test/unit/server/coordinator-rpc.test.ts`：转发的方法名 / 参数、`agent` 优先于 `agentName`、剥 `invokeId`、扩展的失败回包翻成抛错）；集成 5 个（`test/integration/server/coordinator-rpc.test.ts`，隔离真 server × 假模型）：无头创建委派 → `coordinator.session_created` 事件到达 → 子会话在 `delegate_list` / `delegate_status` 里 → `delegate_send` 送达 → TOKEN_USERS 下 bob 借 alice 的会话发委派是 403、自己的可以。
 - **实测到的行为 / 偏离**：① 扩展的 `session_delegate` 失败时不抛、回 `{sessionId:"error-…", error}`——RPC 把它翻成抛错，不把失败伪装成结果；② 父会话的 agent 没起时 `callChannel` 会把它拉起来（`ensureManagedClient`），委派照常成功，不需要先 `agent.start`；③ 委派子会话的 id 是 `sess_coord_*`；④ `worktree` 没有暴露：工具的 worktree 是在 CLI 进程的 `execute` 里建的，RPC 走 channel handler 不经过那段——§6 开放问题 3 仍待用户；⑤ 其余五个声明（`delegate_stop / remove / clear_stopped / fork / sync`）仍只有声明没 handler，没在本次范围内。
 - **顺手**：假模型抽成 `test/helpers/mock-model.ts`，CLI 集成测试和 server 侧集成测试共用一份。
+
+### P1（MCP）— `cli/mcp-server.mjs`（2026-11-30，本 PR）
+
+- **交付**：stdio 上的 MCP 服务端，16 个工具（`cli/lib/mcp-tools.mjs`），每个是 app server WS RPC 的薄封装；`bun run mcp` = `node cli/mcp-server.mjs`。协议用 `@modelcontextprotocol/sdk` 的低层 `Server`（JSON Schema 直接当 inputSchema，不在自己的代码里 import zod）。配置示例、语义、坑见 `AGENTS.md`「MCP 服务端」。
+- **工具数 16 的来历**：§3.2 的表写"≤ 16"但展开是 17 个名字（`resume_status` / `resume_continue` 各算一个）；按"一个功能域一个工具"把这两个并成一个 `resume {sessionId, continue?}`，正好 16。
+- **测试**：单测 27 个（`test/unit/mcp/`：工具清单 / schema 快照、必填校验、`send` 阻塞 / 排队 / 同会话串行且失败不传染 / 超时不中止、未决请求不自动应答、agent 没在跑时的启动与有界记忆、各工具映射；stdio JSON-RPC 用注入流 + 假连接走真 SDK）；集成 6 个（`test/integration/mcp/mcp-server-live.test.ts`，spawn 真进程 × 隔离真 server × 假模型）：initialize → tools/list 16 个 → session_create → send（工具调用 + 最终回答）→ status / messages；§4.2 的 5~7 都覆盖（外部 Agent 先 `status` 看到未决提问再 `respond_ui`、阻塞中的 `send` 随之收尾；错 token 每个调用 isError 且点名 `PI_CHAT_TOKEN`、`tools/list` 仍可用；TOKEN_USERS 下 bob 借 alice 的会话发任务 → `code:403`、管理员可以）；token 不出现在 stderr 和任何结果里。
+- **偏离 / 补充的决定**：① `abort` 用 `agent.abort`（中止本轮、会话保留）而不是表里写的 `agent.stop`（那是杀进程）；② `send` 里权限 / 提问请求不自动应答也不自动取消（新增 `sendAndWait({deferUi:true})`），否则外部 Agent 还没来得及 `status` 请求就已被取消；③ 403 透传：rpc-core 把 server 的错误码丢了，`PiConnection.call` 按归属闸门的固定文案把 `code=403` 补回去；④ 依赖钉在锁文件里本来就有的 `@modelcontextprotocol/sdk@1.29.0`（它原本是别的包的间接依赖）——先试过 `bun add` 最新版 1.32.2，连带把顶层 zod / ajv / iconv-lite 的提升位置全改了，回退成同版本零漂移；即便如此 `bun add` 仍重排了那四个包的提升位置（仓库里没人直接 import 它们，上游 pi 也不用 zod，CI 全量过了）。
+- **server 侧配套（实测才发现的缺口）**：`agent.getState().pendingUIRequests` 原本只有上游原生对话框——askUserQuestion / 权限确认走 `__ui` 桥，不在里面，MCP 的 `status` 永远看不到（第一轮集成测试红的根因）。现在 `UpstreamUIRegistry` 留桥来源交互式请求的原文，两处 getState 组装用 `mergePendingUiRequests` 合并（`test/unit/agent/upstream-ui-pending.test.ts`）。前端重连恢复和 CLI 的 `fetchPendingUiRequests` 顺带受益。
+- **没做 / 待用户**：M1（配进真实外部 Agent 走通）、M2（权限请求在外部 Agent 对话里应答）的人工验收；§6 开放问题 1（远程 server 是否开放使用）、2（MCP 只读模式）仍待用户；MCP resources / prompts、npm 发包、装到部署机（§3.4 P2）。
