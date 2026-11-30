@@ -72,7 +72,8 @@
     "test:list": "bash run-tests.sh list",
     "verify:worktree-stack": "bun tools/verify-worktree-stack-orchestration.ts",
     "test:failed": "bash run-tests.sh failed",
-    "chat": "node cli/pi-chat.mjs"
+    "chat": "node cli/pi-chat.mjs",
+    "mcp": "node cli/mcp-server.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.26",
@@ -113,6 +114,7 @@
     "@commitlint/cli": "^20.5.3",
     "@commitlint/config-conventional": "^20.5.3",
     "@eslint/js": "^9.0.0",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@playwright/test": "^1.52.0",
     "@tailwindcss/typography": "^0.5.19",
     "@testing-library/jest-dom": "^6.9.1",

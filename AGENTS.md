@@ -536,6 +536,28 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 - **行为**：扩展的 `session_delegate` 失败时不抛、回 `{sessionId:"error-…", error}`，RPC 把它翻成抛错（不把失败伪装成结果）；桥回包的 `invokeId` 剥掉再返回；父会话的 agent 没起时 `callChannel` 会经 `ensureManagedClient` 把它拉起来，委派照常成功；委派子会话 id 形如 `sess_coord_*`；工具的 `worktree` 没暴露（它在 CLI 进程的 `execute` 里建，channel handler 不经过那段）。其余五个声明（`delegate_stop / remove / clear_stopped / fork / sync`）仍只有声明没 handler——别当它们能用。死方法 `agent.replayHoldEvents` 已删。
 - **测试**：`test/unit/server/coordinator-rpc.test.ts`（转发 / 回包整理）、`test/integration/server/coordinator-rpc.test.ts`（隔离真 server：创建 → `coordinator.session_created` → list / status / send、agent 未起时自动拉起、TOKEN_USERS 403）。改委派 RPC 的参数或回包形状时同步这两处和 `docs/architecture/pi-expert.md`（全局 pi-expert 从它安装）。
 
+### MCP 服务端（`cli/mcp-server.mjs`，2026-11-30 新增，P1）
+
+`node cli/mcp-server.mjs`（= `bun run mcp`）把 app 当成外部 Agent（Claude Code / Codex / Cursor…）的工具：stdio 上的 MCP JSON-RPC，16 个工具（`cli/lib/mcp-tools.mjs`：会话 `sessions_list / session_create / messages / status`，对话 `send / steer / abort / compact / models / set_model / resume`，审批 `respond_ui / review_pending / review_approve / review_reject / snapshot_rollback`），每个都是 app server WS RPC 的薄封装（和网页 / CLI 同一套 RPC）。协议用 `@modelcontextprotocol/sdk` 的低层 `Server` + `StdioServerTransport`（唯一新增的 npm 依赖，devDependencies，钉在锁文件里本来就有的 1.29.0——它原本是别的包的间接依赖；别升，升了会连带重排 zod / ajv 的提升位置）。配置写在外部 Agent 自己的 MCP 配置里：
+
+```json
+{
+  "mcpServers": {
+    "pi-agent-chat": {
+      "command": "node",
+      "args": ["/abs/path/pi-agent-chat/cli/mcp-server.mjs"],
+      "env": { "PI_CHAT_URL": "ws://127.0.0.1:3100", "PI_CHAT_TOKEN": "<AUTH_TOKEN>" }
+    }
+  }
+}
+```
+
+- **语义**：`send` 默认阻塞到收尾（`{answer, toolCalls, usage}`；同会话的多个 `send` 串行排队），`waitForSettled=false` 立即返回 `queued`；超时**不中止**会话，返回 `status:"running"` 让外部 Agent 用 `status` / `messages` 轮询。权限 / 提问请求在 `send` 里**不自动应答也不自动取消**（`sendAndWait` 的 `deferUi`）：外部 Agent 用 `status` 的 `pendingUIRequests` 看到、用 `respond_ui` 回答，`send` 随之收尾。结果 = `content[0].text`（JSON）+ 同内容的 `structuredContent`；错误 = `isError:true` + `structuredContent {ok:false, error, code}`（`ToolError` 的 code / 连接错误的 code / 403）。
+- **连接**：惰性——第一个工具调用才连；连不上（含错 token）时 `tools/list` 照常、每个调用返回点名 `PI_CHAT_TOKEN` 的 isError。stdout 是协议通道，日志只写 stderr。
+- **server 侧配套改动**：`agent.getState().pendingUIRequests` 现在包含**桥来源**（fork 机制）的交互式请求——上游 `get_state` 只报它自己的原生对话框，askUserQuestion / 权限确认走 `__ui` 桥原本不在里面（`src/shared/agent/upstream-backend/upstream-ui.ts` 的 `UpstreamUIRegistry` 留原文，`mergePendingUiRequests` 在两处 getState 组装里合并）。前端重连恢复和 CLI 的 `fetchPendingUiRequests` 也因此看得到它们了。
+- **rpc-core 的坑**：它把 server 回的错误码丢了（只留 message）；`PiConnection.call` 按归属闸门的固定文案 `Forbidden:` 把 `code = 403` 补回去，MCP / CLI 才能区分"无权"和普通失败。
+- **测试**：`test/unit/mcp/`（工具清单快照、必填校验、阻塞 / 排队 / 串行 / 超时、各工具映射；stdio JSON-RPC 用注入的流 + 假连接）、`test/integration/mcp/mcp-server-live.test.ts`（spawn 真进程 × 隔离真 server × 假模型：initialize → tools/list 16 个 → session_create → send → status / messages；status + respond_ui 应答阻塞中的 send；错 token；TOKEN_USERS 403；token 不出现在 stderr / 结果里）、`test/unit/agent/upstream-ui-pending.test.ts`（桥请求记账与合并）。改工具面时同步这三处和本节。
+
 ### 中断后续跑（run-resume，2026-11-30 新增）
 
 一轮运行没正常收尾时，会话上下文是完整的（之前跑过的工具结果都在），可以在它上面再拉起一轮而不用重发用户消息。三种中断：`crash`（CLI / app 进程中途死掉）、`aborted`（用户点停止）、`error`（模型请求重试用尽后失败）。它在上游后端补上了 fork 时代 `agent.continue()` 的缺口。

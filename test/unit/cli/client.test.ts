@@ -342,7 +342,7 @@ describe("PiConnection.call", () => {
     connection.close();
   });
 
-  it("server errors surface as rejections with the server's message", async () => {
+  it("server errors surface as rejections with the server's message; the ownership gate's 403 gets its code back", async () => {
     const connection = makeConnection();
     await connection.connect();
     const srv = server();
@@ -354,6 +354,20 @@ describe("PiConnection.call", () => {
       "Session not found",
     );
     await assertion;
+
+    // rpc-core 只保留 message："Forbidden: …" 按文案补回 code = 403（归属闸门的拒绝），别的错误不动
+    const forbidden = connection.call("agent.getState", { sessionId: "s1" }).then(
+      () => {
+        throw new Error("should have failed");
+      },
+      (e: Error & { code?: number }) => e,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const frames = srv.transport.sent.filter((m) => m.type === "request");
+    srv.reject(frames.at(-1)!.id as string, "Forbidden: session belongs to another user");
+    const error = await forbidden;
+    expect(error.message).toBe("Forbidden: session belongs to another user");
+    expect(error.code).toBe(403);
     connection.close();
   });
 });

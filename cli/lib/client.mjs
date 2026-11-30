@@ -262,7 +262,13 @@ export class PiConnection {
         new ConnectionError("未连接到 app server（正在重连？稍后再试）", { code: "not_connected" }),
       );
     }
-    return this.client.call(method, params, options);
+    return this.client.call(method, params, options).catch((error) => {
+      // rpc-core 把 server 回的错误码丢了（只留 message）。归属闸门的拒绝文案是固定的
+      // "Forbidden: …"（ws-handler 回 403）：按文案把 code 补回去，调用方能区分"无权"和普通失败
+      if (error instanceof Error && error.code === undefined && /^Forbidden:/i.test(error.message))
+        error.code = 403;
+      throw error;
+    });
   }
 
   /** 等到已连接（重连期间调用会挂起直到连上或失败）。 */
@@ -351,4 +357,14 @@ export function findRepoRoot(start = import.meta.url) {
     dir = parent;
   }
   return process.cwd();
+}
+
+/** app 的版本号（仓库根 package.json 的 version）；拿不到给 "unknown"。 */
+export function readAppVersion(start = import.meta.url) {
+  try {
+    const pkg = JSON.parse(readFileSync(join(findRepoRoot(start), "package.json"), "utf8"));
+    return typeof pkg.version === "string" ? pkg.version : "unknown";
+  } catch {
+    return "unknown";
+  }
 }
