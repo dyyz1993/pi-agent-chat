@@ -147,6 +147,8 @@ describe("one-shot exit codes", () => {
       type: "result",
       outcome: "done",
       text: "Hello",
+      // answer = 最终回答，和 MCP 的 send 工具同名；text 保留给老脚本
+      answer: "Hello",
       sessionId: SESSION,
       sessionPath: SESSION_PATH,
     });

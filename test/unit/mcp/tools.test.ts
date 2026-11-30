@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   TOOL_NAMES,
   TOOLS,
+  buildResponseExample,
   createToolRuntime,
   publicToolList,
   validateArgs,
@@ -489,8 +490,79 @@ describe("other tools", () => {
           title: "Pick",
           permission: null,
           question: expect.arrayContaining(["1. Which?", "   a. A — a"]),
+          // 外部 Agent 靠这两样构造 respond_ui：结构化的问题 + 一份能直接用的回答示例
+          questions: [
+            {
+              id: "q",
+              header: "H",
+              question: "Which?",
+              multiSelect: false,
+              options: [
+                { label: "A", description: "a" },
+                { label: "B", description: "b" },
+              ],
+            },
+          ],
+          responseExample: { action: "responded", answers: { q: { selected: ["A"] } } },
         },
       ],
+    });
+  });
+
+  it("status describes a permission request the way an external agent needs it (structured + example = allow once)", async () => {
+    const connection = new FakeConnection()
+      .respond("agent.getStatus", () => ({ status: "streaming" }))
+      .respond("agent.getState", () => ({
+        isStreaming: true,
+        pendingUIRequests: [
+          {
+            id: "p1",
+            method: "askUserQuestion",
+            title: "Confirm command",
+            message: "Run command flagged for recursive rm?",
+            permissionMeta: {
+              type: "permission_runtime",
+              provider: "dangerous-command",
+              subject: "command.run",
+              metadata: { toolName: "bash", command: "rm -rf ./scratch-dir", patternId: "rm-rf" },
+            },
+            questions: [
+              {
+                id: "permission",
+                header: "Permission",
+                question: "Run command flagged for recursive rm?",
+                options: [{ label: "1. Allow once" }, { label: "2. Deny once" }],
+              },
+            ],
+          },
+        ],
+      }));
+    const result = await createToolRuntime(connection).call("status", { sessionId: SESSION });
+    const pending = result.pendingUIRequests[0];
+    expect(pending).toMatchObject({
+      id: "p1",
+      permission: "permission_runtime",
+      questions: [
+        { id: "permission", options: [{ label: "1. Allow once" }, { label: "2. Deny once" }] },
+      ],
+      responseExample: {
+        action: "responded",
+        answers: { permission: { selected: ["1. Allow once"] } },
+      },
+    });
+    expect(pending.question.join("\n")).toContain("rm -rf ./scratch-dir");
+    // 通知这类单向请求不进未决列表
+    expect(result.pendingUIRequests).toHaveLength(1);
+  });
+
+  it("buildResponseExample follows the upstream parser for each interactive method", () => {
+    expect(buildResponseExample({ method: "confirm" })).toEqual({ confirmed: true });
+    expect(buildResponseExample({ method: "select", options: ["a", "b"] })).toEqual({ value: "a" });
+    expect(buildResponseExample({ method: "input" })).toEqual({ value: "…" });
+    expect(buildResponseExample({ method: "editor" })).toEqual({ value: "…" });
+    expect(buildResponseExample({ method: "askUserQuestion", questions: [] })).toEqual({
+      action: "responded",
+      answers: {},
     });
   });
 

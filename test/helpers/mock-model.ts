@@ -7,9 +7,14 @@
  * 要在第一个 agent.start 之前调用（CLI 子进程启动时才读这些文件）。
  *
  * 路由按会话内容（不看请求顺序）：
- *   最后一条是 tool 结果 → 收尾文本；用户文本含 TOOLCALL → bash；含 ASKUSER → ask-user-question；
- *   SLOW:<n> → n 个慢 chunk（每个 100ms）；其它 → 短文本。
+ *   最后一条是 tool 结果 → 收尾文本；用户文本含 TOOLCALL → bash；含 DANGEROUS → 危险命令（触发权限审批）；
+ *   含 ASKUSER → ask-user-question；SLOW:<n> → n 个慢 chunk（每个 100ms）；其它 → 短文本。
  * bash 的参数要带 description：这个 app 的 bash 工具是 bash-ext 扩展给的，description 必填。
+ *
+ * 用户文本以 `ACCEPT:<场景>` 开头时改走脚本化场景（scriptedDecide）：给"外部 Agent"用——
+ * 外部 Agent（上游 pi 的 print 模式）经 MCP 调本 app 的工具，假模型按对话里已有的工具结果
+ * 决定下一步调哪个 MCP 工具，走完"列会话 → 建会话 → 发任务 → 回报"（M1）或
+ * "发任务 → status 看到权限请求 → respond_ui → 等收尾 → messages 取回答"（M2）。
  */
 import { rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -25,6 +30,12 @@ export interface MockModel {
   /** 每次模型请求的消息文本（按顺序；一条消息一项） */
   requests: string[][];
   close: () => Promise<void>;
+}
+
+export interface MockModelOptions {
+  slowChunkDelayMs?: number;
+  /** 脚本化场景里 session_create 用的项目目录（缺省 = 进程 cwd） */
+  projectPath?: string;
 }
 
 interface Message {
@@ -55,6 +66,9 @@ export function lastUserText(messages: Message[]): string {
   return textOf(lastUser?.content);
 }
 
+/** 触发真实权限审批的危险命令（dangerous-command provider 命中 rm -rf）；放行后也只是删一个不存在的目录 */
+export const DANGEROUS_COMMAND = "rm -rf ./scratch-dir";
+
 export function decide(messages: Message[]): Decision {
   const last = messages.at(-1);
   if (last?.role === "tool") return { kind: "text", text: FINAL_TEXT };
@@ -64,6 +78,13 @@ export function decide(messages: Message[]): Decision {
       kind: "tool",
       name: "bash",
       args: { command: "echo mock-tool-ran", description: "print a marker string" },
+    };
+  }
+  if (text.includes("DANGEROUS")) {
+    return {
+      kind: "tool",
+      name: "bash",
+      args: { command: DANGEROUS_COMMAND, description: "remove scratch directory" },
     };
   }
   if (text.includes("ASKUSER")) {
@@ -93,7 +114,198 @@ export function decide(messages: Message[]): Decision {
   return { kind: "text", text: HELLO_TEXT };
 }
 
-export async function startMockModel({ slowChunkDelayMs = 100 } = {}): Promise<MockModel> {
+// ── 脚本化场景（外部 Agent 经 MCP 调本 app）────────────────────────────────────
+
+const ACCEPT_PREFIX = "ACCEPT:";
+/** 上游 pi 把 MCP 工具命名为 mcp__<server>__<tool>，且 server 名里除字母 / 数字 / _ 以外的字符都换成 _ */
+export const MCP_SERVER_NAME = "pi-agent-chat";
+export const MCP_TOOL_PREFIX = `mcp__${MCP_SERVER_NAME.replace(/[^a-zA-Z0-9_]/g, "_")}__`;
+/** 轮询类步骤（status）最多调这么多次，超过就报失败收尾，避免死循环 */
+const POLL_LIMIT = 200;
+/** "Tool … not found"（MCP server 还没连上）最多重试这么多次，每次之间隔 NOT_FOUND_RETRY_DELAY_MS */
+const NOT_FOUND_RETRY_LIMIT = 40;
+const NOT_FOUND_RETRY_DELAY_MS = 250;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+interface ToolOutcome {
+  name: string;
+  text: string;
+  /** 当时调用的参数（"Tool not found" 重试时原样再发） */
+  args: Record<string, unknown>;
+}
+
+/** 对话里的工具结果（按 tool_call_id 回查工具名和参数） */
+function toolOutcomes(messages: Message[]): ToolOutcome[] {
+  const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
+  for (const message of messages) {
+    const toolCalls = (
+      message as {
+        tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
+      }
+    ).tool_calls;
+    for (const call of toolCalls ?? []) {
+      if (!call.id || !call.function?.name) continue;
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(call.function.arguments ?? "{}") as Record<string, unknown>;
+      } catch {
+        /* 参数不是 JSON 就按空参数重试 */
+      }
+      calls.set(call.id, { name: call.function.name, args });
+    }
+  }
+  return messages
+    .filter((m) => m.role === "tool")
+    .map((m) => {
+      const call = calls.get((m as { tool_call_id?: string }).tool_call_id ?? "");
+      return {
+        name: call?.name ?? "",
+        text: textOf(m.content),
+        args: call?.args ?? {},
+      };
+    });
+}
+
+/** 工具结果文本 → 对象；不是 JSON（isError 的报错文案等）时给 { __raw }，场景据此报失败 */
+function parseToolJson(text: string): Record<string, unknown> {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const value = JSON.parse(text.slice(start, end + 1)) as unknown;
+      if (value && typeof value === "object" && !Array.isArray(value))
+        return value as Record<string, unknown>;
+    } catch {
+      /* 落到下面按原文返回 */
+    }
+  }
+  return { __raw: text.slice(0, 300) };
+}
+
+/**
+ * 场景决策（无状态：只看对话里已有的工具结果）。
+ *   M1：sessions_list → session_create → send(TOOLCALL) → 回报 "ACCEPT-M1-DONE …"
+ *   M2：session_create → send(DANGEROUS, 不等待) → status（轮询到有未决请求）→ respond_ui（照 responseExample）
+ *       → status（轮询到不在跑）→ messages → 回报 "ACCEPT-M2-DONE …"
+ * 任一工具报错（结果不是 JSON）→ 以 "ACCEPT-<场景>-FAIL …" 收尾。
+ */
+export function scriptedDecide(
+  messages: Message[],
+  scenario: string,
+  projectPath: string,
+): Decision {
+  const outcomes = toolOutcomes(messages);
+  const mcp = (name: string) => MCP_TOOL_PREFIX + name;
+  const latest = (name: string) => {
+    const outcome = [...outcomes].reverse().find((o) => o.name === mcp(name));
+    return outcome ? parseToolJson(outcome.text) : null;
+  };
+  const calls = (name: string) => outcomes.filter((o) => o.name === mcp(name)).length;
+  const tool = (name: string, args: Record<string, unknown>): Decision => ({
+    kind: "tool",
+    name: mcp(name),
+    args,
+  });
+  const fail = (name: string, result: Record<string, unknown>) => ({
+    kind: "text" as const,
+    text: `ACCEPT-${scenario}-FAIL ${name}: ${String(result.__raw)}`,
+  });
+
+  // 上游 pi 的 print 模式：首个 prompt 可能早于 MCP server 连上，工具报 "Tool … not found"
+  // （交互模式里用户打字够慢，碰不到）。真的 Agent 会重试；这里原样再发同一个调用，有上限。
+  const lastOutcome = outcomes.at(-1);
+  if (lastOutcome && /^Tool .* not found/i.test(lastOutcome.text.trim())) {
+    const notFoundSoFar = outcomes.filter((o) => /^Tool .* not found/i.test(o.text.trim())).length;
+    if (notFoundSoFar < NOT_FOUND_RETRY_LIMIT) {
+      return { kind: "tool", name: lastOutcome.name, args: lastOutcome.args };
+    }
+    return {
+      kind: "text",
+      text: `ACCEPT-${scenario}-FAIL tool ${lastOutcome.name} still not found after ${notFoundSoFar} tries`,
+    };
+  }
+
+  if (scenario === "M1") {
+    const sessions = latest("sessions_list");
+    if (!sessions) return tool("sessions_list", {});
+    if (sessions.__raw !== undefined) return fail("sessions_list", sessions);
+    const created = latest("session_create");
+    if (!created) return tool("session_create", { projectPath });
+    if (created.__raw !== undefined) return fail("session_create", created);
+    const sent = latest("send");
+    if (!sent)
+      return tool("send", {
+        sessionId: created.sessionId,
+        content: "TOOLCALL please run the echo",
+      });
+    if (sent.__raw !== undefined) return fail("send", sent);
+    return {
+      kind: "text",
+      text: `ACCEPT-M1-DONE sessions=${String(sessions.total)} session=${String(created.sessionId)} outcome=${String(sent.outcome)} answer=${String(sent.answer)}`,
+    };
+  }
+
+  if (scenario === "M2") {
+    const created = latest("session_create");
+    if (!created) return tool("session_create", { projectPath });
+    if (created.__raw !== undefined) return fail("session_create", created);
+    const sessionId = String(created.sessionId);
+    const sent = latest("send");
+    if (!sent) {
+      return tool("send", {
+        sessionId,
+        content: "DANGEROUS please clean the scratch directory",
+        waitForSettled: false,
+      });
+    }
+    if (sent.__raw !== undefined) return fail("send", sent);
+    if (!latest("respond_ui")) {
+      const status = latest("status");
+      if (!status) return tool("status", { sessionId });
+      if (status.__raw !== undefined) return fail("status", status);
+      const pending =
+        (status.pendingUIRequests as Array<{ id: string; responseExample: unknown }>) ?? [];
+      if (pending.length === 0) {
+        if (calls("status") >= POLL_LIMIT)
+          return { kind: "text", text: "ACCEPT-M2-FAIL never saw a pending request" };
+        return tool("status", { sessionId });
+      }
+      return tool("respond_ui", {
+        sessionId,
+        requestId: pending[0].id,
+        response: pending[0].responseExample,
+      });
+    }
+    const responded = latest("respond_ui");
+    if (responded.__raw !== undefined) return fail("respond_ui", responded);
+    const history = latest("messages");
+    if (!history) {
+      const status = latest("status");
+      if (status && status.__raw === undefined && status.isStreaming === false) {
+        return tool("messages", { sessionId, limit: 50 });
+      }
+      if (calls("status") >= POLL_LIMIT)
+        return { kind: "text", text: "ACCEPT-M2-FAIL never went idle" };
+      return tool("status", { sessionId });
+    }
+    if (history.__raw !== undefined) return fail("messages", history);
+    const lastAssistant = [...(history.messages as Array<{ role: string; text?: string }>)]
+      .reverse()
+      .find((m) => m.role === "assistant" && typeof m.text === "string");
+    return {
+      kind: "text",
+      text: `ACCEPT-M2-DONE responded=${String(responded.ok)} queued=${String(sent.status)} answer=${lastAssistant?.text ?? ""}`,
+    };
+  }
+
+  return { kind: "text", text: `ACCEPT-UNKNOWN scenario ${scenario}` };
+}
+
+export async function startMockModel(options: MockModelOptions = {}): Promise<MockModel> {
+  const { slowChunkDelayMs = 100, projectPath = process.cwd() } = options;
   const requests: string[][] = [];
   let counter = 0;
   const server = createServer(async (req, res) => {
@@ -107,7 +319,18 @@ export async function startMockModel({ slowChunkDelayMs = 100 } = {}): Promise<M
     const parsed = JSON.parse(body) as { messages?: Message[]; model?: string };
     const messages = parsed.messages ?? [];
     requests.push(messages.map((m) => textOf(m.content)));
-    const decision = decide(messages);
+    const userText = lastUserText(messages);
+    // "Tool … not found" 重试之间留一点时间给 MCP server 连接（外部 pi 的 print 模式不等到它连上）
+    const lastText = textOf(messages.at(-1)?.content);
+    if (/^Tool .* not found/i.test(lastText.trim())) await sleep(NOT_FOUND_RETRY_DELAY_MS);
+    // 场景名是 ACCEPT: 后面的第一个词（"ACCEPT:M1 list the sessions…" → M1）
+    const decision = userText.startsWith(ACCEPT_PREFIX)
+      ? scriptedDecide(
+          messages,
+          userText.slice(ACCEPT_PREFIX.length).trim().split(/\s+/)[0],
+          projectPath,
+        )
+      : decide(messages);
 
     const id = `chatcmpl-mock-${++counter}`;
     const created = Math.floor(Date.now() / 1000);

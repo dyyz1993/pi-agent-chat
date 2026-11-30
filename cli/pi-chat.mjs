@@ -376,9 +376,11 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     process.on("SIGINT", onSigint);
     try {
       const summary = await run({ content: args.prompt });
-      // 结果行带上会话 id：脚本拿它接 --session 继续
+      // 结果行带上会话 id：脚本拿它接 --session 继续。
+      // answer 与 MCP 的 send 工具同名（= 最终回答）；text 保留，和老脚本兼容
       renderer.result({
         ...summary,
+        answer: summary.text,
         sessionId: session.sessionId,
         sessionPath: session.sessionPath,
       });

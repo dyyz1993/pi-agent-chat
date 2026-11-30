@@ -14,6 +14,7 @@ import {
   CANCEL_RESPONSE,
   formatRequest,
   isInteractive,
+  isPermissionAsk,
   parseAnswer,
   permissionLabel,
 } from "../../../cli/lib/ui-request.mjs";
@@ -195,6 +196,109 @@ describe("parseAnswer · askUserQuestion ({ action, answers })", () => {
     expect(parseAnswer(ask, "9a").error).toMatch(/没有第 9 题/);
     expect(parseAnswer(ask, "1z").error).toMatch(/没有选项 z/);
     expect(parseAnswer(ask, "1ab").error).toMatch(/只能选一个/);
+  });
+});
+
+describe("permission approvals (askUserQuestion + permission_runtime)", () => {
+  // permissions 扩展经 ask-permission.ts 发出的形状：单题 id=permission，选项标签自带编号
+  const permission = {
+    type: "extension_ui_request",
+    id: "p1",
+    method: "askUserQuestion",
+    title: "Confirm command",
+    message: "Run command flagged for recursive rm?",
+    permissionMeta: {
+      type: "permission_runtime",
+      provider: "dangerous-command",
+      subject: "command.run",
+      metadata: { toolName: "bash", command: "rm -rf ./scratch-dir", patternId: "rm-rf" },
+    },
+    questions: [
+      {
+        id: "permission",
+        header: "Permission",
+        question: "Run command flagged for recursive rm?",
+        options: [
+          { label: "1. Allow once" },
+          { label: "2. Always allow: Exact command" },
+          { label: "3. Deny once" },
+          { label: "4. Always deny: Exact command" },
+        ],
+      },
+    ],
+  };
+
+  it("isPermissionAsk only matches the runtime approval shape, not ordinary questions", () => {
+    expect(isPermissionAsk(permission)).toBe(true);
+    expect(isPermissionAsk({ ...permission, permissionMeta: undefined })).toBe(false);
+    expect(
+      isPermissionAsk({
+        ...permission,
+        questions: [permission.questions[0], permission.questions[0]],
+      }),
+    ).toBe(false);
+    expect(
+      isPermissionAsk({ method: "confirm", permissionMeta: { type: "permission_runtime" } }),
+    ).toBe(false);
+    expect(isPermissionAsk(undefined)).toBe(false);
+  });
+
+  it("renders the command first, then the numbered options, then a y/n prompt", () => {
+    const { lines, prompt } = formatRequest(permission);
+    expect(lines).toEqual([
+      "[权限] Confirm command",
+      "  rm -rf ./scratch-dir",
+      "Run command flagged for recursive rm?",
+      "  1. Allow once",
+      "  2. Always allow: Exact command",
+      "  3. Deny once",
+      "  4. Always deny: Exact command",
+    ]);
+    expect(prompt).toBe("y = 允许一次，n = 拒绝一次，或输入编号: ");
+  });
+
+  it("y → allow once, n → deny once, a number → that option; the label is sent back verbatim", () => {
+    expect(parseAnswer(permission, "y")).toEqual({
+      response: { action: "responded", answers: { permission: { selected: ["1. Allow once"] } } },
+    });
+    expect(parseAnswer(permission, "N")).toEqual({
+      response: { action: "responded", answers: { permission: { selected: ["3. Deny once"] } } },
+    });
+    expect(parseAnswer(permission, "2")).toEqual({
+      response: {
+        action: "responded",
+        answers: { permission: { selected: ["2. Always allow: Exact command"] } },
+      },
+    });
+    // 通用的 "题号+字母" 写法仍然可用；越界编号 / 取消有明确反馈
+    expect(parseAnswer(permission, "1c")).toEqual({
+      response: { action: "responded", answers: { permission: { selected: ["3. Deny once"] } } },
+    });
+    expect(parseAnswer(permission, "9").error).toMatch(/1~4/);
+    expect(parseAnswer(permission, "c")).toEqual({ response: { cancelled: true } });
+    expect(parseAnswer(permission, "")).toEqual({ response: { cancelled: true } });
+  });
+
+  it("falls back to the generic letter syntax when the labels are not the runtime's numbered ones", () => {
+    const plain = {
+      ...permission,
+      questions: [
+        {
+          id: "permission",
+          header: "Permission",
+          question: "ok?",
+          options: [{ label: "yes" }, { label: "no" }],
+        },
+      ],
+    };
+    // y 仍选第一个带 allow 字样的 → 没有 → 第一个选项；n 没有 "deny once" → 明确报错而不是乱选
+    expect(parseAnswer(plain, "1a")).toEqual({
+      response: { action: "responded", answers: { permission: { selected: ["yes"] } } },
+    });
+    expect(parseAnswer(plain, "n").error).toMatch(/没有「拒绝一次」/);
+    expect(parseAnswer(plain, "1")).toEqual({
+      response: { action: "responded", answers: { permission: { selected: ["yes"] } } },
+    });
   });
 });
 

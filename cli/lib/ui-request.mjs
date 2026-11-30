@@ -72,6 +72,60 @@ function describeSubject(request, max) {
 }
 
 /**
+ * 权限审批：permissions 扩展经 askUserQuestion 发出的那种——单题、permissionMeta.type === "permission_runtime"
+ * （见 extensions/_compat/permissions/ask-permission.ts）。选项标签自带编号（"1. Allow once" /
+ * "2. Always allow: Exact command" / "4. Deny once"…），扩展按 selected 里的完整标签匹配。
+ * 终端里按权限的样子渲染：先亮出要放行的东西（命令 / 路径），y / n 一下就能答。
+ */
+export function isPermissionAsk(request) {
+  return (
+    request?.method === "askUserQuestion" &&
+    request.permissionMeta?.type === "permission_runtime" &&
+    (request.questions?.length ?? 0) === 1
+  );
+}
+
+/** 权限请求要放行的对象：命令 / 路径 / 钩子命令（permissionMeta 是 PermissionRequest，细节在 metadata 里） */
+function permissionSubject(request, max) {
+  const meta = request.permissionMeta ?? {};
+  const detail = meta.metadata && typeof meta.metadata === "object" ? meta.metadata : {};
+  const text =
+    detail.command ??
+    detail.path ??
+    meta.command ??
+    meta.path ??
+    meta.hookCommand ??
+    meta.subject ??
+    "";
+  const flat = String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
+/** 权限审批的快捷应答：y = 允许一次，n = 拒绝一次，编号 = 第几个选项；认不出返回 null（交给通用解析） */
+function parsePermissionAnswer(request, raw) {
+  const question = request.questions[0];
+  const options = question.options ?? [];
+  const find = (pattern) => options.find((option) => pattern.test(String(option.label ?? "")));
+  let chosen;
+  if (/^(y|yes|是|允许|ok|好)$/i.test(raw)) {
+    // 运行时的标签是 "1. Allow once"；别的提供方没这个字样时，第一个选项就是"放行"
+    chosen = find(/^\d+\.\s*allow once\b/i) ?? find(/allow/i) ?? options[0];
+  } else if (/^(n|no|否|拒绝)$/i.test(raw)) {
+    chosen = find(/^\d+\.\s*deny once\b/i);
+    if (!chosen) return { error: "这个请求没有「拒绝一次」的选项，请输入编号" };
+  } else if (/^\d+$/.test(raw)) {
+    chosen = options[Number(raw) - 1];
+    if (!chosen) return { error: `请输入 1~${options.length} 的编号` };
+  }
+  if (!chosen) return null;
+  return {
+    response: { action: "responded", answers: { [question.id]: { selected: [chosen.label] } } },
+  };
+}
+
+/**
  * 把一个交互请求渲染成终端多行文本（不带 ANSI 颜色；颜色由 render.mjs 决定）。
  * 返回 { lines: string[], prompt: string }：lines 是问题正文，prompt 是最后给用户的提示行。
  */
@@ -107,6 +161,18 @@ export function formatRequest(request) {
     }
     case "askUserQuestion": {
       const questions = request.questions ?? [];
+      if (isPermissionAsk(request)) {
+        const [question] = questions;
+        lines.push(`[${label ?? "权限"}] ${request.title ?? "审批"}`);
+        const subject = permissionSubject(request, 400);
+        if (subject) lines.push(`  ${subject}`);
+        const why = request.message ?? question.question;
+        if (why && why !== request.title) lines.push(why);
+        for (const option of question.options ?? []) {
+          lines.push(`  ${option.label}${option.description ? ` — ${option.description}` : ""}`);
+        }
+        return { lines, prompt: "y = 允许一次，n = 拒绝一次，或输入编号: " };
+      }
       questions.forEach((question, index) => {
         lines.push(`${index + 1}. ${question.question}`);
         question.options.forEach((option, optionIndex) => {
@@ -133,6 +199,7 @@ function letter(index) {
  *   select: 编号（1 基）；多选用逗号分隔；空 → 报错
  *   input/editor: 整行作为 value；"c" 单独一行 → 取消
  *   askUserQuestion: 每题一项，形如 "1a" 或 "1a,2b"（题号+选项字母）；整行空 → 取消
+ *   权限审批（askUserQuestion + permission_runtime）: y = 允许一次，n = 拒绝一次，编号 = 第几个选项
  */
 export function parseAnswer(request, input) {
   const raw = String(input ?? "").trim();
@@ -142,6 +209,11 @@ export function parseAnswer(request, input) {
   }
   if (raw === "" && request.method === "askUserQuestion")
     return { response: { ...CANCEL_RESPONSE } };
+  if (isPermissionAsk(request)) {
+    const permission = parsePermissionAnswer(request, raw);
+    // 认不出（比如写成了 1a）就交给通用的 askUserQuestion 解析
+    if (permission) return permission;
+  }
   switch (request.method) {
     case "confirm": {
       const confirmed = /^(y|yes|是|允许|ok|好)$/i.test(raw);
