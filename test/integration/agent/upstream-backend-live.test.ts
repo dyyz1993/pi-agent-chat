@@ -303,6 +303,19 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream backend live（真实 CLI + mock 
     await expect(bad.start()).rejects.toThrow(/upstream pi CLI not found/);
   }, 30_000);
 
+  it("项目目录缺失时 start 在 spawn 之前就按普通错误拒绝（bun 的 spawn ENOENT 抓不住）", async () => {
+    const missingCwd = path.join(root, "gone-project");
+    const bad = new UpstreamRpcClient({
+      cliPath: UPSTREAM_CLI,
+      cwd: missingCwd,
+      env: isolatedCliEnv(root, agentDir),
+      readyTimeoutMs: 5_000,
+    });
+    await expect(bad.start()).rejects.toThrow(/project directory does not exist/);
+    // 没有进程被起出来
+    expect(bad.getProcessSnapshot().pid).toBeUndefined();
+  }, 30_000);
+
   it("rawSend：原始命令出口返回完整响应，未知命令返回 success:false 而不是抛错", async () => {
     const raw = (command: Record<string, unknown>) => client.rawSend(command as never);
     const ok = await raw({ type: "get_available_thinking_levels" });

@@ -51,8 +51,9 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 - Vite HMR 只覆盖 renderer 页面，不会刷新桌面主进程 bundle。凡是改到 `src/bun/**`、`src/shared/handlers/**`、`src/shared/modules/**`、`src/shared/register-all-handlers.ts`、`src/gateway/**`、`electrobun.config.ts`，或新增/修改桌面 IPC/RPC handler，都必须重建并重启桌面 app。
 - 稳定启动桌面端：
   1. 确认端口：`lsof -nP -iTCP:5173 -sTCP:LISTEN` 与 `lsof -nP -iTCP:3100 -sTCP:LISTEN`。
-  2. 若 `build/dev-macos-arm64/PiAgentChat-dev.app` 不存在，或改过任何桌面主进程/IPC/RPC 相关文件，先执行 `npx electrobun build --env=dev`。
-  3. 打开桌面端：`open -na build/dev-macos-arm64/PiAgentChat-dev.app`。
+  2. 若 `build/dev-macos-arm64/PiAgentChat-dev.app` 不存在，或改过任何桌面主进程/IPC/RPC 相关文件，先执行 `npx electrobun build --env=dev`（先 `bunx vite build`）。依赖重装后 electrobun 缓存的 CEF 会跟着没，它会去 GitHub 直连下 122 MB（本机极慢）：用代理 `curl -x http://192.168.0.4:7890` 下 `electrobun-cef-darwin-arm64.tar.gz`，解到 `node_modules/electrobun/dist-macos-arm64/`，它看到 `cef/` 就不再下。
+  3. 打开桌面端：`open -na /<绝对路径>/build/dev-macos-arm64/PiAgentChat-dev.app --env PATH="$PATH"`。两个坑（2026-11-30 实测）：`open -a` 只认绝对路径，相对路径报 "Unable to find application" 却返回 0；LaunchServices 起的 app 拿不到 shell 的 PATH（`launchctl getenv PATH` 为空），node 装在 nvm 里时 dev 包的 CLI 子进程起不来——所以要把 PATH 传进去（自包含包带 node，不需要）。
+  4. 主 checkout 的 `.env` 里有 `LOG_DIR=logs`（相对路径）：桌面 dev 包会按工作目录把日志写进 `Contents/MacOS/logs/<日期>.log`，排查桌面日志先看这里。
 - 如果桌面端黑屏、窗口不出现、菜单/剪贴板/窗口 resize 逻辑仍是旧的，先退出旧的 `PiAgentChat-dev` 进程，再重新执行 `npx electrobun build --env=dev && open -na build/dev-macos-arm64/PiAgentChat-dev.app`。
 - `npm run dev` / `electrobun dev --watch` 适合调 Electrobun 壳本身，但日常验证 renderer 最新效果时优先用上面的 “5173 + dev app” 流程，避免 watch 进程和现有 web/server 进程互相混淆。
 - 桌面 renderer 可通过 `PI_ELECTROBUN_RENDERER` 切换；默认 `cef`，用 `PI_ELECTROBUN_RENDERER=native` 显式回退。语音输入、第三方输入法或文本服务兼容性排查时，可用默认桌面构建验证 `cef` 行为，再用 `npm run build:desktop:native` 或 `npm run dev:desktop:native` 做 native 对照。
@@ -538,6 +539,11 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 - **边界**：app 自己停掉的（正常停止、闲置回收）不清理，后台进程照旧保留；异常死亡时该 CLI 起的所有东西（跑到一半的命令、后台进程、MCP / LSP 服务）一并清掉——管理它们的登记表随进程没了，留着也管不了。远程（remote-agent-child）与其它平台不清理。
 - **局限**：工具开始后约 50 ms 内就崩、或快照之后才自己另起会话的孙进程，可能漏掉。
 - **测试**：`test/unit/agent/cli-session.test.ts`、真进程 `test/integration/agent/cli-session-cleanup-live.test.ts`（真实上游 CLI + 假模型：命令跑到一半 SIGKILL CLI → 命令被清掉；graceful `stop()` → 上游自己收掉）。
+
+### 启动 CLI 前的校验与主进程兜底（2026-11-30 新增）
+
+- **cwd 不存在时不能交给 spawn**：bun 的 `spawn` 在这种情况下抛的是"抓不住"的异常——不进调用方的 `try/catch`、请求永远不回包（`spawn node ENOENT` 这条文案分不清"可执行文件找不到"和"工作目录不存在"）。会话目录被删后重开 app 就会走到这里：web server 有 `uncaughtException` 兜底，只是那个请求挂死；桌面主进程没有兜底，整个 app 直接退出。所以 `UpstreamRpcClient.start()` 在本地分支先校验目录存在，按普通错误拒绝；并给子进程挂了 `error` 监听（Node 下 spawn 失败是异步事件，没监听器就是未捕获异常）。回归：`test/integration/agent/start-missing-project-dir.test.ts`（隔离的真实 server：回错误 + 进程还在）。
+- **桌面主进程现在也有进程级兜底**（`src/bun/desktop-main.ts`，与 `server.ts` 一致）：未捕获异常 / 未处理的 rejection 只记日志，不退出。
 
 ## 数据持久化
 

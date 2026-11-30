@@ -368,6 +368,15 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
             `(set PI_CLI_PATH or install @earendil-works/pi-coding-agent)`,
         );
       }
+      // cwd 不存在时不能交给 spawn：bun 的 spawn 在这种情况下抛的是"抓不住"的异常——
+      // 不进调用方的 try/catch、请求永远不回包（2026-11-30 实测；web server 有 uncaughtException
+      // 兜底只是那个请求挂死，桌面主进程则直接退出）。会话目录被删后重开 app 就会走到这里，
+      // 所以先按普通错误拒绝。
+      if (!existsSync(this.clientOptions.cwd)) {
+        throw new Error(
+          `upstream backend: project directory does not exist: "${this.clientOptions.cwd}"`,
+        );
+      }
       // 与 fork 的 RpcClient 保持一致：用 PATH 上的 node 启动 CLI（app server 本身
       // 可能跑在 bun 上，process.execPath 不一定是 node），环境原样继承不覆盖
       // NODE_OPTIONS。第 4 根管道是 fd3 桥（子进程侧 fd 3，双工）。
@@ -427,6 +436,19 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     });
     child.stdin?.on("error", () => {
       // stdin 关闭后的写入由对应 pending 的 promise 报错
+    });
+    // Node 下 spawn 失败（可执行文件 / cwd 不存在）是异步的 'error' 事件：没有监听器就是
+    // 未捕获异常。记下来、关桥、让在飞的请求失败，而不是把宿主进程带走。
+    child.on("error", (err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      this.stderrTail = `${this.stderrTail}[spawn error] ${message}\n`.slice(-8000);
+      this.bridge?.close(`CLI failed to start (${message})`);
+      const error = new Error(`upstream backend: CLI failed to start: ${message}`);
+      for (const [, entry] of this.pending) {
+        clearTimeout(entry.timer);
+        entry.reject(error);
+      }
+      this.pending.clear();
     });
     child.on("exit", (code, signal) => {
       this.exited = true;

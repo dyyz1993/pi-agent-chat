@@ -82,6 +82,22 @@ configureLogDir(resolveDesktopLogDir());
 setLogSink(writeLogLine);
 const log = createLogger("server");
 
+// 与 server.ts 一致的进程级兜底：一个请求里的未捕获异常不能把整个桌面 app 带走。
+// 2026-11-30 实测：重开一个目录已被删除的会话，CLI 的 spawn 抛出抓不住的 ENOENT，主进程
+// 直接退出、窗口都没出（server.ts 有这层兜底，所以 web 端只是那个请求挂死）。
+process.on("uncaughtException", (err) => {
+  log.error("UNCAUGHT EXCEPTION — desktop staying alive", {
+    error: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+  });
+});
+process.on("unhandledRejection", (reason) => {
+  log.error("UNHANDLED REJECTION — desktop staying alive", {
+    reason: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+
 // bun 并行 GC 的崩溃缓解有没有到位（原因见 scripts/release/desktop-launch-env.mjs）：拿到崩溃报告时
 // 先看这行，没到位的崩溃和到位之后的崩溃不是一回事。
 const gcMarkersFromEnv = process.env.BUN_JSC_numberOfGCMarkers;
