@@ -59,29 +59,46 @@ export interface DelegateListResult {
   tasks: DelegatedTask[];
 }
 
+/**
+ * coordinator 的 WS RPC（无头接入面 P1，2026-11-30）：等价于模型调 `session_delegate*` 工具，
+ * 转到 CLI 进程里的 coordinator 扩展（channel `coordinator`，extensions/coordinator/handler.ts）。
+ * 四个方法都以 `sessionId` = **发起委派的父会话**为准（与 agent.* 一致；多用户部署的归属检查
+ * 也按 params.sessionId 做），委派出去的子会话叫 `targetSessionId`。未实现的五个只保留声明。
+ */
 export interface CoordinatorMethods {
   "coordinator.delegate": {
     params: {
+      sessionId: string;
       task: string;
       title?: string;
+      /** agent 优先于 agentName（后者是 UI/API 命名的兼容别名） */
       agent?: string;
       agentName?: string;
+      /** provider/modelId */
       model?: string;
       replyMode?: DelegateReplyMode;
+      /** 子会话的项目目录；缺省用父会话的 cwd */
       projectPath?: string;
+      /** 异步委派的超时（毫秒）；缺省 10 分钟 */
+      timeoutMs?: number;
     };
     result: DelegateCreateResult;
   };
   "coordinator.delegate_send": {
-    params: { targetSessionId: string; message: string; mode?: "followUp" | "steer" };
+    params: {
+      sessionId: string;
+      targetSessionId: string;
+      message: string;
+      mode?: "followUp" | "steer";
+    };
     result: DelegateSendResult;
   };
   "coordinator.delegate_status": {
-    params: { sessionId: string };
+    params: { sessionId: string; targetSessionId: string };
     result: DelegateStatusExt;
   };
   "coordinator.delegate_list": {
-    params: Record<string, never>;
+    params: { sessionId: string };
     result: DelegateListResult;
   };
   "coordinator.delegate_stop": {

@@ -16,7 +16,7 @@ import type { RulesMethods, RulesEvents } from "./modules/rules";
 import type { HooksMethods, HooksEvents } from "./modules/hooks";
 import type { SnapshotMethods } from "./modules/snapshot";
 import type { ChangeReviewMethods } from "./modules/change-review";
-import type { CoordinatorEvents } from "./modules/coordinator";
+import type { CoordinatorEvents, CoordinatorMethods } from "./modules/coordinator";
 import type { LoopSchedulerMethods, LoopSchedulerEvents } from "./modules/loop-scheduler";
 import type { GoalMethods, GoalEvents } from "./modules/goal";
 import type { UpdaterMethods } from "./modules/updater";
@@ -31,6 +31,7 @@ export interface RPCMethods
     ProjectMethods,
     SessionMethods,
     AgentMethods,
+    CoordinatorMethods,
     SubagentMethods,
     TodoMethods,
     BashMethods,

@@ -28,10 +28,6 @@ export interface AgentMethods {
     };
     result: { agentId: string; status: "started" | "already_running" };
   };
-  "agent.replayHoldEvents": {
-    params: { sessionId: string };
-    result: { replayed: number };
-  };
   "agent.send": {
     params: { sessionId: string; content: string; images?: ImageContent[] };
     result: { ok: boolean };

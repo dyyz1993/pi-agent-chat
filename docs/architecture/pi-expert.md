@@ -166,7 +166,7 @@ frontmatter 只用 `extensions/_host/agents.ts` 的 `KNOWN_FIELDS` 支持的字�
 ## 委派、Subagent、会话
 
 - `subagent`（`extensions/subagent-v2/`）：子任务执行，一次性独立任务。
-- `session_delegate*` / coordinator（`extensions/coordinator/`）：父会话感知的持久化委派索引，存父会话目录 `coordinator-tasks.json`；**不要按时间静默清理 stopped/completed/idle 任务**，只随用户/Agent 显式 `session_delegate_remove` / `session_delegate_clear_stopped`。
+- `session_delegate*` / coordinator（`extensions/coordinator/`）：父会话感知的持久化委派索引，存父会话目录 `coordinator-tasks.json`；**不要按时间静默清理 stopped/completed/idle 任务**，只随用户/Agent 显式 `session_delegate_remove` / `session_delegate_clear_stopped`。无头客户端（CLI / MCP）走 WS RPC `coordinator.delegate / delegate_send / delegate_status / delegate_list`（`sessionId` = 父会话、`targetSessionId` = 子会话；失败会抛错而不是回一个像结果的对象；`delegate_stop / remove / fork / sync` 只有声明没有 handler）。
 - 刷新/重连/重启后，用户可见运行态必须从后端/JSONL/权威 snapshot 恢复，不靠一次性前端事件。
 - 压缩/回滚注意：fork 的 materialization/compaction 语义已随 fork 卸载；上游有自己的压缩准备（`prepareCompaction` / `session_before_compact` 的 `preparation`）与自动压缩，`_multi-compaction` 扩展已迁入。`docs/architecture/session-context-and-compaction-flow.md` 保留为语义契约参考，树导航/回滚经 `__host` 的 `navigate_tree` 提供。
 
