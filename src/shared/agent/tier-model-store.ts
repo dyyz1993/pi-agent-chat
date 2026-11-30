@@ -1,9 +1,8 @@
 import { createReadStream, existsSync, readFileSync } from "fs";
-import { homedir } from "os";
-import * as path from "path";
 import * as readline from "readline";
 
 import { createLogger } from "../lib/logger";
+import { getAgentSettingsPath } from "../lib/pi-agent-paths";
 import {
   getSessionTierConfig,
   getTierModelDefaults,
@@ -74,15 +73,6 @@ function mappingsEqual(a: TierModelMapping, b: TierModelMapping): boolean {
 
 /** fork 时代导入每进程只尝试一次（导入后 app 配置有键，天然不再触发）。 */
 let globalImportAttempted = false;
-
-function getAgentSettingsPath(): string {
-  // 与 agent-runtime-config.getAgentSettingsPath 同语义：空白 PI_CODING_AGENT_DIR 回落默认目录
-  const trimmedAgentDir = process.env.PI_CODING_AGENT_DIR?.trim() ?? "";
-  if (trimmedAgentDir !== "") {
-    return path.join(trimmedAgentDir, "settings.json");
-  }
-  return path.join(homedir(), ".pi", "agent", "settings.json");
-}
 
 function readForkSettingsTierModels(): TierModelMapping | null {
   const settingsPath = getAgentSettingsPath();

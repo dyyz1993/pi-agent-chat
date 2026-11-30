@@ -6,9 +6,27 @@ export function expandTildePath(path: string): string {
   return path.replace(/^~(?=$|\/)/, homedir());
 }
 
+function defaultPiAgentDir(): string {
+  return join(homedir(), ".pi", "agent");
+}
+
 export function getPiAgentDir(): string {
   const agentDir = process.env.PI_CODING_AGENT_DIR;
-  return resolve(agentDir ? expandTildePath(agentDir) : join(homedir(), ".pi", "agent"));
+  return resolve(agentDir ? expandTildePath(agentDir) : defaultPiAgentDir());
+}
+
+/**
+ * 全局 settings.json 的位置。与 getPiAgentDir 同源，但 `PI_CODING_AGENT_DIR` 是空白字符串
+ * （trim 后为空）时回落默认目录——这是 settings 读取 / fork 时代 tier 导入一直保留的语义，
+ * 两处原来各写一份，这里收成唯一实现。
+ */
+export function getAgentSettingsPath(): string {
+  const trimmedAgentDir = process.env.PI_CODING_AGENT_DIR?.trim() ?? "";
+  if (trimmedAgentDir !== "") {
+    // 和原来两处一致：不做 ~ 展开、不 resolve（相对路径照旧相对当前目录）
+    return join(trimmedAgentDir, "settings.json");
+  }
+  return join(defaultPiAgentDir(), "settings.json");
 }
 
 export function getLegacyTrustStorePath(): string {
