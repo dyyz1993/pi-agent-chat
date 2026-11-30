@@ -614,7 +614,8 @@ export class LearningStore {
       serializeMemory(payload, { sourceSessionId: candidate.sourceSessionId }),
       "utf-8",
     );
-    await this.ensureMemoryEntrypoint();
+    // 刚写入的记忆必须进索引：强制重建，不走 mtime 捷径（两次写落在同一毫秒时它会误判"不用重建"）
+    await this.ensureMemoryEntrypoint({ force: true });
     return [
       fileRef(target, filename, "memory"),
       fileRef(join(memoryDir, MEMORY_ENTRYPOINT), MEMORY_ENTRYPOINT, "memory-index"),
@@ -722,16 +723,18 @@ export class LearningStore {
     return [fileRef(target, safeName, "skill")];
   }
 
-  private async ensureMemoryEntrypoint(): Promise<void> {
+  private async ensureMemoryEntrypoint(options?: { force?: boolean }): Promise<void> {
     await this.ensureScopedMemoryEntrypoint(
       this.paths.memoryDir,
       "Project Memory",
       (f) => this.isGlobalMemoryFile(f) === false,
+      options,
     );
     await this.ensureScopedMemoryEntrypoint(
       this.paths.globalMemoryDir,
       "Global Memory",
       (f) => this.isGlobalMemoryFile(f) === true,
+      options,
     );
   }
 
@@ -748,20 +751,27 @@ export class LearningStore {
     dir: string,
     heading: string,
     predicate: (file: LearningMemorySummary) => boolean,
+    options?: { force?: boolean },
   ): Promise<void> {
     const entrypoint = safeJoin(dir, MEMORY_ENTRYPOINT);
     const files = await this.listMemoryFiles();
     const activeFiles = files.filter((file) => file.state === "active" && predicate(file));
 
-    // Skip rebuild if entrypoint is newer than all active memory files in this scope
-    try {
-      const entryStat = await stat(entrypoint);
-      const newestMemory = activeFiles.reduce<number>((max, f) => Math.max(max, f.mtimeMs ?? 0), 0);
-      if (entryStat.mtimeMs >= newestMemory) {
-        return;
+    // Skip rebuild if entrypoint is newer than all active memory files in this scope.
+    // 刚写入文件后不走这条捷径：mtime 比较在时钟粒度内不可靠（见 applyMemoryCandidate）。
+    if (!options?.force) {
+      try {
+        const entryStat = await stat(entrypoint);
+        const newestMemory = activeFiles.reduce<number>(
+          (max, f) => Math.max(max, f.mtimeMs ?? 0),
+          0,
+        );
+        if (entryStat.mtimeMs >= newestMemory) {
+          return;
+        }
+      } catch {
+        // entrypoint doesn't exist yet → fall through and create
       }
-    } catch {
-      // entrypoint doesn't exist yet → fall through and create
     }
 
     const lines = [
