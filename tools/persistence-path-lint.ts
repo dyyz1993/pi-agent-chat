@@ -57,7 +57,12 @@ const SCANNER_SELF_PATHS = new Set([
 
 const CANONICAL_HELPER_FILES = new Set(["src/shared/lib/pi-agent-paths.ts"]);
 
-const NON_PERSISTENCE_JSON_FILES = new Set(["package.json", "tsconfig.json"]);
+// 仓库自己的清单 / 配置文件，不是落盘的用户状态（web-deps.package.json = 发版产物运行时依赖清单）
+const NON_PERSISTENCE_JSON_FILES = new Set([
+  "package.json",
+  "tsconfig.json",
+  "web-deps.package.json",
+]);
 
 export function extractPersistenceContract(agentsMarkdown: string): PersistenceContract {
   const persistenceSection = sliceBetween(

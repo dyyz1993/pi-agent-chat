@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "fs";
-import { homedir } from "os";
 import * as path from "path";
 
 import { getAppRoot } from "../lib/app-root";
 import { createLogger } from "../lib/logger";
+import { getAgentSettingsPath } from "../lib/pi-agent-paths";
 
 const log = createLogger("agent");
 
@@ -39,15 +39,6 @@ export const BUILTIN_INTERNAL_EXTENSION_NAMES: ReadonlySet<string> = new Set([
 
 interface ScanExtensionDirOptions {
   allowPrivateEntries?: ReadonlySet<string>;
-}
-
-function getAgentSettingsPath(): string {
-  // 保留原语义：空白字符串（trim 后为空）也要回落默认目录
-  const trimmedAgentDir = process.env.PI_CODING_AGENT_DIR?.trim() ?? "";
-  if (trimmedAgentDir !== "") {
-    return path.join(trimmedAgentDir, "settings.json");
-  }
-  return path.join(homedir(), ".pi", "agent", "settings.json");
 }
 
 function pathKeys(value: string): string[] {

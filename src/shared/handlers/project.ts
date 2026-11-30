@@ -4,9 +4,9 @@ import { createRegister } from "../rpc-schema";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { execFile, spawn } from "child_process";
 import { basename, join } from "path";
-import { homedir } from "os";
 import { promisify } from "util";
 import { createLogger } from "../lib/logger";
+import { PI_APP_CONFIG_DIR } from "../lib/app-paths";
 import {
   addRecentProject,
   listRecentProjects,
@@ -142,7 +142,9 @@ function runPiCli(
 }
 
 function createIsolatedPiConfigDir(): string {
-  const baseDir = join(homedir(), ".pi", "chat", ".quick-create");
+  // 隔离的 agent 目录放在 <PI_APP_CONFIG_DIR>/.quick-create 下（worktree 栈设了自己的 app 配置目录时
+  // 不再写进主检出的 ~/.pi/chat）
+  const baseDir = join(PI_APP_CONFIG_DIR, ".quick-create");
   mkdirSync(baseDir, { recursive: true });
   const tmpDir = mkdtempSync(join(baseDir, "run-"));
 

@@ -119,6 +119,12 @@
       "file": "src/shared/lib/worktree-stack-manifest.ts",
       "excerptIncludes": "manifest.json",
       "reason": "Existing local worktree stack manifest. Worktree state registry should be documented separately."
+    },
+    {
+      "ruleId": "undocumented-json-path",
+      "file": "src/shared/handlers/project.ts",
+      "excerptIncludes": "writeFileSync(join(tmpDir, \"mcp.json\")",
+      "reason": "Placeholder mcp.json written into a throwaway isolated agent dir (<PI_APP_CONFIG_DIR>/.quick-create/run-*), not a persisted user path."
     }
   ]
 }

@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { join, resolve } from "path";
-import { tmpdir } from "os";
+import { homedir, tmpdir } from "os";
 import {
   encodeProjectPath,
   expandTildePath,
+  getAgentSettingsPath,
   getLegacyMemoryProjectDir,
   getPiAgentDir,
   getProjectPathPermissionsPath,
@@ -38,6 +39,15 @@ describe("pi-agent-paths", () => {
     expect(getPiAgentDir()).toBe(resolve(agentDir));
     expect(getSessionsRoot()).toBe(join(resolve(agentDir), "sessions"));
     expect(getUserMemoryDir()).toBe(join(resolve(agentDir), "memory"));
+  });
+
+  it("resolves the global settings.json under PI_CODING_AGENT_DIR, blank values fall back", () => {
+    expect(getAgentSettingsPath()).toBe(join(agentDir, "settings.json"));
+    // 空白字符串也算没设（settings 读取 / fork 时代 tier 导入一直保留的语义）
+    process.env.PI_CODING_AGENT_DIR = "   ";
+    expect(getAgentSettingsPath()).toBe(join(homedir(), ".pi", "agent", "settings.json"));
+    delete process.env.PI_CODING_AGENT_DIR;
+    expect(getAgentSettingsPath()).toBe(join(homedir(), ".pi", "agent", "settings.json"));
   });
 
   it("keeps the existing session bucket key format", () => {
