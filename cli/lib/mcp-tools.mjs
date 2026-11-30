@@ -151,19 +151,58 @@ async function ensureAgent(connection, { sessionId, projectPath, sessionPath, kn
   await connection.call("agent.start", { sessionId, projectPath: project, sessionPath: path });
 }
 
+/** 可以直接当 respond_ui 的 response 用的一份示例（外部 Agent 照着改） */
+export function buildResponseExample(request) {
+  switch (request.method) {
+    case "askUserQuestion": {
+      const question = request.questions?.[0];
+      const option = question?.options?.[0];
+      if (!question || !option) return { action: "responded", answers: {} };
+      return { action: "responded", answers: { [question.id]: { selected: [option.label] } } };
+    }
+    case "confirm":
+      return { confirmed: true };
+    case "select":
+      return { value: request.options?.[0] ?? "" };
+    default:
+      return { value: "…" };
+  }
+}
+
+/** 未决请求给外部 Agent 看的形状：人读的渲染 + 结构化的问题 + 回答示例 */
+export function describePendingRequest(request) {
+  const described = {
+    id: request.id,
+    method: request.method,
+    title: request.title ?? null,
+    permission: request.permissionMeta?.type ?? null,
+    question: formatRequest(request).lines,
+    responseExample: buildResponseExample(request),
+  };
+  if (request.method === "askUserQuestion") {
+    described.questions = (request.questions ?? []).map((question) => ({
+      id: question.id,
+      header: question.header ?? null,
+      question: question.question,
+      multiSelect: question.multiSelect === true,
+      options: (question.options ?? []).map((option) => ({
+        label: option.label,
+        description: option.description ?? null,
+      })),
+    }));
+  }
+  return described;
+}
+
 async function statusOf(connection, sessionId) {
   const [status, state, queue] = await Promise.all([
     connection.call("agent.getStatus", { sessionId }),
     stateOrNull(connection.call("agent.getState", { sessionId })),
     connection.call("agent.getQueue", { sessionId }).catch(() => null),
   ]);
-  const pending = (state?.pendingUIRequests ?? []).filter(isInteractive).map((request) => ({
-    id: request.id,
-    method: request.method,
-    title: request.title ?? null,
-    permission: request.permissionMeta?.type ?? null,
-    question: formatRequest(request).lines,
-  }));
+  const pending = (state?.pendingUIRequests ?? [])
+    .filter(isInteractive)
+    .map(describePendingRequest);
   return {
     sessionId,
     status: status?.status ?? "unknown",

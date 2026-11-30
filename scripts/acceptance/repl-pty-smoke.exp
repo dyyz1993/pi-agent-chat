@@ -1,0 +1,139 @@
+#!/usr/bin/expect -f
+#
+# 代验收 C1~C3（施工图 §4.1）：在真 pty 里驱动 pi-chat 的 REPL。
+# 由 scripts/acceptance/run-repl-pty-smoke.ts 起（隔离 server + 假模型）并经环境变量传参，不要单独跑：
+#   PI_SMOKE_CLI      cli/pi-chat.mjs 的绝对路径
+#   PI_SMOKE_PROJECT  项目目录（假模型会在这里跑命令）
+#   PI_CHAT_URL / PI_CHAT_TOKEN   app server
+# 每一步命中预期的终端输出就打一行 ">>> OK <label>"；任何一步超时 / EOF 都以非 0 退出。
+#
+#   C1 流式：SLOW 的 token 逐个出现；工具调用是单行状态（⚙ … / ✓ …）
+#   C2 Ctrl-C：运行中 = 停掉本轮、REPL 还活着；空闲时 = 退出。Ctrl-D = 退出
+#   C3 权限审批在终端的呈现 + n / y 应答；askUserQuestion 的 1a 应答
+set timeout 90
+log_user 1
+
+set cli $env(PI_SMOKE_CLI)
+set env(PI_CHAT_RUN_TIMEOUT) 60000
+set env(TERM) xterm-256color
+cd $env(PI_SMOKE_PROJECT)
+
+set ok 0
+proc pass {label} {
+  global ok
+  incr ok
+  puts "\n>>> OK $label"
+}
+proc step {label sent pattern} {
+  global spawn_id
+  puts "\n<<< STEP $label"
+  send -- $sent
+  expect {
+    -re $pattern { pass $label }
+    timeout { puts "\n>>> TIMEOUT $label"; exit 3 }
+    eof { puts "\n>>> EOF $label"; exit 4 }
+  }
+}
+proc expect_prompt {} {
+  # 重画提示符时 readline 会在 "π> " 后面跟一段光标定位转义（如 \x1b[4G），所以不能要求缓冲区正好以 "π> " 结尾
+  expect {
+    -re {π> (?:\x1b\[[0-9;]*[A-Za-z])*$} {}
+    timeout { puts "\n>>> TIMEOUT waiting for prompt"; exit 3 }
+    eof { puts "\n>>> EOF waiting for prompt"; exit 4 }
+  }
+}
+
+spawn node $cli --model mock/mock-1
+expect -re {π> (?:\x1b\[[0-9;]*[A-Za-z])*$}
+
+# ── C1 流式：token 逐个出现（不是收齐了一次性打出来）──────────────────────────
+puts "\n<<< STEP C1 streaming"
+send -- "SLOW:12\r"
+expect {
+  -re {tok0 } {}
+  timeout { puts "\n>>> TIMEOUT first token"; exit 3 }
+}
+expect -re {tok4 }
+expect -re {tok8 }
+expect -re {tok11 }
+expect -re {— 完成}
+pass "C1 streaming tokens arrive one by one"
+expect_prompt
+
+# ── C1 工具单行状态 ─────────────────────────────────────────────────────────
+step "C1 tool status lines" "TOOLCALL please echo\r" {⚙ bash \{}
+expect -re {✓ bash \([0-9.]+m?s\) — mock-tool-ran}
+expect -re {— 完成}
+expect_prompt
+
+# ── C3 权限审批：先亮出命令，n = 拒绝一次 → 工具被拦 ─────────────────────────
+step "C3 permission shows the command and options" "DANGEROUS please clean the scratch dir\r" {\[权限\] Confirm command}
+expect -re {rm -rf \./scratch-dir}
+expect -re {1\. Allow once}
+expect -re {y = 允许一次，n = 拒绝一次，或输入编号: $}
+pass "C3 permission prompt is readable"
+send -- "n\r"
+expect -re {✗ bash}
+expect -re {— 完成}
+pass "C3 deny once blocks the command"
+expect_prompt
+
+# ── C3 权限审批：y = 允许一次 → 命令执行 ───────────────────────────────────
+step "C3 permission again" "DANGEROUS please clean it for real\r" {y = 允许一次，n = 拒绝一次，或输入编号: $}
+send -- "y\r"
+expect -re {✓ bash}
+expect -re {— 完成}
+pass "C3 allow once runs the command"
+expect_prompt
+
+# ── C3 普通提问：题号 + 选项字母 ───────────────────────────────────────────
+step "C3 askUserQuestion rendering" "ASKUSER pick one\r" {1\. Which scope\?}
+expect -re {a\. A — option a}
+expect -re {回答（如 1a}
+send -- "1a\r"
+expect -re {User answered}
+expect -re {— 完成}
+pass "C3 askUserQuestion answered with 1a"
+expect_prompt
+
+# ── C2 运行中 Ctrl-C：停本轮、REPL 还活着 ──────────────────────────────────
+puts "\n<<< STEP C2 ctrl-c while streaming"
+send -- "SLOW:80\r"
+expect -re {tok2 }
+send -- "\x03"
+expect -re {已中止}
+expect_prompt
+pass "C2 ctrl-c stops the run and keeps the REPL alive"
+step "C2 REPL still works after ctrl-c" "hello again\r" {— 完成}
+expect_prompt
+
+# ── C2 空闲 Ctrl-C：退出 ───────────────────────────────────────────────────
+puts "\n<<< STEP C2 ctrl-c when idle exits"
+send -- "\x03"
+expect {
+  eof {
+    catch wait result
+    set code [lindex $result 3]
+    if {$code != 0} { puts "\n>>> exit code $code"; exit 5 }
+    pass "C2 ctrl-c when idle exits with 0"
+  }
+  timeout { puts "\n>>> TIMEOUT ctrl-c idle"; exit 3 }
+}
+
+# ── C2 Ctrl-D：退出 ────────────────────────────────────────────────────────
+spawn node $cli --model mock/mock-1
+expect_prompt
+puts "\n<<< STEP C2 ctrl-d exits"
+send -- "\x04"
+expect {
+  eof {
+    catch wait result
+    set code [lindex $result 3]
+    if {$code != 0} { puts "\n>>> exit code $code"; exit 5 }
+    pass "C2 ctrl-d exits with 0"
+  }
+  timeout { puts "\n>>> TIMEOUT ctrl-d"; exit 3 }
+}
+
+puts "\n>>> SMOKE-DONE steps=$ok"
+exit 0

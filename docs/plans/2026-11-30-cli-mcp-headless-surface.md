@@ -1,6 +1,6 @@
 # CLI / MCP 无头接入面：把整套架构的功能暴露给终端与外部 Agent
 
-> 状态：**P0 已实现并合并（2026-11-30，PR #214）；P1 的 server 侧已实现并合并（coordinator WS RPC，PR #215 → master `a90bdee1`）；P1 的 MCP server 已实现（本 PR）**。本文 2026-11-30 基于对 master `8363a002` 的两轮代码调研写成（前端→RPC 映射盘点 + 上游 1.7.0 能力盘点，全部结论带文件出处）。本文是施工图：功能清单、分期、每期测试与验收标准都在，实现者不需要重新调研；实现进度见 §7。
+> 状态：**三期全部实现并合并（2026-11-30）**——P0 CLI（PR #214 → `4d9a4cea`）、P1 server 侧 coordinator WS RPC（PR #215 → `a90bdee1`）、P1 MCP server（PR #216 → `6871270b`）；验收 C1~C4 / M1 / M2 已按用户要求改成自动化代验（见 §7 末尾）。本文 2026-11-30 基于对 master `8363a002` 的两轮代码调研写成（前端→RPC 映射盘点 + 上游 1.7.0 能力盘点，全部结论带文件出处）。本文是施工图：功能清单、分期、每期测试与验收标准都在，实现者不需要重新调研；实现进度见 §7。
 >
 > 用户原话（2026-11-30）："所有的功能都能够通过 CLI 去实现哦，或者 MCP 都可以。这样的话，有时候不太方便做 UI 去对话的话，可以通过 MCP 呀，或者是 CLI 去对话。" —— 目标：**不打开 UI，也能用上整个架构（同一个大脑、同一份会话、同一套扩展）**。
 
@@ -271,12 +271,12 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 
 **集成（隔离真实 server + 假模型，零 token）** `test/integration/cli/`：6. 全链路：spawn `node cli/pi-chat.mjs -p "TOOLCALL ..."`（stdio 子进程）对着 `startTestServer` + mock 模型 → 断言退出码 0、stdout 含最终回答、会话文件落盘。7. 权限应答链：mock 模型让模型发起 askUserQuestion → CLI 终端应答（喂 stdin）→ `respondUI` 到达扩展 → 任务继续完成。8. 断线重连：server 重启 → CLI 自动重连 → 补拉历史 → 继续。9. `--resume`：列出 server 上会话、选中后接上旧上下文。10. 多用户：`TOKEN_USERS` 下子 token 只见自己会话（复用 `session-ownership` 语义）。
 
-**人工验收（终端 UX，需要真人）**：
+**终端 UX 验收（原计划"需要真人"，2026-11-30 用户授权自动化代验，全部有可重跑的脚本 / 测试）**：
 
-- C1 流式观感（逐字出现、工具单行状态）
-- C2 Ctrl-C：中断当前发送不退出 REPL；再按退出
-- C3 权限请求在终端的呈现可读、回答方式直觉
-- C4 `--json` 可被 `jq` 消费
+- C1 流式观感（逐字出现、工具单行状态）→ `bun scripts/acceptance/run-repl-pty-smoke.ts`：`expect` 驱动真 pty，断言 SLOW 的 token 逐个到达、`⚙ bash …` / `✓ bash (…ms) — 输出` 单行状态
+- C2 Ctrl-C：中断当前发送不退出 REPL；再按退出 → 同上脚本：运行中 `\x03` 后出现"已中止"且提示符回来、REPL 还能继续对话；空闲 `\x03` 以 0 退出；`\x04`（Ctrl-D）以 0 退出
+- C3 权限请求在终端的呈现可读、回答方式直觉 → 同上脚本：真实权限审批（假模型发 `rm -rf`）在终端亮出命令和编号选项，`n` 被拦（`✗ bash — User selected "Deny once"`），`y` 放行且命令真的执行（项目里的 `scratch-dir/keep.txt` 被删）；askUserQuestion 用 `1a` 应答
+- C4 `--json` 可被 `jq` 消费 → `test/integration/cli/json-jq.test.ts`：在 bash 里用真 `jq` 逐行校验、取 `answer` / `tool_end` / `sessionId`、`--quiet` 只出一行、退出码穿过 `jq | ` 管道不变（机器上没有 jq 时跳过）
 
 ### 4.2 P1 MCP server
 
@@ -289,10 +289,12 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 
 **集成** `test/integration/mcp/`：5. spawn `node cli/mcp-server.mjs`（stdio JSON-RPC）→ `tools/list` 断言 → `tools/call sessions_list` → `tools/call send`（隔离 server + mock 模型）→ 断言 answer。6. `respond_ui`：mock 模型发起提问 → 外部先 `status` 看到 pendingUIRequests → `respond_ui` → 任务完成。7. 错误路径：token 错 → 工具返回明确错误；sessionId 无权访问（TOKEN_USERS）→ 403 透传。
 
-**人工验收**：
+**外部 Agent 验收（原计划"人工"，2026-11-30 自动化代验）**：
 
-- M1 把 MCP server 配进一个真实外部 Agent（如 Claude Code），让它"列会话 → 发一个任务 → 回报结果"全链路走通
-- M2 权限请求出现在外部 Agent 对话里并可应答
+- 外部 Agent = **上游 pi 的 print 模式**（`--mode json --print`）——它自带的 MCP 客户端是独立实现（stdio 传输、自己的工具命名），不是本仓库的代码；模型 = 脚本化假模型（`test/helpers/mock-model.ts` 的 `ACCEPT:M1` / `ACCEPT:M2` 场景，按对话里已有的工具结果决定下一步调哪个 MCP 工具）。测试：`test/integration/mcp/external-agent-live.test.ts`。
+- M1 把 MCP server 配进外部 Agent，让它"列会话 → 发一个任务 → 回报结果"全链路走通 → 工具调用序列恰为 `sessions_list → session_create → send`，回报 `ACCEPT-M1-DONE … outcome=done answer=…`；app 侧会话文件落盘、含任务和工具输出。
+- M2 权限请求出现在外部 Agent 对话里并可应答 → `send(waitForSettled=false)` → `status` 轮询到权限请求 → `respond_ui`（照 `status` 给的 `responseExample` 选"允许一次"）→ `status` 轮询到收尾 → `messages` 取回答；被放行的命令真的执行了（`scratch-dir` 被删）。
+- 没做的：没有驱动 Claude Code / Codex 这类商业 Agent（会花用户的额度）；它们的 MCP 配置就是 §3.2 的 `mcpServers` 片段，协议层和上面走的是同一套（上游 pi 的 `mcp list` 也确认 `connected, 16 tools`）。
 
 ### 4.3 P1 server 新增 RPC
 
@@ -325,11 +327,11 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 | 事件背压丢弃（>1MB）                   | CLI 以 RPC 拉取为准、事件只做触发器（file-review 已经是这个模式）                                                  |
 | token 泄漏                             | 只经 env 传入；报错信息脱敏；`--help` 示例用占位符                                                                 |
 
-**开放问题（实现者遇到时问用户，不要自行决定）**：
+**开放问题（实现者遇到时问用户，不要自行决定）——2026-11-30 用户已答复**：
 
-1. CLI 要不要支持远程 server（`PI_CHAT_URL` 指向 xyz-mac）——设计上天然支持，但要确认是否开放使用。
-2. MCP 工具要不要加"只读模式"开关（外部 Agent 只能看不能发）。
-3. `coordinator.delegate` 的入参形状（是否暴露 worktree/agent 选择）。
+1. CLI 要不要支持远程 server（`PI_CHAT_URL` 指向 xyz-mac）——设计上天然支持，但要确认是否开放使用。**用户：先不需要远程连接，需要的话再说。** → 不另做限制也不另做推广，文档只写本机用法。
+2. MCP 工具要不要加"只读模式"开关（外部 Agent 只能看不能发）。**用户：可以有只读，但是有需求再说。** → 方向认可、暂不实现。
+3. `coordinator.delegate` 的入参形状（是否暴露 worktree/agent 选择）。**用户没有答复**（只回了前两条）→ 维持现状：`agent` 已暴露，`worktree` 不暴露。
 
 ---
 
@@ -340,9 +342,9 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 ### P0 — `cli/` 终端客户端（2026-11-30，PR #214 → master `4d9a4cea`；CI 六项绿，全量 5949 用例过）
 
 - **交付**：`cli/pi-chat.mjs` + `cli/lib/{events,args,ui-request,client,session,commands,render}.mjs`，`bun run chat` = `node cli/pi-chat.mjs`。一次性模式（`-p`，非 TTY 自动 `--json`）与 REPL（13 条 `/` 命令、流式中插话、Ctrl-C 停本轮、提问 / 权限在终端应答）都按 §3.1 落地；连接配置、退出码、实测事实与改动同步规则见 `AGENTS.md`「终端客户端」一节。
-- **测试**：单测 123 个（`test/unit/cli/`，含内存版 rpc-core）、集成 12 个（`test/integration/cli/`，真 CLI × 隔离真 server × 假模型）：§4.1 的 6~10 全覆盖（全链路含工具调用与落盘、ask-user-question 终端应答、server 中途重启 → 重连 → 同会话接着聊、`--session`/`--resume` 接旧会话、TOKEN_USERS 下别人的会话用不了）；另加 Ctrl-C 中止、stdin 关闭时问题按取消、token 永不出现。REPL 用 `expect` 驱动 pty 做了机械冒烟（全步通过），C1~C4 的人工验收仍待用户。
+- **测试**：单测 123 个（`test/unit/cli/`，含内存版 rpc-core）、集成 12 个（`test/integration/cli/`，真 CLI × 隔离真 server × 假模型）：§4.1 的 6~10 全覆盖（全链路含工具调用与落盘、ask-user-question 终端应答、server 中途重启 → 重连 → 同会话接着聊、`--session`/`--resume` 接旧会话、TOKEN_USERS 下别人的会话用不了）；另加 Ctrl-C 中止、stdin 关闭时问题按取消、token 永不出现。REPL 用 `expect` 驱动 pty 做了机械冒烟（全步通过）；C1~C4 后来按用户要求改成自动化代验（§4.1、§7「代验收」）。
 - **偏离 / 补充的决定**：① 鉴权失败的判定改成"WS 连不上后再发一次 HTTP GET"（Node 自带 WebSocket 的 401 文案没有状态码，§3.1 原设想按文案判不出来）；② 一次性模式退出前 `agent.stop`（照 §3.1），REPL 的 `/quit`、Ctrl-D 同样；③ 结果行带 `sessionId` / `sessionPath`（脚本接 `--session` 要用，原设计没写）；④ `--max-turns` 定义为"助手发工具调用的轮数"上限，`--quiet` 只输出最终回答，`PI_CHAT_RUN_TIMEOUT` 可调等收尾上限（原设计没写）；⑤ TOKEN_USERS 下 server 对别人的会话是 **Forbidden**（`scanSessions` 仍列得出），CLI 翻成"无权使用会话"退出 2——不是"看不见"。
-- **没做**：REPL 富渲染（diff / 图片 / mermaid）、npm 全局发包、装到部署机（§3.4 P2）。§6 的三个开放问题仍待用户（远程 server 是否开放使用 / MCP 只读模式 / delegate 入参）。
+- **没做**：REPL 富渲染（diff / 图片 / mermaid）、npm 全局发包、装到部署机（§3.4 P2）。§6 的三个开放问题用户已答复两条（远程连接暂不需要、MCP 只读有需求再做），delegate 的 worktree 入参没答复、维持不暴露。
 
 ### P1（server 侧）— `coordinator.*` WS RPC（2026-11-30，PR #215 → master `a90bdee1`；CI 六项绿，全量 5963 用例过）
 
@@ -358,4 +360,14 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 - **测试**：单测 27 个（`test/unit/mcp/`：工具清单 / schema 快照、必填校验、`send` 阻塞 / 排队 / 同会话串行且失败不传染 / 超时不中止、未决请求不自动应答、agent 没在跑时的启动与有界记忆、各工具映射；stdio JSON-RPC 用注入流 + 假连接走真 SDK）；集成 6 个（`test/integration/mcp/mcp-server-live.test.ts`，spawn 真进程 × 隔离真 server × 假模型）：initialize → tools/list 16 个 → session_create → send（工具调用 + 最终回答）→ status / messages；§4.2 的 5~7 都覆盖（外部 Agent 先 `status` 看到未决提问再 `respond_ui`、阻塞中的 `send` 随之收尾；错 token 每个调用 isError 且点名 `PI_CHAT_TOKEN`、`tools/list` 仍可用；TOKEN_USERS 下 bob 借 alice 的会话发任务 → `code:403`、管理员可以）；token 不出现在 stderr 和任何结果里。
 - **偏离 / 补充的决定**：① `abort` 用 `agent.abort`（中止本轮、会话保留）而不是表里写的 `agent.stop`（那是杀进程）；② `send` 里权限 / 提问请求不自动应答也不自动取消（新增 `sendAndWait({deferUi:true})`），否则外部 Agent 还没来得及 `status` 请求就已被取消；③ 403 透传：rpc-core 把 server 的错误码丢了，`PiConnection.call` 按归属闸门的固定文案把 `code=403` 补回去；④ 依赖钉在锁文件里本来就有的 `@modelcontextprotocol/sdk@1.29.0`（它原本是别的包的间接依赖）——先试过 `bun add` 最新版 1.32.2，连带把顶层 zod / ajv / iconv-lite 的提升位置全改了，回退成同版本零漂移；即便如此 `bun add` 仍重排了那四个包的提升位置（仓库里没人直接 import 它们，上游 pi 也不用 zod，CI 全量过了）。
 - **server 侧配套（实测才发现的缺口）**：`agent.getState().pendingUIRequests` 原本只有上游原生对话框——askUserQuestion / 权限确认走 `__ui` 桥，不在里面，MCP 的 `status` 永远看不到（第一轮集成测试红的根因）。现在 `UpstreamUIRegistry` 留桥来源交互式请求的原文，两处 getState 组装用 `mergePendingUiRequests` 合并（`test/unit/agent/upstream-ui-pending.test.ts`）。前端重连恢复和 CLI 的 `fetchPendingUiRequests` 顺带受益。
-- **没做 / 待用户**：M1（配进真实外部 Agent 走通）、M2（权限请求在外部 Agent 对话里应答）的人工验收；§6 开放问题 1（远程 server 是否开放使用）、2（MCP 只读模式）仍待用户；MCP resources / prompts、npm 发包、装到部署机（§3.4 P2）。
+- **没做 / 待用户**：MCP resources / prompts、npm 发包、装到部署机（§3.4 P2）；商业 Agent（Claude Code 等）没有实跑（见下面「代验收」）。
+
+### 代验收（2026-11-30，用户："你直接自动化验收就好了呀，为什么还要我嘞"）
+
+- **C1~C4 / M1 / M2 全部改成自动化**（怎么跑见 §4.1、§4.2），证据在 `~/.agents/projects/pi-agent-chat/acceptance/2026-11-30-headless-cli-mcp/`（pty 终端记录、外部 Agent 的 JSON 事件流、回归日志、`REPORT.md`）。本机结果：pty 13/13 步、jq 4/4、外部 Agent 3/3。
+- **顺带修掉的（都是代验时才暴露的）**：
+  - 权限审批在终端原本是"题号 + 选项字母"的通用提问样式（`1. … / a. 1. Allow once`），命令本身不显示，`y` 不认。现在权限请求（`askUserQuestion` + `permissionMeta.type === "permission_runtime"`）先亮出要放行的命令 / 路径，选项按自带编号列出，`y` = 允许一次、`n` = 拒绝一次、数字 = 第几个选项（`cli/lib/ui-request.mjs` 的 `isPermissionAsk`）。
+  - MCP 的 `status` 里未决请求原本只有渲染过的文字，外部 Agent 没法可靠地构造 `respond_ui` 的答案。现在带结构化的 `questions`（题号 / 选项 / 是否多选）和一份可直接用的 `responseExample`。
+  - 一次性 `--json` 的结果行加了 `answer`（= 最终回答，和 MCP 的 `send` 同名；`text` 保留）。
+- **上游 pi 当 MCP 客户端时实测到的事实**（写测试时踩的）：① 它给 MCP 工具起名会把 server 名里的 `-` 换成 `_`（`mcp__pi_agent_chat__sessions_list`），写成带连字符的就一直 "Tool not found"；② `--no-builtin-tools` 会把 MCP 工具一起关掉；③ print 模式下首个 prompt 不等 MCP server 连上（系统提示里可能还没声明这些工具），连接在 ~150ms 内完成，之后调用正常；④ `pi mcp list --json` 是独立的连接诊断，能看到 `state` / `exposure` / 工具清单；⑤ 它把 MCP server 的日志记在 `<agentDir>/mcp.log`。
+- **测试侧的坑**：假模型和测试跑在同一个进程里，用 `spawnSync` 跑被测进程会堵住事件循环、假模型无法应答（表现为 CLI 等到超时、退出码 4）——一律用异步 `spawn`。
