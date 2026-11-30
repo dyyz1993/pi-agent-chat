@@ -71,7 +71,8 @@
     "test:settings": "bash run-tests.sh run settings",
     "test:list": "bash run-tests.sh list",
     "verify:worktree-stack": "bun tools/verify-worktree-stack-orchestration.ts",
-    "test:failed": "bash run-tests.sh failed"
+    "test:failed": "bash run-tests.sh failed",
+    "chat": "node cli/pi-chat.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.26",

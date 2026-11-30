@@ -236,6 +236,24 @@ export default tseslint.config(
     },
   },
   {
+    // 终端客户端 cli/（Node ≥ 22 的 ESM；不在 tsc 的 include 里）：补 Node 全局，其余沿用推荐规则。
+    // 不引入 `globals` 包——它只是 eslint 的间接依赖，没有声明就不能 import。
+    files: ['cli/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        setInterval: 'readonly',
+        clearInterval: 'readonly',
+        console: 'readonly',
+        URL: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+      },
+    },
+  },
+  {
     // 协议模块是 app 与上游包之间唯一的类型转口，放行上游包根入口。
     files: ['src/shared/agent/protocol/**/*.ts'],
     rules: {

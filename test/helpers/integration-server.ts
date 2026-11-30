@@ -32,6 +32,13 @@ export interface TestServerConfig {
   port?: number;
   authToken: string;
   projectPath?: string;
+  /** 追加 / 覆盖 server 进程的环境变量（TOKEN_USERS 等）；HOME / PI_* 四个仍由 helper 决定 */
+  env?: Record<string, string>;
+  /**
+   * 复用上一次 startTestServer 的隔离目录（"server 重启"类测试：同一份 agent 目录 / 会话文件
+   * 再起一个进程）。给了就不再建目录、不再拷配置。
+   */
+  tmpDir?: string;
 }
 
 export interface TestServerResult {
@@ -118,14 +125,14 @@ async function findFreePort(): Promise<number> {
   return port;
 }
 
-/** 起测试 server 用的环境：继承 process.env，再把四个落盘位置全部指到 tmpDir 下。 */
+/** 起测试 server 用的环境：继承 process.env，再把四个落盘位置全部指到 tmpDir 下（这四个不可被 extra 覆盖）。 */
 export function buildTestServerEnv(options: {
   tmpDir: string;
   port: number;
   authToken: string;
+  extra?: Record<string, string>;
 }): Record<string, string> {
-  return {
-    ...(process.env as Record<string, string>),
+  const isolated = {
     PORT: String(options.port),
     AUTH_TOKEN: options.authToken,
     LOG_DIR: join(options.tmpDir, "logs"),
@@ -134,27 +141,30 @@ export function buildTestServerEnv(options: {
     PI_APP_CONFIG_DIR: join(options.tmpDir, "app-config"),
     PI_CLI_PATH: resolvePiCliPath(),
   };
+  return { ...(process.env as Record<string, string>), ...(options.extra ?? {}), ...isolated };
 }
 
 export async function startTestServer(config: TestServerConfig): Promise<TestServerResult> {
   const port = config.port ?? (await findFreePort());
   if (config.port !== undefined) await assertPortIsFree(config.port);
 
-  const tmpDir = join(tmpdir(), `pi-test-${port}-${Date.now()}`);
+  const tmpDir = config.tmpDir ?? join(tmpdir(), `pi-test-${port}-${Date.now()}`);
   const isolatedHome = join(tmpDir, "home");
   const agentDir = join(tmpDir, "agent");
-  // 空 HOME：pi-hooks 读 ~/.claude 下的 hooks 配置并在事件触发时执行命令，这里不能让它
-  // 够得着用户真实的配置；hooks 类测试自己往这个 .claude 里写
-  await mkdir(join(isolatedHome, ".claude"), { recursive: true });
-  await mkdir(join(tmpDir, "app-config"), { recursive: true });
-  await materializeIsolatedAgentDir(agentDir, realAgentDir());
-  await mkdir(join(isolatedHome, ".pi"), { recursive: true });
-  await symlink(agentDir, join(isolatedHome, ".pi", "agent"), "junction");
+  if (!config.tmpDir) {
+    // 空 HOME：pi-hooks 读 ~/.claude 下的 hooks 配置并在事件触发时执行命令，这里不能让它
+    // 够得着用户真实的配置；hooks 类测试自己往这个 .claude 里写
+    await mkdir(join(isolatedHome, ".claude"), { recursive: true });
+    await mkdir(join(tmpDir, "app-config"), { recursive: true });
+    await materializeIsolatedAgentDir(agentDir, realAgentDir());
+    await mkdir(join(isolatedHome, ".pi"), { recursive: true });
+    await symlink(agentDir, join(isolatedHome, ".pi", "agent"), "junction");
+  }
 
   const wsUrl = `ws://localhost:${port}/ws?token=${config.authToken}`;
   const proc = spawn("bun", ["src/server.ts"], {
     cwd: process.cwd(),
-    env: buildTestServerEnv({ tmpDir, port, authToken: config.authToken }),
+    env: buildTestServerEnv({ tmpDir, port, authToken: config.authToken, extra: config.env }),
     stdio: ["pipe", "pipe", "pipe"],
   });
 

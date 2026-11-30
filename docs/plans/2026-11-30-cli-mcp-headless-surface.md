@@ -1,6 +1,6 @@
 # CLI / MCP 无头接入面：把整套架构的功能暴露给终端与外部 Agent
 
-> 状态：**规划（未实现）**。2026-11-30 基于对 master `8363a002` 的两轮代码调研写成（前端→RPC 映射盘点 + 上游 1.7.0 能力盘点，全部结论带文件出处）。本文是施工图：功能清单、分期、每期测试与验收标准都在，实现者不需要重新调研。
+> 状态：**P0 已实现（2026-11-30），P1 未开始**。本文 2026-11-30 基于对 master `8363a002` 的两轮代码调研写成（前端→RPC 映射盘点 + 上游 1.7.0 能力盘点，全部结论带文件出处）。本文是施工图：功能清单、分期、每期测试与验收标准都在，实现者不需要重新调研；实现进度见 §7。
 >
 > 用户原话（2026-11-30）："所有的功能都能够通过 CLI 去实现哦，或者 MCP 都可以。这样的话，有时候不太方便做 UI 去对话的话，可以通过 MCP 呀，或者是 CLI 去对话。" —— 目标：**不打开 UI，也能用上整个架构（同一个大脑、同一份会话、同一套扩展）**。
 
@@ -335,4 +335,11 @@ node cli/pi-chat.mjs                    # 进入 REPL：读一行 → 发送 →
 
 ## 7. 实现状态
 
-（未开始。每期合并后在此登记：日期 / PR / 完成度 / 偏离设计的决定。）
+每期合并后在此登记：日期 / PR / 完成度 / 偏离设计的决定。
+
+### P0 — `cli/` 终端客户端（2026-11-30，本 PR）
+
+- **交付**：`cli/pi-chat.mjs` + `cli/lib/{events,args,ui-request,client,session,commands,render}.mjs`，`bun run chat` = `node cli/pi-chat.mjs`。一次性模式（`-p`，非 TTY 自动 `--json`）与 REPL（13 条 `/` 命令、流式中插话、Ctrl-C 停本轮、提问 / 权限在终端应答）都按 §3.1 落地；连接配置、退出码、实测事实与改动同步规则见 `AGENTS.md`「终端客户端」一节。
+- **测试**：单测 123 个（`test/unit/cli/`，含内存版 rpc-core）、集成 12 个（`test/integration/cli/`，真 CLI × 隔离真 server × 假模型）：§4.1 的 6~10 全覆盖（全链路含工具调用与落盘、ask-user-question 终端应答、server 中途重启 → 重连 → 同会话接着聊、`--session`/`--resume` 接旧会话、TOKEN_USERS 下别人的会话用不了）；另加 Ctrl-C 中止、stdin 关闭时问题按取消、token 永不出现。REPL 用 `expect` 驱动 pty 做了机械冒烟（全步通过），C1~C4 的人工验收仍待用户。
+- **偏离 / 补充的决定**：① 鉴权失败的判定改成"WS 连不上后再发一次 HTTP GET"（Node 自带 WebSocket 的 401 文案没有状态码，§3.1 原设想按文案判不出来）；② 一次性模式退出前 `agent.stop`（照 §3.1），REPL 的 `/quit`、Ctrl-D 同样；③ 结果行带 `sessionId` / `sessionPath`（脚本接 `--session` 要用，原设计没写）；④ `--max-turns` 定义为"助手发工具调用的轮数"上限，`--quiet` 只输出最终回答，`PI_CHAT_RUN_TIMEOUT` 可调等收尾上限（原设计没写）；⑤ TOKEN_USERS 下 server 对别人的会话是 **Forbidden**（`scanSessions` 仍列得出），CLI 翻成"无权使用会话"退出 2——不是"看不见"。
+- **没做**：REPL 富渲染（diff / 图片 / mermaid）、npm 全局发包、装到部署机（§3.4 P2）。§6 的三个开放问题仍待用户（远程 server 是否开放使用 / MCP 只读模式 / delegate 入参）。
