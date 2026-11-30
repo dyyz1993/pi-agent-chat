@@ -23,6 +23,9 @@ jobs:
       # package.json / bun.lock — a plain frozen install is all CI needs.
       - run: bun install --frozen-lockfile
       - run: bun run lint
+      # Persistence-path contract (AGENTS.md registry vs code). It was local-only
+      # and silently rotted red on master for weeks — gate it here too.
+      - run: bun run lint:persistence
 
   typecheck:
     name: Type Check
