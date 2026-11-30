@@ -46,6 +46,13 @@ import type {
 } from "../runtime-client-api";
 import { createLogger } from "../../lib/logger";
 import { RESUME_CHANNEL_NAME, RESUME_METHODS } from "../../constants/channel-methods";
+import {
+  defaultTreeDependencies,
+  descendantsOf,
+  mergeRecorded,
+  reapRecorded,
+  shouldReapCliSession,
+} from "./cli-session";
 import { HOST_BOOTSTRAP_COMMAND, HOST_CONTROL_CHANNEL } from "./bridge-channels";
 import {
   flattenUpstreamTree,
@@ -270,6 +277,18 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
    */
   private queueState: QueueState = { steering: [], followUp: [] };
   private queueTrackerOff: (() => void) | null = null;
+  /**
+   * 孤儿清理的记录（cli-session.ts）：CLI 存活期间拍到的它的后代进程 `{ pid → 启动时间 }`。
+   * CLI 异常退出后按它清理；每次 start 清空。远程 CLI 不记录（本机枚举不到它的进程）。
+   */
+  private readonly cliTree = new Map<number, string>();
+  private cliTreeTrackerOff: (() => void) | null = null;
+  private treeSnapshotTimers: ReturnType<typeof setTimeout>[] = [];
+  private treeSnapshotInterval: ReturnType<typeof setInterval> | null = null;
+  /** 工具开始触发的快照批至少间隔这么久，连续的短工具调用不至于每条都拍。 */
+  private treeSnapshotNotBefore = 0;
+  /** 这次退出是不是 app 自己 stop() 发起的——是的话不清理（后台进程照旧保留）。 */
+  private stopRequested = false;
 
   constructor(options: UpstreamRpcClientOptions) {
     this.options = {
@@ -355,6 +374,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       const nodePath = this.clientOptions.nodePath ?? "node";
       spawnArgv = [nodePath, this.clientOptions.cliPath, ...this.buildArgs()];
     }
+    this.stopRequested = false;
     const child = spawn(spawnArgv[0], spawnArgv.slice(1), {
       cwd: this.clientOptions.cwd,
       env: {
@@ -373,6 +393,21 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     this.queueState = { steering: [], followUp: [] };
     // 队列状态跟踪（fork get_queue 的替代来源，见 queueState 注释）
     this.queueTrackerOff?.();
+    this.cliTree.clear();
+    this.clearTreeSnapshotTimers();
+    this.treeSnapshotNotBefore = 0;
+    this.cliTreeTrackerOff?.();
+    this.cliTreeTrackerOff = null;
+    if (!remote) {
+      // 孤儿清理的记录（cli-session.ts）：只在本地 CLI 上做，远程的进程枚举不到
+      this.cliTreeTrackerOff = this.onEvent((event) => {
+        if (event.type === "tool_execution_start") this.scheduleTreeSnapshots();
+        else if (event.type === "agent_start") this.startPeriodicTreeSnapshots();
+        else if (event.type === "agent_end") this.stopPeriodicTreeSnapshots();
+      });
+      // 启动后也拍一张：MCP / LSP 服务这类不是工具起的子进程
+      this.scheduleTreeSnapshots(1500);
+    }
     this.queueTrackerOff = this.onEvent((event) => {
       if (
         event.type === "queue_update" &&
@@ -412,6 +447,10 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
         entry.reject(error);
       }
       this.pending.clear();
+      this.cliTreeTrackerOff?.();
+      this.cliTreeTrackerOff = null;
+      this.clearTreeSnapshotTimers();
+      void this.reapProcessesLeftByCrashedCli(code, signal ?? null);
     });
 
     const spawnedAt = Date.now();
@@ -450,6 +489,7 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       return;
     }
     if (this.stopWaiter) return this.stopWaiter;
+    this.stopRequested = true;
     this.stopWaiter = new Promise<void>((resolve) => {
       const finish = () => {
         this.child = null;
@@ -485,6 +525,116 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     // ssh 进程结束后关掉本机桥监听（socket destroy + server close，幂等）
     await this.bridgeListener?.close().catch(() => {});
     this.bridgeListener = null;
+  }
+
+  /**
+   * 工具开跑后的几个时间点各拍一张进程树快照（cli-session.ts）：命令进程在事件之后才起，
+   * 所以不能只拍一张。工具开始触发的批 1 秒内至多一批（连续的短工具调用合并掉）。
+   */
+  private scheduleTreeSnapshots(extraDelayMs?: number): void {
+    if (extraDelayMs === undefined) {
+      const now = Date.now();
+      if (now < this.treeSnapshotNotBefore) return;
+      this.treeSnapshotNotBefore = now + 1000;
+    }
+    const delays = extraDelayMs === undefined ? [50, 400, 1500] : [extraDelayMs];
+    for (const delay of delays) {
+      const timer = setTimeout(() => {
+        this.treeSnapshotTimers = this.treeSnapshotTimers.filter((t) => t !== timer);
+        void this.snapshotCliTree();
+      }, delay);
+      timer.unref?.();
+      this.treeSnapshotTimers.push(timer);
+    }
+  }
+
+  /** 一轮运行期间低频补拍：后台进程、运行中途才起的服务进程不是工具开始那一刻起的。 */
+  private startPeriodicTreeSnapshots(): void {
+    this.stopPeriodicTreeSnapshots();
+    const timer = setInterval(() => void this.snapshotCliTree(), 5000);
+    timer.unref?.();
+    this.treeSnapshotInterval = timer;
+  }
+
+  private stopPeriodicTreeSnapshots(): void {
+    if (this.treeSnapshotInterval) clearInterval(this.treeSnapshotInterval);
+    this.treeSnapshotInterval = null;
+  }
+
+  private clearTreeSnapshotTimers(): void {
+    this.stopPeriodicTreeSnapshots();
+    for (const timer of this.treeSnapshotTimers) clearTimeout(timer);
+    this.treeSnapshotTimers = [];
+  }
+
+  /** 记下 CLI 此刻的全部后代进程；CLI 已退出、平台不支持或读取失败都静默跳过。 */
+  private async snapshotCliTree(): Promise<void> {
+    const pid = this.child?.pid;
+    if (!pid || this.exited) return;
+    const deps = defaultTreeDependencies();
+    if (!deps) return;
+    try {
+      mergeRecorded(this.cliTree, descendantsOf(pid, await deps.tree()));
+    } catch (err) {
+      log.debug("CLI process tree snapshot failed", {
+        err: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  /**
+   * CLI 异常死亡（被信号杀死 / 非零退出，且不是 app 自己 stop() 的）：上游给每条命令
+   * 单独开会话，这些命令在 CLI 死后继续跑；按存活期间拍到的进程树记录清掉它们
+   * （cli-session.ts）。不阻塞退出处理；清不掉只记日志。
+   */
+  private async reapProcessesLeftByCrashedCli(
+    code: number | null,
+    signal: string | null,
+  ): Promise<void> {
+    const recorded = this.cliTree;
+    const facts = {
+      stopRequested: this.stopRequested,
+      exitCode: code,
+      signalCode: signal,
+      remote: Boolean(this.clientOptions.remoteSsh),
+    };
+    if (recorded.size === 0 || !shouldReapCliSession(facts)) {
+      recorded.clear();
+      return;
+    }
+    const deps = defaultTreeDependencies();
+    if (!deps) {
+      log.debug("CLI exited abnormally; this platform has no way to reap its processes", {
+        code,
+        signal,
+        recorded: recorded.size,
+      });
+      recorded.clear();
+      return;
+    }
+    try {
+      const result = await reapRecorded(recorded, deps.reap);
+      if (result.killed > 0 || result.reused > 0) {
+        log.info("Reaped processes left behind by a crashed CLI", {
+          code,
+          signal,
+          recorded: result.recorded,
+          killed: result.killed,
+          reused: result.reused,
+          gone: result.gone,
+          failed: result.failed,
+        });
+      }
+    } catch (err) {
+      log.warn("Failed to reap processes left behind by a crashed CLI", {
+        code,
+        signal,
+        recorded: recorded.size,
+        err: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      recorded.clear();
+    }
   }
 
   onEvent(listener: (event: AppAgentEvent) => void): () => void {

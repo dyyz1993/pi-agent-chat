@@ -74,7 +74,9 @@ maxAutoResume: 3 }`）：只有 crash 才自动；`autoResumes` 按同一轮里�
 ## 已知限制
 
 - CLI 被 `kill -9` 后它起的工具子进程会变成孤儿继续跑（live 测试里用 8 秒的命令让它自然
-  退出）。app 侧按进程组清理还没做；续跑说明里已经提醒模型"旧进程可能还在跑"。
+  退出）。app 侧现在会在 CLI 异常退出后按存活期间拍到的进程树记录把它们清掉
+  （`src/shared/agent/upstream-backend/cli-session.ts`，AGENTS.md「CLI 异常死亡后的孤儿清理」）；
+  续跑说明里仍然提醒模型"旧进程可能还在跑"，不依赖这次清理一定成功。
 - 远程 SSH（remote-agent-child）：扩展随 runtime bundle 一起加载、桥经 TCP 接入，没在真机验证。
 - 扩展启用之前的老会话没有收尾条目，只能按助手消息的 `stopReason` 判定；极端情况下（上游
   没落盘 aborted 消息的旧会话）一次主动停止可能被当成 crash，但 24 小时时间窗会挡住自动续跑。
