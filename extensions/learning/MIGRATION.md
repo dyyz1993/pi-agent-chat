@@ -115,6 +115,12 @@ rpc` 里 undefined 即放行，上游恒 undefined → 所有 run 都 prefetch�
 "learning")` 手拼 homedir、不认 `PI_CODING_AGENT_DIR`——这是 fork 行为
   （对照 AGENTS.md "持久化路径变量"：该路径不属于 `<USER_MEMORY_DIR>`，是
   learning 自己的全局目录），逐字节保持，靠 HOME 隔离测试。
+- **`applyMemoryCandidate` 强制重建 MEMORY.md（2026-11-30 修的既有竞态，fork 同样有）**：
+  `ensureScopedMemoryEntrypoint` 用"entrypoint.mtime ≥ 最新记忆文件.mtime 就跳过重建"
+  当捷径；两次写落在同一毫秒（负载高的机器 / 时钟粒度）时刚写入的条目进不了索引
+  （CI 上红过一次：全局 MEMORY.md 只剩标题）。现在 `applyMemoryCandidate` 写完文件后以
+  `force` 重建，其余调用方（快照 / 列表）仍走 mtime 捷径。回归：
+  `store.test.ts` "rebuilds the scope entrypoint even when its mtime is not older…"。
 
 ## 磁盘路径（对照 AGENTS.md "持久化路径变量"）
 

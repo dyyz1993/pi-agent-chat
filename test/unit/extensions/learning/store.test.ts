@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { isInsidePath, serializeMemory, serializeSkill, LearningStore } from "../../../../extensions/learning/store.ts";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "node:path";
@@ -349,5 +349,21 @@ describe("LearningStore global memory scope", () => {
 
     expect(globalEntry).toContain("glob desc");
     expect(globalEntry).not.toContain("proj desc");
+  });
+
+  it("rebuilds the scope entrypoint even when its mtime is not older than the new memory file (clock-granularity race)", async () => {
+    // 回归（2026-11-30 CI 上红过一次：全局 MEMORY.md 只剩标题）：重建判断用
+    // "entrypoint.mtimeMs >= 最新记忆文件.mtimeMs" 就跳过，负载高的机器上两次写落在同一毫秒，
+    // 刚写入的条目就不会进索引。applyMemoryCandidate 写完文件后必须强制重建。
+    const seed = { filename: "seed.md", description: "seed desc", memoryType: "project" as const, content: "seed" };
+    await store.applyMemoryCandidate(seed, approvedMemoryCandidate("c0", seed));
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(join(store.paths.globalMemoryDir, "MEMORY.md"), future, future);
+
+    const globalPayload = { filename: "glob2.md", description: "glob2 desc", memoryType: "user" as const, content: "glob2", scope: "global" as const };
+    await store.applyMemoryCandidate(globalPayload, approvedMemoryCandidate("c3", globalPayload));
+
+    const globalEntry = readFileSync(join(store.paths.globalMemoryDir, "MEMORY.md"), "utf-8");
+    expect(globalEntry).toContain("glob2 desc");
   });
 });
