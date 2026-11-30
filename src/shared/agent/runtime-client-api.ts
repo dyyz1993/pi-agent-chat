@@ -471,6 +471,8 @@ export interface ChannelTypeRegistry {
   "rules-engine": ChannelContract;
   goal: ChannelContract;
   "remote-ssh": ChannelContract;
+  /** run-resume 扩展：status / continue / autoResume（见 run-resume-types.ts）。 */
+  resume: ChannelContract;
 }
 
 // ── RuntimeClientAPI ──────────────────────────────────────────────
@@ -504,7 +506,10 @@ export interface RuntimeClientAPI {
   }): Promise<void>;
   followUp(message: string, images?: ImageContent[]): Promise<void>;
   abort(): Promise<void>;
-  /** 从停止处继续运行（fork 独有；上游后端显式未实现）。 */
+  /**
+   * 从停止处继续运行。上游后端经 run-resume 扩展的 `resume` channel 实现
+   * （在现有上下文上拉起一轮，并写一条可见的续跑标记）；扩展未加载时抛错。
+   */
   continue(): Promise<void>;
 
   // ── 会话生命周期 ──

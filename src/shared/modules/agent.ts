@@ -16,6 +16,7 @@ import type {
 } from "../agent/protocol";
 import type { ExtensionUIRequestEvent } from "../agent/protocol";
 import type { ImageContent } from "../agent/protocol";
+import type { ResumeContinueResult, ResumeStatus } from "../agent/run-resume-types";
 
 export interface AgentMethods {
   "agent.start": {
@@ -49,7 +50,13 @@ export interface AgentMethods {
       backend: "ion" | "upstream";
       channels: Record<
         string,
-        { available: boolean; mappedMethods: number; requiresExtension: string; extensionLoaded: boolean; reason: string | null }
+        {
+          available: boolean;
+          mappedMethods: number;
+          requiresExtension: string;
+          extensionLoaded: boolean;
+          reason: string | null;
+        }
       >;
     };
   };
@@ -184,6 +191,21 @@ export interface AgentMethods {
   "agent.abort": {
     params: { sessionId: string };
     result: { ok: boolean };
+  };
+  /** 上一轮是否没正常收尾、能否续跑（run-resume 扩展的 `resume` channel）。 */
+  "agent.getResumeStatus": {
+    params: { sessionId: string };
+    result: ResumeStatus;
+  };
+  /** 在现有上下文上续跑（用户点「继续」）。 */
+  "agent.continue": {
+    params: { sessionId: string };
+    result: ResumeContinueResult;
+  };
+  /** 进会话后调一次：进程中途死掉留下的中断，按策略自动续跑。 */
+  "agent.autoResume": {
+    params: { sessionId: string };
+    result: ResumeContinueResult;
   };
   "agent.setCwd": {
     params: { sessionId: string; cwd: string };

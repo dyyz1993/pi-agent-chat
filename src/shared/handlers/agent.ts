@@ -6,7 +6,17 @@ import { createRegister } from "../rpc-schema";
 import { AgentProcessManager } from "../agent/process-manager";
 import { selectBootPreforkPath } from "../agent/agent-process-pool";
 import { RemoteSshConfigureGuard } from "../agent/remote-ssh-config-guard";
-import { REMOTE_SSH_METHODS } from "../constants/channel-methods";
+import {
+  REMOTE_SSH_METHODS,
+  RESUME_CHANNEL_NAME,
+  RESUME_METHODS,
+} from "../constants/channel-methods";
+import {
+  callResumeChannel,
+  normalizeResumeResult,
+  normalizeResumeStatus,
+  UNSUPPORTED_RESUME_STATUS,
+} from "../agent/run-resume-reply";
 import { createLogger } from "../lib/logger";
 import { withTimeout } from "../lib/with-timeout";
 import {
@@ -352,6 +362,53 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
     return { ok };
   });
 
+  // ── 中断后续跑（run-resume 扩展的 `resume` channel）──
+  // 扩展被禁用 / 后端不支持时一律落成 supported:false、started:false：界面不显示续跑入口。
+  const callResume = (sessionId: string, method: string): Promise<Record<string, unknown>> =>
+    callResumeChannel(method, (name) =>
+      withTimeout(
+        m.callChannel(sessionId, RESUME_CHANNEL_NAME, name, {}),
+        5_000,
+        `resume ${method}`,
+      ),
+    );
+
+  r("agent.getResumeStatus", async (params) => {
+    try {
+      return normalizeResumeStatus(await callResume(params.sessionId, RESUME_METHODS.STATUS));
+    } catch (err) {
+      log.debug("getResumeStatus unavailable", {
+        sessionId: params.sessionId,
+        err: err instanceof Error ? err.message : String(err),
+      });
+      return { ...UNSUPPORTED_RESUME_STATUS };
+    }
+  });
+
+  r("agent.continue", async (params) => {
+    try {
+      return normalizeResumeResult(await callResume(params.sessionId, RESUME_METHODS.CONTINUE));
+    } catch (err) {
+      log.debug("continue unavailable", {
+        sessionId: params.sessionId,
+        err: err instanceof Error ? err.message : String(err),
+      });
+      return { started: false, reason: "unsupported" };
+    }
+  });
+
+  r("agent.autoResume", async (params) => {
+    try {
+      return normalizeResumeResult(await callResume(params.sessionId, RESUME_METHODS.AUTO_RESUME));
+    } catch (err) {
+      log.debug("autoResume unavailable", {
+        sessionId: params.sessionId,
+        err: err instanceof Error ? err.message : String(err),
+      });
+      return { started: false, reason: "unsupported" };
+    }
+  });
+
   r("agent.setCwd", async (params) => {
     const ok = await m.setCwd(params.sessionId, params.cwd);
     return { ok };
@@ -565,7 +622,9 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
   // 壳模式能力发现：UI 按"有则显示、无则消失"门控插件面板。
   // pi 后端恒全有；ion 后端从 channel-map × 实际加载扩展推导（pm 内实现）。
   r("agent.getChannelCapabilities", async (params) => {
-    return (await m.getChannelCapabilities(params.sessionId ?? "")) as unknown as R<"agent.getChannelCapabilities">;
+    return (await m.getChannelCapabilities(
+      params.sessionId ?? "",
+    )) as unknown as R<"agent.getChannelCapabilities">;
   });
 
   r("agent.getExecutionSandbox", async (params) => {
@@ -666,8 +725,16 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
       params.entryId,
       params.position ? { position: params.position } : undefined,
     );
-    if (result && typeof result === "object" && "newSessionFile" in result && "newSessionId" in result) {
-      const { newSessionFile, newSessionId } = result as { newSessionFile: string; newSessionId: string };
+    if (
+      result &&
+      typeof result === "object" &&
+      "newSessionFile" in result &&
+      "newSessionId" in result
+    ) {
+      const { newSessionFile, newSessionId } = result as {
+        newSessionFile: string;
+        newSessionId: string;
+      };
       if (newSessionFile && newSessionId) {
         try {
           prepareForkedSession(newSessionFile, newSessionId);
