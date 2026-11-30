@@ -237,6 +237,16 @@ describe("interrupted runs & orphan processes (acceptance A1~A5 / B1~B3)", () =>
       .filter((line) => line.trim())
       .map((line) => JSON.parse(line) as SessionEntryLike);
 
+  /**
+   * 给模型看的续跑标记（`custom_message/run_resume`，带 details）。会话里另有一条同名的普通
+   * `custom/run_resume` 条目是给界面画胶囊的（带 data），只按 customType 找会先撞上它。
+   */
+  const resumeMarkerOf = (sessionId: string): SessionEntryLike | undefined =>
+    entriesOf(sessionId).find((e) => e.type === "custom_message" && e.customType === "run_resume");
+  /** 界面胶囊读的那条普通条目（`custom/run_resume`，data 和标记的 details 一致）。 */
+  const resumeNoticeOf = (sessionId: string): SessionEntryLike | undefined =>
+    entriesOf(sessionId).find((e) => e.type === "custom" && e.customType === "run_resume");
+
   async function newSession(): Promise<{ sessionId: string; sessionPath: string }> {
     const created = await client.result<{ sessionId: string; sessionPath: string }>(
       "session.create",
@@ -411,8 +421,10 @@ describe("interrupted runs & orphan processes (acceptance A1~A5 / B1~B3)", () =>
     );
     const assistants = entriesOf(failed.sessionId).filter((e) => e.message?.role === "assistant");
     expect(textOfMessage(assistants.at(-1)?.message?.content)).toBe(HELLO_TEXT);
-    const marker = entriesOf(failed.sessionId).find((e) => e.customType === "run_resume");
+    const marker = resumeMarkerOf(failed.sessionId);
     expect(marker?.details).toMatchObject({ trigger: "manual", kind: "error" });
+    // 界面胶囊读的那条普通条目也在，data 和标记的 details 一致
+    expect(resumeNoticeOf(failed.sessionId)?.data).toEqual(marker?.details);
     expect(await resumeStatus(failed.sessionId)).toMatchObject({ canContinue: false });
   }, 120_000);
 
@@ -508,8 +520,17 @@ describe("interrupted runs & orphan processes (acceptance A1~A5 / B1~B3)", () =>
     );
     const entries = entriesOf(crashed.sessionId);
     expect(entries.filter((e) => e.message?.role === "user")).toHaveLength(1);
-    const marker = entries.find((e) => e.customType === "run_resume");
+    const marker = entries.find(
+      (e) => e.type === "custom_message" && e.customType === "run_resume",
+    );
     expect(marker?.details).toMatchObject({ trigger: "auto", kind: "crash" });
+    // 胶囊条目排在标记之前（时间戳上胶囊在续跑的回答前面）
+    const noticeIndex = entries.findIndex(
+      (e) => e.type === "custom" && e.customType === "run_resume",
+    );
+    expect(noticeIndex).toBeGreaterThan(-1);
+    expect(noticeIndex).toBeLessThan(entries.indexOf(marker!));
+    expect(entries[noticeIndex].data).toEqual(marker?.details);
     const resumed = entries
       .slice(entries.indexOf(marker!) + 1)
       .filter((e) => e.message?.role === "assistant");
@@ -558,7 +579,7 @@ describe("interrupted runs & orphan processes (acceptance A1~A5 / B1~B3)", () =>
       () => (client.eventCount(stale.sessionId, "agent_settled") >= 1 ? true : false),
       60_000,
     );
-    const marker = entriesOf(stale.sessionId).find((e) => e.customType === "run_resume");
+    const marker = resumeMarkerOf(stale.sessionId);
     expect(marker?.details).toMatchObject({ trigger: "manual", kind: "crash" });
   }, 120_000);
 
