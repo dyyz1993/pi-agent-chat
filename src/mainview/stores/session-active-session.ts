@@ -22,6 +22,7 @@ import {
   clearSubscriptionState,
   type SubscriptionMaps,
 } from "./session-subscriptions";
+import { useResumeStore } from "./use-resume-store";
 
 interface ActiveSessionState extends SubscriptionMaps {
   activeProjectId: string | null;
@@ -50,7 +51,11 @@ interface ActiveSessionLogger {
   error: (message: string, data?: Record<string, unknown>) => void;
 }
 
-async function restoreRememberedPermissionProfile(
+/**
+ * 恢复该会话记忆的权限 profile。续跑（手动/自动）必须在它完成之后才允许发起，
+ * 所以 reopen / reconnect 的续跑触发点都要先 await 它。
+ */
+export async function restoreRememberedPermissionProfile(
   sessionId: string,
   log: ActiveSessionLogger,
 ): Promise<void> {
@@ -344,6 +349,15 @@ export function createSetActiveSessionAction({
           void restoreRememberedPermissionProfile(id, log).finally(() => {
             if (isLatestStart()) {
               get().fetchInitialState(id, { force: true });
+              // 热开关也算一次会话打开：权限 profile 恢复完成后再查续跑状态、
+              // 至多发一次自动续跑。
+              useResumeStore.getState().markSessionOpened(id);
+              void useResumeStore
+                .getState()
+                .refresh(id)
+                .then(() => {
+                  if (isLatestStart()) useResumeStore.getState().maybeAutoResume(id);
+                });
             }
           });
 
@@ -436,6 +450,18 @@ export function createSetActiveSessionAction({
               markAgentStarted(id);
 
               await restoreRememberedPermissionProfile(id, log);
+
+              // started / already_running 都算一次会话打开：权限 profile 恢复完成
+              // 之后才查续跑状态、至多发一次自动续跑（安全顺序，见 resume store）。
+              if (isLatestStart()) {
+                useResumeStore.getState().markSessionOpened(id);
+                void useResumeStore
+                  .getState()
+                  .refresh(id)
+                  .then(() => {
+                    if (isLatestStart()) useResumeStore.getState().maybeAutoResume(id);
+                  });
+              }
 
               requestRulesSnapshot(id);
               get().fetchInitialState(id, { force: true });

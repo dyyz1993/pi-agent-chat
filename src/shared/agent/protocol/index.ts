@@ -212,6 +212,9 @@ export type AppAgentEvent =
   | { type: "compaction_start"; reason: string }
   | { type: "compaction_end"; reason: string; result: CompactionEventResult; aborted: boolean }
   | { type: "queue_update"; steering: string[]; followUp: string[] }
+  // 上游 coding-agent 在一轮真正落定时经 RPC 发出（不在 pi-agent-core 的 AgentEvent 里）：
+  // 自动重试 / 压缩 / 排队续跑都不会再发生。run-resume 扩展在这一刻才把"运行中"清掉。
+  | { type: "agent_settled"; aborted: boolean }
   | ExtensionUIRequestEvent
   | ExtensionUIResolvedEvent
   | ChannelDataEvent

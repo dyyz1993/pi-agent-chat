@@ -19,7 +19,12 @@ import { useTurnStore } from "./use-turn-store";
 import { useChatNavStore } from "./use-chat-nav-store";
 import { useSubagentStore, clearSubagentToolNames } from "./use-subagent-store";
 import { createFetchInitialStateAction } from "./session-initial-state";
-import { createSetActiveSessionAction, runReconnectMessageLoad } from "./session-active-session";
+import {
+  createSetActiveSessionAction,
+  runReconnectMessageLoad,
+  restoreRememberedPermissionProfile,
+} from "./session-active-session";
+import { useResumeStore } from "./use-resume-store";
 import { formatProjectStartError, getErrorMessage } from "./session-start-error";
 import {
   createCreateNewSessionAction,
@@ -1201,6 +1206,15 @@ apiClient.onReconnect(() => {
           }));
           requestRulesSnapshot(activeSessionId);
           storeGet().fetchInitialState(activeSessionId);
+
+          // 重连重启 runtime 也算一次会话打开（进程中途死掉多在这里复活）：
+          // 先恢复权限 profile（续跑的安全前置），再查续跑状态、至多发一次自动续跑。
+          void (async () => {
+            await restoreRememberedPermissionProfile(activeSessionId, log);
+            useResumeStore.getState().markSessionOpened(activeSessionId);
+            await useResumeStore.getState().refresh(activeSessionId);
+            useResumeStore.getState().maybeAutoResume(activeSessionId);
+          })().catch(() => {});
 
           if (result.status === "already_running") {
             runReconnectMessageLoad({

@@ -406,6 +406,23 @@ describe("agent_start / agent_end", () => {
     expect(useSessionStore.getState().sessionStatusMap[SID]).toBe("idle");
   });
 
+  it("agent_end and agent_settled both refresh the resume status (the extension clears its running flag only on settle)", async () => {
+    useSessionStore.setState({ sessionStatusMap: { [SID]: "streaming" } });
+    useSessionStore.setState({ sessionsByProject: { "/tmp": [] } });
+    const calls = vi.mocked(apiClient.call);
+    calls.mockClear();
+    const resumeStatusCalls = () => calls.mock.calls.filter(([method]) => method === "agent.getResumeStatus").length;
+
+    handleAgentEvent(SID, { type: "agent_end" } as Parameters<typeof handleAgentEvent>[1]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(resumeStatusCalls()).toBe(1);
+
+    // 上游在 agent_end 与 agent_settled 之间隔着多个 await：只在 agent_end 刷新可能读到"还在跑"
+    handleAgentEvent(SID, { type: "agent_settled", aborted: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(resumeStatusCalls()).toBe(2);
+  });
+
   it("agent_start bumps SessionMeta.updatedAt so session bubbles to top of list", () => {
     const oldTime = 1000;
     const otherTime = 2000;

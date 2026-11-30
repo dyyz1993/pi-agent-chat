@@ -19,6 +19,7 @@ export type LogModule =
   | "linked-projects"
   | "mcp"
   | "tier"
+  | "resume"
   | "settings"
   | "proxy-register"
   | "goal"

@@ -8,6 +8,7 @@ import { ALL_MEMORY_TYPE_KEYS } from "./memory-config";
 import { MEMORY_HIDDEN_IN_CHAT, isLspCustomType, isLspVisibleInChat } from "./lsp-constants";
 import { MEMORY_CUSTOM_TYPES } from "./MemoryCard";
 import { isBashBackgroundProcessType } from "./bash-background-process";
+import { isRunResumeType } from "./run-resume";
 import { CHAT_LIST_ITEM_CLASS } from "./chat-layout-classes";
 import { dedupeMemoryInjectMessages, useChatStore } from "../../stores/use-chat-store";
 import { useSubagentStore } from "../../stores/use-subagent-store";
@@ -284,6 +285,7 @@ export function buildProcessedMessages(
           !MEMORY_CUSTOM_TYPES.has(b.customType) &&
           !isLspCustomType(b.customType) &&
           !isBashBackgroundProcessType(b.customType) &&
+          !isRunResumeType(b.customType) &&
           b.customType !== "step_snapshot" &&
           b.customType !== "pi-goal-complete" &&
           b.customType !== "model_changed"
