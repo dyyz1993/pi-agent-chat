@@ -15,6 +15,7 @@ export type LogModule =
   | "config"
   | "resources"
   | "snapshot"
+  | "coordinator"
   | "subagent"
   | "linked-projects"
   | "mcp"
