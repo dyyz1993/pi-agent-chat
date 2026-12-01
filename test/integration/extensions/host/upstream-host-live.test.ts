@@ -15,7 +15,8 @@
  *  - skipFiles 往返：第二个文件在 navigate_tree(skipFiles:true) 后保持原样；
  *  - append_system_event 落盘（custom 条目，customType system_event）；
  *  - copy_fork 产出新会话文件（header id 一致）；
- *  - 缺口保持显式：continue() 抛 not implemented；能力表不出现保留通道。
+ *  - 缺口保持显式：continue() 的 resume channel 以 not available 拒绝；能力表不出现保留通道；
+ *  - switchAgent（2026-12-01 起由 __host set_session_agent 提供）：换提示 / 收窄工具 / 记条目 / 回默认还原。
  *
  * 上游包或 _host 扩展不可达时整文件跳过。完全离线（假模型走本地 127.0.0.1），
  * 不消耗 token；进程按 spawn 返回的 PID 清理（SIGKILL 兜底）。
@@ -351,9 +352,9 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     expect(contextFile.content).toContain("probe project context");
     expect(contextFile.size).toBe(contextFile.content.length);
     // 全局 / 项目设置文件——放行
-    expect((await client.readResourceFile(path.join(agentDir, "settings.json"))).content.trim()).toBe(
-      "{}",
-    );
+    expect(
+      (await client.readResourceFile(path.join(agentDir, "settings.json"))).content.trim(),
+    ).toBe("{}");
     // 用户 Agent 定义（启动后新建也能读：范围按"此刻的发现结果"算）
     const agentsDir = path.join(agentDir, "agents");
     mkdirSync(agentsDir, { recursive: true });
@@ -364,8 +365,13 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     // 技能目录下的 SKILL.md——放行
     const skillDir = path.join(agentDir, "skills", "probe-skill");
     mkdirSync(skillDir, { recursive: true });
-    writeFileSync(path.join(skillDir, "SKILL.md"), "---\nname: probe-skill\ndescription: probe\n---\n# probe\n");
-    expect((await client.readResourceFile(path.join(skillDir, "SKILL.md"))).content).toContain("# probe");
+    writeFileSync(
+      path.join(skillDir, "SKILL.md"),
+      "---\nname: probe-skill\ndescription: probe\n---\n# probe\n",
+    );
+    expect((await client.readResourceFile(path.join(skillDir, "SKILL.md"))).content).toContain(
+      "# probe",
+    );
 
     // 范围外：项目里的普通文件、Agent 目录里没被当成 Agent 的文件、机密文件名——全部拒绝
     const readme = path.join(projectDir, "README.md");
@@ -562,7 +568,6 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     // continue 自 2026-11-30 起由 run-resume 扩展提供（见 run-resume/run-resume-live.test.ts）；
     // 这里没加载它，channel 以 not available 明确拒绝，而不是 not implemented 或伪装成功
     await expect(client.continue()).rejects.toThrow(/channel resume .*not available/);
-    await expect(client.switchAgent("explore")).rejects.toThrow(/not implemented/);
     await expect(client.deleteEntries(["x"])).rejects.toThrow(/not implemented/);
     await expect(client.setCwd(projectDir)).rejects.toThrow(/not implemented/);
 
@@ -571,5 +576,27 @@ describe.skipIf(!UPSTREAM_AVAILABLE)("upstream host extension live", () => {
     expect(channelNames).not.toContain("__host");
     expect(channelNames).not.toContain("__app");
     expect(channelNames).not.toContain("__ui");
+  }, 60_000);
+
+  it("switchAgent 自 2026-12-01 起由 __host 提供：换提示、收窄工具、记条目；回默认还原", async () => {
+    const before = await client.getActiveTools();
+    // 内置 plan：tools = read / grep / find / ls（explore 还带 bash，不适合用来证明收窄）
+    const switched = await client.switchAgent("plan");
+    expect(switched.agentName).toBe("plan");
+    expect([...switched.tools].sort()).toEqual(["find", "grep", "ls", "read"]);
+    expect([...(await client.getActiveTools())].sort()).toEqual(["find", "grep", "ls", "read"]);
+    expect(await client.getCurrentAgent()).toEqual({ agentName: "plan" });
+    expect(await client.getLatestAgentChange()).toMatchObject({
+      agentName: "plan",
+      agentConfig: { tools: expect.arrayContaining(["read"]) },
+    });
+    // 定义不存在 → 明确报错，不伪装成功
+    await expect(client.switchAgent("no-such-agent-live")).rejects.toThrow(/no-such-agent-live/);
+
+    // 回默认：工具还原成切换前的集合
+    expect((await client.switchAgent("build")).agentName).toBe("build");
+    expect([...(await client.getActiveTools())].sort()).toEqual([...before].sort());
+    expect(await client.getCurrentAgent()).toEqual({ agentName: "build" });
+    expect(await client.getLatestAgentChange()).toMatchObject({ agentName: "build" });
   }, 60_000);
 });
