@@ -26,12 +26,15 @@ describe("buildFlatItems cache behavior", () => {
   });
 
   it("should detect different array references", () => {
+    // 时间戳不能用 Date.now() 各调一次：两次调用可能差 1ms（CI 慢机实测翻过车），
+    // 这个测试只关心"引用不同、内容相等"
+    const now = Date.now();
     const messages1: ChatMessage[] = [
       {
         id: "msg-1",
         role: "user",
         content: [{ type: "text", text: "hello" }],
-        timestamp: Date.now(),
+        timestamp: now,
       },
     ];
 
@@ -40,7 +43,7 @@ describe("buildFlatItems cache behavior", () => {
         id: "msg-1",
         role: "user",
         content: [{ type: "text", text: "hello" }],
-        timestamp: Date.now(),
+        timestamp: now,
       },
     ];
 
