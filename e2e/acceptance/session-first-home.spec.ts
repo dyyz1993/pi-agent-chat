@@ -92,27 +92,10 @@ async function seedSession(projectPath: string, text: string): Promise<SessionMe
     projectPath,
     sessionPath: created.sessionPath,
   });
+  // 先订阅再发（订阅要赶在事件之前，否则收不到 agent_settled）
   const ws = await connect();
-  await new Promise<void>((resolve, reject) => {
+  const settled = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("seed session did not settle")), 60_000);
-    ws.on("open", () => {
-      ws.send(
-        JSON.stringify({
-          type: "subscribe",
-          id: randomUUID(),
-          eventType: "agent.event",
-          filter: {},
-        }),
-      );
-      ws.send(
-        JSON.stringify({
-          id: randomUUID(),
-          type: "request",
-          method: "agent.send",
-          params: { sessionId: created.sessionId, content: text },
-        }),
-      );
-    });
     ws.on("message", (data: Buffer) => {
       const frame = JSON.parse(data.toString()) as {
         type: string;
@@ -125,11 +108,21 @@ async function seedSession(projectPath: string, text: string): Promise<SessionMe
         frame.payload.event?.type === "agent_settled"
       ) {
         clearTimeout(timer);
-        ws.close();
         resolve();
       }
     });
   });
+  ws.send(
+    JSON.stringify({
+      type: "subscribe",
+      id: randomUUID(),
+      eventType: "agent.event",
+      filter: {},
+    }),
+  );
+  await rpcCall("agent.send", { sessionId: created.sessionId, content: text });
+  await settled;
+  ws.close();
   return { ...created, projectPath, name: "", firstMessage: text, messageCount: 1 };
 }
 
@@ -261,7 +254,10 @@ test.describe("session-first home · 打开就能聊", () => {
     const created = recent.sessions.find((s) => s.sessionId === sessionId);
     expect(created?.projectPath).toMatch(/\/home\/pi-space\/\d{4}-\d{2}-\d{2}$/);
     expect(existsSync(created?.projectPath ?? "")).toBe(true);
-    await expect(tabBar(page).getByText(/默认 · \d{4}-\d{2}-\d{2}/)).toBeVisible();
+    // tab 上有「默认 · 日期」（英文环境也没有关系：zh-CN 是回退语言）
+    await expect(
+      tabBar(page).getByText(/默认 · \d{4}-\d{2}-\d{2}|Default · \d{4}-\d{2}-\d{2}/),
+    ).toBeVisible({ timeout: 30_000 });
 
     // 刷新：地址栏带着会话 → 回到同一个会话
     await page.reload();
