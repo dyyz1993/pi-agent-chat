@@ -21,6 +21,7 @@ import type { LoopSchedulerMethods, LoopSchedulerEvents } from "./modules/loop-s
 import type { GoalMethods, GoalEvents } from "./modules/goal";
 import type { UpdaterMethods } from "./modules/updater";
 import type { NotificationMethods } from "./modules/notification";
+import type { UiPanelsMethods, UiPanelsEvents } from "./modules/ui-panels";
 
 export interface RPCMethods
   extends
@@ -46,7 +47,8 @@ export interface RPCMethods
     GoalMethods,
     UpdaterMethods,
     LoopSchedulerMethods,
-    NotificationMethods {}
+    NotificationMethods,
+    UiPanelsMethods {}
 
 export interface RPCEvents
   extends
@@ -63,7 +65,8 @@ export interface RPCEvents
     FileEvents,
     CoordinatorEvents,
     GoalEvents,
-    LoopSchedulerEvents {}
+    LoopSchedulerEvents,
+    UiPanelsEvents {}
 
 export interface HandlerOptions {
   platform: "desktop" | "web";

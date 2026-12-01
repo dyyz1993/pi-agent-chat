@@ -54,7 +54,8 @@ import {
   reapRecorded,
   shouldReapCliSession,
 } from "./cli-session";
-import { HOST_BOOTSTRAP_COMMAND, HOST_CONTROL_CHANNEL } from "./bridge-channels";
+import { HOST_BOOTSTRAP_COMMAND, HOST_CONTROL_CHANNEL, PI_AGENT_CHAT_EXTENSIONS_DIR_ENV } from "./bridge-channels";
+import { getAppExtensionsDir } from "../agent-runtime-config";
 import {
   flattenUpstreamTree,
   mapAroundFromEntries,
@@ -88,6 +89,18 @@ const log = createLogger("upstream-client");
 // prefork 同样受影响）。只在"真的起不来"时多等一分钟，正常路径不增加任何延迟。
 const DEFAULT_READY_TIMEOUT_MS = 120_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * 本地 CLI 子进程里 `_compat` 所在的目录（app 自带扩展目录）。用户自己的扩展不在仓库里，
+ * 没有别的办法 import 到 `_compat`——用这个环境变量指路：
+ *   `await import(path.join(process.env.PI_AGENT_CHAT_EXTENSIONS_DIR!, "_compat", "index.ts"))`
+ * 目录不存在（桌面包没带扩展）就不设，用户扩展按"没有面板能力"降级。
+ */
+function localCompatEnv(): Record<string, string> {
+  const dir = getAppExtensionsDir();
+  if (!existsSync(dir)) return {};
+  return { [PI_AGENT_CHAT_EXTENSIONS_DIR_ENV]: dir };
+}
 
 /**
  * 接缝上有、但包入口没有单独导出的返回类型，直接从 RuntimeClientAPI 上取，
@@ -390,6 +403,9 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
       env: {
         ...process.env,
         ...(this.clientOptions.env ?? {}),
+        // 本地 CLI：把 app 自带扩展目录告诉子进程，用户自己的扩展（~/.pi/agent/extensions、项目 .pi/extensions）
+        // 才能 import 到 `_compat`（声明插件 UI 面板等）。远程子进程的 _compat 是 bootstrap 传过去的另一份，不设。
+        ...(remote ? {} : localCompatEnv()),
       },
       stdio: remote ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
     });

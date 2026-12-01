@@ -74,6 +74,7 @@
 ### 第 4 期 · 缺口能力（各 1 个 PR，按价值排序）
 
 1. **插件 UI 插槽**：扩展声明 `ui.panels` → app 在「+」里列出、沙箱 iframe 承载、postMessage 接回 channel；配套 `pi-extension-authoring` Skill + `extensions/_template`。
+   **PR-H 已合并（2026-12-02）**：扩展 `registerUiPanel(...)` 声明面板（仓库外用 `globalThis.__piAgentChat.registerUiPanel`）→ 工作区「+」菜单多一组「插件面板」→ 加成页签，面板在沙箱 iframe（没有 allow-same-origin）里跑，`window.piPanel.call / onEvent` 经保留通道 `__panels` 接回扩展；模板 `extensions/_template/` + Skill `.pi/skills/pi-extension-authoring/`。验收 `e2e/acceptance/plugin-panels.spec.ts` 用"用户扩展"形态（隔离 agent 目录 `extensions/` 下、上游发现）跑通：菜单 → 页签 → 面板调方法 / 被拒 → agent 跑完收事件 → 父窗口 / localStorage 都碰不到。顺手修了「+」弹层在矮窗口里超出视口点不到的问题。**没做**：聊天里的消息内嵌件。
 2. **配置工具面**：MCP 工具加 `settings_get / settings_set / tier_set`；推送链接换成会话地址。
 3. **预览域名提供商化**：`PROXY_PROVIDER` = shanbox | cloudflare-quick | cloudflare | frp | none；先在你机器上实测 cloudflared 到 CF 边缘通不通（装一个二进制、跑一条命令，可撤回）再决定默认值。
 4. **CLI / MCP 同步**：`session.create` 新参数透出；`sessions_list` 按最近活动跨项目。

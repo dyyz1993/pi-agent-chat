@@ -39,6 +39,11 @@ export interface TestServerConfig {
    * 再起一个进程）。给了就不再建目录、不再拷配置。
    */
   tmpDir?: string;
+  /**
+   * 隔离 agent 目录搭好之后、server 进程起来之前跑一段（往 `<agentDir>/extensions/` 放一个测试扩展之类）。
+   * server 启动就预热进程池，所以扩展必须在 spawn 之前落盘。
+   */
+  prepareAgentDir?: (agentDir: string) => Promise<void>;
 }
 
 export interface TestServerResult {
@@ -160,6 +165,7 @@ export async function startTestServer(config: TestServerConfig): Promise<TestSer
     await mkdir(join(isolatedHome, ".pi"), { recursive: true });
     await symlink(agentDir, join(isolatedHome, ".pi", "agent"), "junction");
   }
+  if (config.prepareAgentDir) await config.prepareAgentDir(agentDir);
 
   const wsUrl = `ws://localhost:${port}/ws?token=${config.authToken}`;
   const proc = spawn("bun", ["src/server.ts"], {

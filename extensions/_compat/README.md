@@ -535,6 +535,34 @@ fork 语义还原要点（详见扩展头注释与 `extensions/_host/agents.ts`�
 `test/fixtures/extensions/host/fork-shapes.json`）。真实 CLI 集成测试：
 `test/integration/extensions/host/upstream-host-live.test.ts`。
 
+## 插件 UI 面板（`_compat/ui-panels.ts` + 保留 channel `__panels`，2026-12-02 第 4 期 PR-H）
+
+扩展声明一个面板（HTML），app 在工作区「+」菜单里列出来、画成一个页签，面板在
+`sandbox="allow-scripts allow-forms"`（**没有** allow-same-origin）的 iframe 里跑；面板里的脚本只能经
+postMessage 调扩展注册的方法、收扩展推的事件。写法见 `.pi/skills/pi-extension-authoring/SKILL.md`，
+模板 `extensions/_template/`。
+
+- **声明**：`registerUiPanel({ extension, id, title, icon?, html }, handlers)` → `{ emit(data), unregister() }`。
+  同名（`extension:id`）替换 = reload / 会话切换重跑工厂时想要的语义。注册表挂 globalThis（jiti 副本不共享模块状态）。
+- **仓库外的扩展**：模块一加载就把 `registerUiPanel` 装到 `globalThis.__piAgentChat`（`_host` 每个进程都
+  import `_compat/index`，且 `-e` 的扩展先于上游发现的用户扩展加载，所以用户扩展的工厂跑的时候它一定在）。
+  app 还给本地 CLI 传 `PI_AGENT_CHAT_EXTENSIONS_DIR`（`_compat` 所在目录），要 import 别的也能 `await import(...)`。
+- **保留 channel `__panels`**（不进能力表；app 侧常量 `PANELS_BRIDGE_CHANNEL`，方法清单 `channel-methods.ts`）：
+  - app → 扩展 `{ __call:"list" }` → `{ panels:[{ extension,id,title,icon?,html }], invokeId }`
+  - app → 扩展 `{ __call:"call", panelId, method, params, sessionId }` → `{ ok:true, result }` | `{ ok:false, error }`
+    （**一定回包**：处理器抛错也是 ok:false——面板在等回包，沉默就是一直转圈；这和 `ServerChannel` 的"抛错只打日志"不同）
+  - 扩展 → app `{ type:"event", panelId, data }`（push 帧）→ app 广播 `ui-panels.event`
+- **app 侧**：RPC `ui-panels.list` / `ui-panels.call`（`src/shared/handlers/ui-panels.ts`：agent 没起 = 没面板；
+  调用 5 s 超时、最长 30 s）、事件 `ui-panels.event`、前端 `stores/use-ui-panels-store.ts`、
+  `components/workspace/PluginPanelFrame.tsx`、运行时注入 `lib/plugin-panel-runtime.ts`（`window.piPanel`：
+  `call` / `onEvent` / `onReady` / `context`）。
+- **安全边界**：面板拿不到页面的 DOM / localStorage / token（沙箱 + 父窗口只认 `event.source` 是这个 iframe、
+  带 `pi-panel:1` 标记的消息）；它能做的 = handlers 里有的方法。**别把危险能力原样暴露成方法**。
+- 测试：`test/unit/extensions/ui-panels.test.ts`（内存桥上的 list / call / event / 替换 / globalThis）、
+  `test/unit/lib/plugin-panel-runtime.test.ts`、`test/unit/components/workspace-plugin-panels.test.tsx`、
+  验收 `e2e/acceptance/plugin-panels.spec.ts`（用户扩展形态：隔离 agent 目录 `extensions/` 下、上游发现、
+  经 `globalThis.__piAgentChat` 声明；断言面板碰不到父窗口 / localStorage）。
+
 ## 文件快照存储（`_compat/file-store/`，2026-11-28 起有保留策略）
 
 `internal-git.ts` / `file-snapshot-manager.ts` / `registry.ts` 是 fork 核心逐字节搬来的

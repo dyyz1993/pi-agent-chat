@@ -15,6 +15,8 @@ import {
   requestBelongsToActiveSessionTree,
 } from "../chat/UIPendingCenter";
 import { PANEL_TO_TAB, PanelContent, WORKSPACE_PANEL_ICONS } from "../right-sidebar/PanelContent";
+import { PluginPanelFrame } from "./PluginPanelFrame";
+import { panelPresentation } from "./panel-presentation";
 import { useEffectiveSessionId } from "../../hooks/use-effective-session-id";
 import { useBashStore } from "../../stores/use-bash-store";
 import { useChangeReviewStore } from "../../stores/use-change-review-store";
@@ -22,19 +24,29 @@ import { useExplorerStore } from "../../stores/use-explorer-store";
 import { useGitStore } from "../../stores/use-git-store";
 import { useSessionStore } from "../../stores/use-session-store";
 import { useSubagentStore } from "../../stores/use-subagent-store";
+import { useUiPanelsStore } from "../../stores/use-ui-panels-store";
 import { useUIDialogStore } from "../../stores/use-ui-dialog-store";
-import { useWorkspaceTabsStore, type WorkspacePanelId } from "../../stores/use-workspace-tabs-store";
+import {
+  isPluginPanelId,
+  useWorkspaceTabsStore,
+  type AnyPanelId,
+} from "../../stores/use-workspace-tabs-store";
 
 const EMPTY: unknown[] = [];
+const EMPTY_PLUGIN_PANELS: Parameters<typeof panelPresentation>[1] = undefined;
 
-export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: WorkspacePanelId }) {
+export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: AnyPanelId }) {
   const { t } = useTranslation("sidebar");
   const activeSessionId = useEffectiveSessionId();
   const fetchPending = useChangeReviewStore((s) => s.fetchPending);
   const listRootDir = useExplorerStore((s) => s.listRootDir);
   const currentPath = useExplorerStore((s) => s.currentPath);
   const refreshAll = useGitStore((s) => s.refreshAll);
-  const Icon = WORKSPACE_PANEL_ICONS[panel];
+  const pluginPanels = useUiPanelsStore((s) =>
+    activeSessionId ? s.panelsBySession[activeSessionId] : undefined,
+  );
+  const { Icon, label } = panelPresentation(panel, pluginPanels ?? EMPTY_PLUGIN_PANELS, t, WORKSPACE_PANEL_ICONS);
+  const isPlugin = isPluginPanelId(panel);
 
   useEffect(() => {
     if (panel === "review" && activeSessionId) void fetchPending(activeSessionId);
@@ -56,12 +68,17 @@ export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: W
     >
       <div className="flex min-h-[42px] shrink-0 items-center gap-2 border-b border-border-primary bg-bg-secondary px-3 text-[13px]">
         <Icon className="h-3.5 w-3.5 text-text-tertiary" />
-        <span className="min-w-0 flex-1 truncate font-medium text-text-secondary">
-          {t(`workspace.panel.${panel}`)}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-medium text-text-secondary">{label}</span>
+        {isPlugin && (
+          <span className="shrink-0 rounded-full border border-border-secondary px-2 py-0.5 text-[10px] text-text-tertiary">
+            {t("workspace.pluginPanelBadge")}
+          </span>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        {panel === "approvals" ? (
+        {isPlugin ? (
+          <PluginPanelFrame sessionId={activeSessionId} panelId={panel} />
+        ) : panel === "approvals" ? (
           <ApprovalsPanel activeSessionId={activeSessionId} />
         ) : panel === "bash" ? (
           <BashPanelHost activeSessionId={activeSessionId} />
