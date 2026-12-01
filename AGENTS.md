@@ -602,7 +602,7 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
   - 重开 / 切会话：`session_start` 里从 `ctx.sessionManager.getEntries()` 的最后一条 `agent_selected` 恢复（定义被删了就回默认）；`getLatestAgentChange` 也读它（fork 时代的 `agent_change` 条目照样认，哪个新用哪个）。"这个会话用的是谁"只记在会话文件里，不落旁路状态。
   - `agent.start` 新增可选参数 `agent`：启动后立刻 `switchAgent`，建会话时选智能体用。
   - 与 fork 的差异：没有 `agent_change` 条目类型；tier / thinkingLevel 不随智能体切换（各自走自己的 RPC）；结果里 `tools` 是定义里的白名单（默认智能体为 `[]`）。
-  - **坑**：① 上游 `appendCustomEntry` 写的条目是 `{ type:"custom", customType, data:{…} }`——数据在 `data` 下，单测夹具别写成平铺的（写错了单测照样绿，真 CLI 一跑就露馅）；② 智能体 frontmatter 的 `tools` 是列表字段，YAML 列表和逗号分隔一行都认（`_host/agents.ts` 的 `coerceStringArray`），只写字符串不分割就不会收窄；③ `before_agent_start` 是上游 1.7.0 的事件，升级运行时时要复核。
+  - **坑**：① 上游 `appendCustomEntry` 写的条目是 `{ type:"custom", customType, data:{…} }`——数据在 `data` 下，单测夹具别写成平铺的（写错了单测照样绿，真 CLI 一跑就露馅）；② 智能体 frontmatter 的 `tools` 是列表字段，YAML 列表和逗号分隔一行都认（`_host/agents.ts` 的 `coerceStringArray`），只写字符串不分割就不会收窄；③ `before_agent_start` 是上游 1.7.0 的事件，升级运行时版本时要复核；④ **`agent.start` 刚回就调 `__host` 会撞上 hello 还没到**（冷起的进程里扩展还在加载；本机快看不出来，CI 慢机上必红：`set_session_agent (the _host extension is not loaded) not implemented`）——`UpstreamRpcClient.switchAgent` 先 `bridge.waitForChannel("__host", 10s)` 再调（`UpstreamBridge.waitForChannel`，单测 `test/unit/agent/upstream-bridge-wait-channel.test.ts`）；以后任何"启动后立刻打 `__host`"的路径都要这么做，别的调用都是界面稍后才发、不受影响。
 - **测试**：单测 `test/unit/extensions/host/agent-select.test.ts`（选 / 回默认 / 从条目恢复 / 往返）、`agents-frontmatter.test.ts`（`tools` 三种写法）、`test/unit/lib/default-space.test.ts`；集成 `test/integration/acceptance/default-space-agent-live.test.ts`（隔离真 server + 真 CLI + 假模型：默认空间落位与建目录、智能体提示进了系统提示、工具收窄与还原、`forceNewProcess` 重开仍生效、`switchAgent` 回默认、未知名字报错）。改这条链路时同步更新这些测试和本节。
 
 ## 数据持久化
