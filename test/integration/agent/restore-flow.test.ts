@@ -63,8 +63,8 @@ function makeSession(
 }
 
 beforeEach(() => {
-  // No URL session by default
-  vi.stubGlobal("window", { location: { search: "" } });
+  // No URL session by default（?session= 和 #/s/ 都没有）
+  vi.stubGlobal("window", { location: { search: "", hash: "" } });
 });
 
 afterEach(() => {
@@ -171,7 +171,7 @@ describe("runRestoreFlow — setRestoring timing (anti-flicker)", () => {
       loadSessionsForProject: vi.fn().mockResolvedValue([makeSession("s1", "/proj")]),
     });
 
-    vi.stubGlobal("window", { location: { search: "?session=s1" } });
+    vi.stubGlobal("window", { location: { search: "?session=s1", hash: "" } });
 
     await runRestoreFlow(deps);
 
@@ -270,7 +270,7 @@ describe("runRestoreFlow — error and edge cases", () => {
       callApi: vi.fn().mockResolvedValue({ session: null }),
     });
 
-    vi.stubGlobal("window", { location: { search: "?session=nonexistent" } });
+    vi.stubGlobal("window", { location: { search: "?session=nonexistent", hash: "" } });
 
     await runRestoreFlow(deps);
 
