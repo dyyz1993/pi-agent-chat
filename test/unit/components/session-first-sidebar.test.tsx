@@ -206,7 +206,7 @@ describe("SessionFirstSidebar", () => {
     mockApiCall.mockReset();
     mockApiCall.mockImplementation(async (method: string) => {
       if (method === "git.status") return { branch: "main" };
-      if (method === "loop-scheduler.callChannel") return { ok: true, loops: [] };
+      if (method === "loop-scheduler.callChannel") return { loops: [], isScheduler: true };
       if (method === "agent.reload") return { ok: true };
       return {};
     });
@@ -362,25 +362,23 @@ describe("SessionFirstSidebar", () => {
       if (method === "git.status") return { branch: "main" };
       if (method === "loop-scheduler.callChannel") {
         if (params?.method === "getStatus") {
+          // 真实形状：{ type:"status", loops }（loops 在顶层，没有 ok）
           return {
-            ok: true,
-            status: {
-              type: "status",
-              loops: [
-                {
-                  id: "loop-1",
-                  isRunning: false,
-                  lastRun: Date.now() - 86_400_000,
-                  nextRun: Date.now() + 3_600_000,
-                  runCount: 4,
-                  lastError: null,
-                },
-              ],
-            },
+            type: "status",
+            loops: [
+              {
+                id: "loop-1",
+                isRunning: false,
+                lastRun: Date.now() - 86_400_000,
+                nextRun: Date.now() + 3_600_000,
+                runCount: 4,
+                lastError: null,
+              },
+            ],
           };
         }
         return {
-          ok: true,
+          isScheduler: true,
           loops: [
             {
               id: "loop-1",
