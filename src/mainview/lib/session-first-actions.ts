@@ -13,6 +13,7 @@ import { useAppStore } from "../stores/use-app-store";
 import { useChatStore } from "../stores/use-chat-store";
 import { useHomeStore } from "../stores/use-home-store";
 import { useStatusStore } from "../stores/use-status-store";
+import { useRemoteProjectsStore } from "../stores/use-remote-projects-store";
 import { useTierStore } from "../stores/use-tier-store";
 import {
   findSessionProjectPath,
@@ -80,6 +81,8 @@ export function openProjectTab(
     ...(tab?.runtime ? { runtime: tab.runtime } : {}),
     ...(tab?.remote ? { remote: tab.remote } : {}),
   });
+  // 远程项目：记下"这个路径在哪台机器上"，侧栏行 / 会话头的机器标签要用（第 4 期 PR-J）
+  if (tab?.remote) useRemoteProjectsStore.getState().remember(projectPath, tab.remote);
   const existing = useSessionStore.getState().projectTabs.find((t) => t.path === projectPath);
   const activeId = existing?.id ?? tabId;
   useSessionStore.getState().setActiveProject(activeId, { skipAutoSession: true });

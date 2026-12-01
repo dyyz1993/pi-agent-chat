@@ -12,6 +12,7 @@ import { apiClient } from "../lib/api-client";
 import { ensureHomeDirLoaded } from "../lib/home-dir";
 import { useSessionStore } from "../stores/use-session-store";
 import { onSessionStatusChanged } from "../stores/session-subscriptions";
+import { useRemoteProjectsStore } from "../stores/use-remote-projects-store";
 
 /** 侧栏一次拉多少条（服务端上限 200；"最近"本来就是一段，不是全量索引）。 */
 export const RECENT_SESSIONS_LIMIT = 200;
@@ -53,6 +54,8 @@ export function useRecentSessions(): {
     inFlight.current = true;
     try {
       ensureHomeDirLoaded();
+      // 侧栏行的「机器」标签要知道哪些路径是远程项目（SSH 机器名，第 4 期 PR-J）；和会话列表并行拉，互不阻塞
+      void useRemoteProjectsStore.getState().load();
       const result = (await apiClient.call("project.scanRecentSessions", {
         limit: RECENT_SESSIONS_LIMIT,
       })) as RecentSessionsResult;

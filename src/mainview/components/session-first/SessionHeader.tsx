@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Bot, Boxes, Brain, Folder, Laptop, Link2, Pin, Plus, Server, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAgentStore } from "../../stores/use-agent-store";
+import { useRemoteHostOf } from "../../stores/use-remote-projects-store";
 import { useHomeStore } from "../../stores/use-home-store";
 import { useSessionStore } from "../../stores/use-session-store";
 import { useStatusStore } from "../../stores/use-status-store";
@@ -99,7 +100,9 @@ export function SessionHeader() {
 
   const projectPath = meta?.projectPath ?? "";
   const projectTab = projectTabs.find((tab) => tab.path === projectPath);
-  const remoteHost = projectTab?.remote?.host ?? null;
+  // 机器：远程项目表（刷新后也在）优先，tab 上的 remote 兜底
+  const remoteRef = useRemoteHostOf(projectPath) ?? projectTab?.remote ?? null;
+  const remoteHost = remoteRef?.host ?? null;
   const isolated = projectPath ? isIsolatedWorktreePath(projectPath) : false;
   const defaultSpace = projectPath ? isDefaultSpacePath(projectPath) : false;
   const spaceLabel = !projectPath
