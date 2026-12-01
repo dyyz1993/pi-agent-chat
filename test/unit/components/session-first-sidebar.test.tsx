@@ -157,6 +157,7 @@ vi.mock("../../../src/mainview/components/chat/primitives/useJumpToSession", () 
 }));
 
 import { SessionFirstSidebar } from "../../../src/mainview/components/session-first/SessionFirstSidebar";
+import { useRemoteProjectsStore } from "../../../src/mainview/stores/use-remote-projects-store";
 
 function session(id: string, extra: Partial<SessionMeta> = {}): SessionMeta {
   return {
@@ -440,5 +441,32 @@ describe("SessionRail", () => {
     fireEvent.click(screen.getByTestId("rail-session-c"));
     const { openSessionByMeta } = await import("../../../src/mainview/lib/session-first-actions");
     expect(openSessionByMeta).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "c" }));
+  });
+});
+
+describe("SessionFirstSidebar · machine label (第 4 期 PR-J)", () => {
+  const remoteOf = (host: string, localPath: string) => ({
+    runtime: "ssh" as const,
+    profileId: "prof-1",
+    host,
+    remotePath: "/Users/xyz/project",
+    localPath,
+  });
+
+  afterEach(() => {
+    useRemoteProjectsStore.setState({ byLocalPath: {}, loading: false });
+  });
+
+  it("labels SSH sessions with their machine and local ones as 本机 (prototype v7)", () => {
+    useRemoteProjectsStore.setState({
+      byLocalPath: { "/q": remoteOf("xyz-mac", "/q") },
+    });
+    renderSidebar();
+    const remote = within(screen.getByTestId("recent-session-c")).getByTestId("session-machine");
+    expect(remote.getAttribute("data-remote")).toBe("true");
+    expect(remote.textContent).toBe("xyz-mac");
+    const local = within(screen.getByTestId("recent-session-a")).getByTestId("session-machine");
+    expect(local.getAttribute("data-remote")).toBe("false");
+    expect(local.textContent).toBe("home:sidebar.local");
   });
 });

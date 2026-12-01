@@ -372,6 +372,11 @@ test.describe("session-first home · 机器胶囊 → SSH 机器（真机）", (
     await page.waitForTimeout(6_000);
     console.log(`[ssh-acceptance] timeline: ${JSON.stringify(timeline)}`);
     console.log(`[ssh-acceptance] agent events: ${JSON.stringify(agentEvents)}`);
+    // 机器名：会话头的机器胶囊和侧栏这一行都标出 SSH 机器（原型 v7；第 4 期 PR-J），不是一律「本机」
+    await expect(page.getByTestId("session-chip-machine")).toContainText(HOST);
+    await expect(
+      page.locator('[data-testid^="recent-session-"] [data-testid="session-machine"][data-remote="true"]').first(),
+    ).toContainText(HOST);
     await screenshot(page, "home-ssh-2-answer.png");
     if (process.env.PI_ACCEPTANCE_EVIDENCE_DIR) {
       mkdirSync(process.env.PI_ACCEPTANCE_EVIDENCE_DIR, { recursive: true });

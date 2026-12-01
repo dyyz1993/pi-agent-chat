@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Copy,
   GitBranch,
+  Laptop,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -42,6 +43,7 @@ import { registerSessionMeta } from "../../lib/session-first-actions";
 import { markSessionDeleted } from "../../hooks/useRecentSessions";
 import { useClipboard } from "../chat/preview/use-clipboard";
 import { useNotificationStore } from "../../stores/use-notification-store";
+import { useRemoteHostOf } from "../../stores/use-remote-projects-store";
 import { useSessionStore } from "../../stores/use-session-store";
 import { apiClient } from "../../lib/api-client";
 import { AnchoredPopover } from "../primitives/AnchoredPopover";
@@ -116,6 +118,9 @@ export const SessionRow = memo(function SessionRow({
   const title = sessionRowTitle(session, t("sidebar.emptySession"));
   const label = projectLabel(session.projectPath, (date) => t("tab.defaultSpace", { date }));
   const isolated = isIsolatedWorktreePath(session.projectPath);
+  // 机器：远程项目（SSH）显示机器名，其余「本机」（原型 v7 的会话行就是这样标的）
+  const remote = useRemoteHostOf(session.projectPath);
+  const machineLabel = remote?.host ?? t("home:sidebar.local");
   const rowStatus = rowStatusOf(session, { [session.sessionId]: status });
   const hasSubagents = (subagents?.length ?? 0) > 0;
 
@@ -322,8 +327,14 @@ export const SessionRow = memo(function SessionRow({
                   {subagents?.length}
                 </span>
               )}
-              <Server className="h-2.5 w-2.5" />
-              {t("home:sidebar.local")}
+              {remote ? (
+                <Server className="h-2.5 w-2.5 text-accent" />
+              ) : (
+                <Laptop className="h-2.5 w-2.5" />
+              )}
+              <span data-testid="session-machine" data-remote={remote ? "true" : "false"}>
+                {machineLabel}
+              </span>
               {session.pinned && <Pin className="h-2.5 w-2.5 shrink-0 text-accent" />}
             </span>
           </span>
