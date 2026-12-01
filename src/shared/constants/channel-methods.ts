@@ -195,6 +195,12 @@ export const CHANNEL_METHOD_MAP: Readonly<Record<string, ReadonlySet<string>>> =
     "getStatus",
     "becomeScheduler",
   ]),
-  /** 插件 UI 面板的保留通道（第 4 期 PR-H，extensions/_compat/ui-panels.ts）：清单 + 面板 → 扩展方法的调用 */
-  __panels: new Set(["list", "call"]),
 };
+
+/**
+ * 插件 UI 面板的保留通道（第 4 期 PR-H，extensions/_compat/ui-panels.ts）：清单 + 面板 → 扩展方法的调用。
+ * 刻意不进上面的 CHANNEL_METHOD_MAP：那张表是 fork 时代的 channel 清单基线
+ * （test/regression/agent/pi-contract-baseline.test.ts 拿它和夹具逐项对比），`__panels` 是 app 自建的保留通道、
+ * 不是某个插件的能力；放这里只是给 `rpc/valid-channel-method` 规则认方法名。
+ */
+export const PANELS_CHANNEL_METHODS = new Set(["list", "call"]);
