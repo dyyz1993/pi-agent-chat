@@ -25,6 +25,27 @@ export type WorkspacePanelId =
   | "snapshot"
   | "permissions";
 
+/**
+ * 插件 UI 面板的页签 id（第 4 期 PR-H）：`plugin:<扩展名>:<面板 id>`，由扩展声明（`_compat` 的
+ * `registerUiPanel`）、清单来自 `use-ui-panels-store`。内置面板上面那组字面量，插件面板是动态的。
+ */
+export type PluginPanelId = `plugin:${string}:${string}`;
+export type AnyPanelId = WorkspacePanelId | PluginPanelId;
+
+export const PLUGIN_PANEL_PREFIX = "plugin:";
+
+export function isPluginPanelId(id: string): id is PluginPanelId {
+  return id.startsWith(PLUGIN_PANEL_PREFIX);
+}
+
+/** `plugin:<扩展名>:<面板 id>` → 两段（扩展名里不能有冒号；面板 id 里可以有） */
+export function parsePluginPanelId(id: PluginPanelId): { extension: string; panelId: string } {
+  const rest = id.slice(PLUGIN_PANEL_PREFIX.length);
+  const colon = rest.indexOf(":");
+  if (colon === -1) return { extension: rest, panelId: "" };
+  return { extension: rest.slice(0, colon), panelId: rest.slice(colon + 1) };
+}
+
 /** 「+」里排在前面的 8 个（用户点名的）；其余在"更多"里 */
 export const PRIMARY_PANELS: readonly WorkspacePanelId[] = [
   "files",
@@ -49,7 +70,7 @@ export const MORE_PANELS: readonly WorkspacePanelId[] = [
 ];
 export const ALL_PANELS: readonly WorkspacePanelId[] = [...PRIMARY_PANELS, ...MORE_PANELS];
 
-export type WorkspaceTab = "chat" | WorkspacePanelId;
+export type WorkspaceTab = "chat" | AnyPanelId;
 
 /** 右栏 tab → 工作区面板（`openStatusPanel(tab)` 的老调用方——资源面板的快捷钮、Goal、Loop 段——自动落到页签上） */
 export const TAB_TO_PANEL: Record<PanelTabId, WorkspacePanelId> = {
@@ -77,7 +98,7 @@ interface PanelRequest {
 }
 
 interface WorkspaceTabsState {
-  tabsBySession: Record<string, WorkspacePanelId[]>;
+  tabsBySession: Record<string, AnyPanelId[]>;
   activeBySession: Record<string, WorkspaceTab>;
   /** 「文件」页签正显示着：资源管理器点文件就在页签右边预览，不再往聊天区盖 FileOverlay */
   filesPanelActive: boolean;
@@ -88,14 +109,14 @@ interface WorkspaceTabsState {
   /** 别的入口（openStatusPanel 等）请求打开某个面板；MainLayout 消费 */
   panelRequest: PanelRequest | null;
   requestPanel: (panel: WorkspacePanelId) => void;
-  tabsOf: (sessionId: string) => readonly WorkspacePanelId[];
+  tabsOf: (sessionId: string) => readonly AnyPanelId[];
   activeOf: (sessionId: string) => WorkspaceTab;
   /** 打开（没有就加到末尾）并激活 */
-  openPanel: (sessionId: string, panel: WorkspacePanelId) => void;
-  closePanel: (sessionId: string, panel: WorkspacePanelId) => void;
+  openPanel: (sessionId: string, panel: AnyPanelId) => void;
+  closePanel: (sessionId: string, panel: AnyPanelId) => void;
   activateChat: (sessionId: string) => void;
   /** 把一个面板挪到末尾（页签拖动排序用，暂时没人调） */
-  movePanelToEnd: (sessionId: string, panel: WorkspacePanelId) => void;
+  movePanelToEnd: (sessionId: string, panel: AnyPanelId) => void;
 }
 
 function capSessions<T>(map: Record<string, T>): Record<string, T> {

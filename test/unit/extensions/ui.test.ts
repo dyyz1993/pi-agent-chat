@@ -564,18 +564,20 @@ describe("UpstreamUIRegistry / 能力表（来源记账与保留 channel）", ()
     expect(() => channel.respondUI("u1", { confirmed: true })).not.toThrow();
   });
 
-  it("保留 channel（__ui/__app/__host/__bridge）不进能力表", () => {
+  it("保留 channel（__ui/__app/__host/__panels/__bridge）不进能力表", () => {
     // __app 是权限扩展的控制通道（get/set_permission_mode），与 __ui 同样的
     // 保留机制，不进能力表（2026-11-28 权限运行时迁移加入）。
     // __host 是宿主面扩展的控制通道（extensions/_host：fork-only RPC 的设置/
     // 面板资源/树导航/快照 diff 面），同样不进能力表（2026-11-28 上游化迁移加入）。
-    expect([...RESERVED_BRIDGE_CHANNELS].sort()).toEqual(["__app", "__bridge", "__host", "__ui"]);
-    const caps = upstreamBridgeCapabilities(["probe", UI_BRIDGE_CHANNEL, "__bridge", "__app", "__host"]);
+    // __panels 是插件 UI 面板（第 4 期 PR-H）：任何扩展声明面板就由它注册这一个通道，不是某个插件的能力。
+    expect([...RESERVED_BRIDGE_CHANNELS].sort()).toEqual(["__app", "__bridge", "__host", "__panels", "__ui"]);
+    const caps = upstreamBridgeCapabilities(["probe", UI_BRIDGE_CHANNEL, "__bridge", "__app", "__host", "__panels"]);
     const names = Object.keys(caps.channels);
     expect(names).not.toContain("__ui");
     expect(names).not.toContain("__bridge");
     expect(names).not.toContain("__app");
     expect(names).not.toContain("__host");
+    expect(names).not.toContain("__panels");
     expect(caps.channels["probe"]).toMatchObject({ available: true, extensionLoaded: true });
   });
 });

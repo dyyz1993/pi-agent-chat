@@ -23,6 +23,7 @@ import { register as updater } from "./updater";
 import { register as loopScheduler } from "./loop-scheduler";
 import { register as notification } from "./notification";
 import { register as coordinator } from "./coordinator";
+import { register as uiPanels } from "./ui-panels";
 import { unregister as agentCleanup } from "./agent";
 
 type RegisterFn = (server: RPCServer, options: HandlerOptions) => void;
@@ -37,6 +38,7 @@ export const handlerMap: Record<string, RegisterFn> = {
   session,
   agent,
   coordinator,
+  uiPanels,
   subagent,
   todo,
   bash,

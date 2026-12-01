@@ -132,3 +132,16 @@ export type {
   RestoreResult,
   StepSnapshotData,
 } from "./file-store/index";
+export {
+  MAX_PANEL_HTML_CHARS,
+  PANELS_CHANNEL,
+  dispatchUiPanelCall,
+  listUiPanels,
+  panelKey,
+  registerUiPanel,
+  resetUiPanelsForTests,
+  type UiPanelCallContext,
+  type UiPanelDefinition,
+  type UiPanelHandle,
+  type UiPanelMethodHandler,
+} from "./ui-panels";

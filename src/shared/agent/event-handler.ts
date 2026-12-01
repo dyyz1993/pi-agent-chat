@@ -10,6 +10,7 @@ import { classifyAgentEndOutcome } from "./agent-end-outcome";
 import { notifyAgentEnd, notifyApprovalRequest } from "./agent-end-notifier";
 import { classifyExtensionUiRequest } from "./agent-event-lifecycle";
 import { createMemoryBroadcast } from "./agent-channel-state";
+import { toAppPanelId } from "./ui-panel-ids";
 import type { DelegateReplyMetadata, DelegateReplyMode } from "./coordinator-delegate-utils";
 
 const log = createLogger("agent");
@@ -127,6 +128,11 @@ export class AgentEventHandler {
       }
       if (ch.name === "goal") {
         this.handleGoalChannelData(sessionId, ch);
+        return;
+      }
+      if (ch.name === "__panels") {
+        // 插件 UI 面板的推送（扩展 panel.emit）→ ui-panels.event（第 4 期 PR-H）
+        this.handleUiPanelsChannelData(sessionId, ch);
         return;
       }
       if (ch.name === "coordinator") {
@@ -569,6 +575,22 @@ export class AgentEventHandler {
         { sessionId },
       );
     }
+  }
+
+  /**
+   * 插件 UI 面板的推送（扩展 `panel.emit(data)`，`__panels` 通道的 `{ type:"event", panelId, data }`）
+   * → 按会话广播 `ui-panels.event`（第 4 期 PR-H）。别的形状（reply 帧）不广播。
+   */
+  async handleUiPanelsChannelData(sessionId: string, channelMsg: ChannelDataEvent): Promise<void> {
+    const data = channelMsg.data as Record<string, unknown> | undefined;
+    if (!data || data.type !== "event" || typeof data.panelId !== "string") return;
+    // 扩展侧的键是 `<extension>:<id>`；前端按 app 侧的 `plugin:<extension>:<id>`（页签 id）认
+    const panelId = toAppPanelId(data.panelId);
+    await this.deps.broadcastEvent(
+      "ui-panels.event",
+      { sessionId, panelId, data: data.data ?? null },
+      { sessionId },
+    );
   }
 
   async handleLearningChannelData(sessionId: string, channelMsg: ChannelDataEvent): Promise<void> {

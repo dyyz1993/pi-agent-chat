@@ -12,6 +12,8 @@ export const AGENT_CHANNEL_NAMES = [
   "file-snapshot",
   "file-review",
   "loop-scheduler",
+  /** 插件 UI 面板的保留通道（第 4 期 PR-H）：扩展推的面板事件经它到前端 */
+  "__panels",
 ] as const;
 
 export type AgentChannelName = (typeof AGENT_CHANNEL_NAMES)[number];

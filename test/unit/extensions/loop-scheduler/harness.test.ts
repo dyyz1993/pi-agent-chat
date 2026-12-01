@@ -392,10 +392,12 @@ describe("loop-scheduler becomeScheduler settings sync (fork 回归)", () => {
     const become = await callChannel(rt, "becomeScheduler");
     expect(become.ok).toBe(true);
 
-    // 每年 1 月 1 日：到点时间距今远超单次 setTimeout 上限
+    // 闰日 2 月 29 日：到点时间距今至少两年，远超单次 setTimeout 上限。
+    // 别用"每年 1 月 1 日"——那是个定时炸弹：临近年底时"下次触发 > 现在 + 30 天"的断言会翻红
+    // （2026-12-02 本机先红，UTC 的 CI 从 2026-12-02 00:00Z 起必红）
     const created = await callChannel(rt, "create", {
-      name: "yearly-loop",
-      cron: "0 0 1 1 *",
+      name: "leap-day-loop",
+      cron: "0 0 29 2 *",
       prompt: "must not be sent now",
     });
     expect(created.ok).toBe(true);

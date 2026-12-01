@@ -32,15 +32,30 @@ export const HOST_CONTROL_CHANNEL = "__host";
 export const HOST_BOOTSTRAP_COMMAND = "__host_bootstrap";
 
 /**
+ * 插件 UI 面板的保留 channel（第 4 期 PR-H）：任何扩展声明了面板（`_compat` 的 `registerUiPanel`）
+ * 就由它注册这一个 channel，方法 `list` / `call`，推送 `{ type:"event", panelId, data }`。
+ * 不是某个插件的能力，所以不进能力表；扩展侧同名字面量见 `extensions/_compat/ui-panels.ts`。
+ */
+export const PANELS_BRIDGE_CHANNEL = "__panels";
+
+/**
+ * 本地 CLI 子进程里 app 自带扩展目录（`_compat` 所在）的环境变量名：用户自己的扩展靠它 import 到
+ * `_compat`（比如声明插件 UI 面板）。由 UpstreamRpcClient 启动本地 CLI 时设置；远程子进程不设。
+ */
+export const PI_AGENT_CHAT_EXTENSIONS_DIR_ENV = "PI_AGENT_CHAT_EXTENSIONS_DIR";
+
+/**
  * 全部保留 channel：
  *  - `__ui`：fork UI 机制（见 upstream-ui.ts）；
  *  - `__app`：权限扩展的控制通道（见 extensions/permissions/index.ts）；
  *  - `__host`：宿主面扩展的控制通道（见 extensions/_host/index.ts）；
+ *  - `__panels`：插件 UI 面板（见 extensions/_compat/ui-panels.ts）；
  *  - `__bridge`：桥探针（历史保留名）。
  */
 export const RESERVED_BRIDGE_CHANNELS: ReadonlySet<string> = new Set([
   UI_BRIDGE_CHANNEL,
   APP_CONTROL_CHANNEL,
   HOST_CONTROL_CHANNEL,
+  PANELS_BRIDGE_CHANNEL,
   "__bridge",
 ]);

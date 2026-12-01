@@ -31,10 +31,15 @@ export interface AcceptanceStack {
   stop(): Promise<void>;
 }
 
-export async function startAcceptanceStack(options: { token: string; mock?: Parameters<typeof startMockModel>[0] }): Promise<AcceptanceStack> {
+export async function startAcceptanceStack(options: {
+  token: string;
+  mock?: Parameters<typeof startMockModel>[0];
+  /** 隔离 agent 目录搭好后、server 起来前跑（放测试扩展等；见 startTestServer 的 prepareAgentDir） */
+  prepareAgentDir?: (agentDir: string) => Promise<void>;
+}): Promise<AcceptanceStack> {
   const { token } = options;
   const mock = await startMockModel(options.mock);
-  const api = await startTestServer({ authToken: token });
+  const api = await startTestServer({ authToken: token, prepareAgentDir: options.prepareAgentDir });
   pointAgentDirAtMock(api.agentDir, mock.baseUrl);
 
   const connect = (): Promise<WebSocket> =>
