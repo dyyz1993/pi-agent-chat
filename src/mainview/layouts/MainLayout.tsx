@@ -1,9 +1,9 @@
 import { useEffect, useCallback, useRef } from "react";
 import { useLayoutStore } from "./use-layout-store";
 import type { Breakpoint } from "./types";
-import { TabBar } from "../components/tab-bar/TabBar";
 import { ChatPanel } from "../components/chat/ChatPanel";
 import { SessionFirstSidebar } from "../components/session-first/SessionFirstSidebar";
+import { SessionHeader } from "../components/session-first/SessionHeader";
 import { SessionRail } from "../components/session-first/SessionRail";
 import { SidebarBottomControls } from "../components/left-sidebar/SidebarBottomControls";
 import { RightSidebar } from "../components/right-sidebar/RightSidebar";
@@ -22,12 +22,11 @@ import { WorkspaceTabs } from "../components/workspace/WorkspaceTabs";
 import { WorkspacePanel } from "../components/workspace/WorkspacePanel";
 
 interface MainLayoutProps {
-  onAddProject: () => void;
-  /** 设置面板的入口在侧栏表头（右上角只留「+」） */
+  /** 设置面板的入口在侧栏表头（顶部是会话头，没有项目页签——第 4 期 PR-I） */
   onOpenSettings?: () => void;
 }
 
-export function MainLayout({ onAddProject, onOpenSettings }: MainLayoutProps) {
+export function MainLayout({ onOpenSettings }: MainLayoutProps) {
   const breakpoint = useLayoutStore((s) => s.breakpoint);
   // 工作区页签（对话 / 面板）：按当前会话记
   const activeSessionId = useSessionStore((s) => s.activeSessionId);
@@ -178,10 +177,9 @@ export function MainLayout({ onAddProject, onOpenSettings }: MainLayoutProps) {
   return (
     <div className="app-shell bg-bg-primary text-text-primary flex flex-col overflow-hidden">
       <ConnectionBanner />
-      {/* === ROW 1: Top Tab Bar === */}
-      <TabBar onAddProject={onAddProject} />
+      {/* 顶部不再有项目页签栏（TabBar，第 4 期 PR-I 删掉）：顶部的单位是会话，见下面聊天列里的 SessionHeader */}
 
-      {/* === ROW 2: Body - 5 columns === */}
+      {/* === Body - 5 columns === */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* ---- Mobile drawer backdrop ---- */}
         {isMobile && (sessionPanel === "visible" || statusPanel === "visible") && (
@@ -232,6 +230,8 @@ export function MainLayout({ onAddProject, onOpenSettings }: MainLayoutProps) {
           className="flex-1 min-h-0 flex flex-col overflow-hidden relative min-w-[240px]"
           onClick={handleChatAreaClick}
         >
+          {/* 会话头（＋ 新会话 / 标题 / 空间·隔离·机器·智能体·模型·权限·思考 / 复制链接 / 置顶）——原型 v7 renderSession */}
+          <SessionHeader />
           {/* 工作区页签条：「对话」+ 面板页签 + 「+」+ 「待处理 N」 */}
           <WorkspaceTabs sessionId={activeSessionId} />
           <div className="relative min-h-0 flex-1">

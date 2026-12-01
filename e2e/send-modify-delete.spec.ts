@@ -32,7 +32,7 @@ test.describe("Send / Modify / Delete Messages", () => {
   // ──────────────────────────────────────────────────────────────
   test("AC1: should send a message and see it appear in the message list", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -58,7 +58,7 @@ test.describe("Send / Modify / Delete Messages", () => {
   // ──────────────────────────────────────────────────────────────
   test("AC2: should modify text in input before sending", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -87,7 +87,7 @@ test.describe("Send / Modify / Delete Messages", () => {
   // ──────────────────────────────────────────────────────────────
   test("AC3: should delete a message via multi-select and delete", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -132,7 +132,7 @@ test.describe("Send / Modify / Delete Messages", () => {
   // ──────────────────────────────────────────────────────────────
   test("should complete full send→modify→delete flow", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -178,7 +178,7 @@ test.describe("Send / Modify / Delete Messages", () => {
 
   test("should have no console errors during send/modify/delete", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });

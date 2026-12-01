@@ -16,7 +16,7 @@ test.describe("App", () => {
   test("should transition from loading to main layout", async ({ page }) => {
     await ensureE2EProject();
     await page.goto(E2E_PAGE_URL);
-    const tabBar = page.locator('[data-testid="tab-bar"]');
+    const tabBar = page.locator('[data-testid="session-header"]');
     await expect(tabBar).toBeVisible({ timeout: 15000 });
   });
 });

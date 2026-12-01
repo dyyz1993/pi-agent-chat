@@ -207,7 +207,7 @@ test.describe("L5 acceptance · interrupted-run resume in the UI", () => {
   }) => {
     test.setTimeout(180_000);
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 60_000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 60_000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     const sendButton = page.locator('button[aria-label="Send"]');

@@ -12,7 +12,7 @@ test.describe("L3 ext · coordinator", () => {
   test("status panel has agent/coordinator tab", async ({ page }) => {
     await ensureE2EProject();
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 20000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 20000 });
 
     // Just verify page didn't crash with coordinator extension loaded
     await expect(page.locator("#root")).toBeAttached();

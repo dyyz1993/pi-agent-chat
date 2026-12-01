@@ -23,7 +23,7 @@ test.describe("Input Bar", () => {
 
   test("should show chat input after loading", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -32,7 +32,7 @@ test.describe("Input Bar", () => {
 
   test("should allow typing text into the input", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -47,7 +47,7 @@ test.describe("Input Bar", () => {
 
   test("should show send button", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     // The send button has aria-label "Send" (en) or "发送" (zh)
     const sendBtn = page
@@ -58,7 +58,7 @@ test.describe("Input Bar", () => {
 
   test("should show settings button", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const settingsBtn = page.locator('[data-testid="settings-open-btn"]');
     await expect(settingsBtn).toBeVisible({ timeout: 10000 });
@@ -66,7 +66,7 @@ test.describe("Input Bar", () => {
 
   test("send button should be disabled when input is empty", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });
@@ -83,7 +83,7 @@ test.describe("Input Bar", () => {
 
   test("should have no console errors", async ({ page }) => {
     await page.goto(E2E_PAGE_URL);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const input = page.locator('[data-testid="chat-input"]');
     await expect(input).toBeVisible({ timeout: 10000 });

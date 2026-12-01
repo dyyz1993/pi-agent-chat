@@ -13,7 +13,7 @@ test.describe("L1 smoke · login gate", () => {
     // it in dev mode and the app skips the login gate, landing in the main
     // shell directly. Assert that shell (tab bar) instead of the login page.
     await page.goto("/");
-    await expect(page.locator('[data-testid="tab-bar"]')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-testid="session-header"]')).toBeVisible({ timeout: 20000 });
   });
 
   test("login page token input accepts text", async ({ page }) => {

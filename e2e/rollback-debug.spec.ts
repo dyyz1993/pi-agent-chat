@@ -28,12 +28,12 @@ test.describe("Rollback debug diagnostics", () => {
 
   test("debug: dump page state and rollback button details", async ({ page }) => {
     await page.goto(`/?token=${TOKEN}&session=${SESSION_ID}`);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 }).catch(() => {});
     await page.waitForSelector("[data-msg-card-id]", { timeout: 20000 });
     await page.waitForTimeout(3000);
     await page.screenshot({ path: "test-results/rollback-debug-01-loaded.png" });
 
-    const tabCount = await page.locator('[data-testid="tab-bar"] [role="tab"]').count();
+    const tabCount = await page.locator('[data-testid="session-header"] [role="tab"]').count();
     console.log(`Tab count: ${tabCount}`);
 
     const msgCards = await page.locator("[data-msg-card-id]").count();

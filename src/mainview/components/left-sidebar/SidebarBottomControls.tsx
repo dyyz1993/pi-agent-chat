@@ -33,9 +33,9 @@ import { DropdownSelect } from "../primitives";
 import { AnchoredPopover } from "../primitives/AnchoredPopover";
 import { useAgentStore, getSourceLabel, isGlobalAgent } from "../../stores/use-agent-store";
 import { AgentAvatar } from "../agent-avatar/AgentAvatar";
-import { useNotificationStore } from "../../stores/use-notification-store";
 import { useEffectiveSessionId } from "../../hooks/use-effective-session-id";
 import { useAsyncGuard } from "../../hooks/use-async-guard";
+import { useModelSwitch } from "../../hooks/use-model-switch";
 
 const log = createLogger("chat");
 const EMPTY_AVAILABLE_MODELS: ReturnType<typeof useSessionStore.getState>["availableModels"] = [];
@@ -100,7 +100,6 @@ export function SidebarBottomControls() {
       [activeSessionId],
     ),
   );
-  const setModelForSession = useSessionStore((s) => s.setModelForSession);
   const setThinkingLevel = useSessionStore((s) => s.setThinkingLevel);
   const fetchModelState = useSessionStore((s) => s.fetchModelState);
   const fetchInitialState = useSessionStore((s) => s.fetchInitialState);
@@ -108,10 +107,6 @@ export function SidebarBottomControls() {
   const [thinkingOpen, setThinkingOpen] = useState(false);
   const thinkingRef = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
-  // Ref mirror of `switching`: the guard must see updates synchronously —
-  // replayed onClick events fire within the same tick, before the next render
-  // commits, so the state value (stale closure) lets duplicates through.
-  const switchingRef = useRef(false);
 
   const sessionsByProject = useSessionStore((s) => s.sessionsByProject);
   const projectTabs = useSessionStore((s) => s.projectTabs);
@@ -338,65 +333,13 @@ export function SidebarBottomControls() {
     }, [activeSessionId, projectPath, tierConfigModels, saveTierModelsForSession]),
   );
 
-  const handleSelectModel = useCallback(
-    async (key: string) => {
-      if (!activeSessionId || switchingRef.current) return;
-      const [provider, ...rest] = key.split("/");
-      const modelId = rest.join("/");
-      if (currentModel?.id === modelId && currentModel?.provider === provider) return;
-      switchingRef.current = true;
-      setSwitching(true);
-      const sid = activeSessionId;
-      try {
-        // Switch immediately — setModel validates auth and persists on its own,
-        // so the notice pill and model state land without waiting for the
-        // runtime resource reload (which can take 10s+). The reload runs in
-        // the background afterwards.
-        // The race guards against a hung RPC (e.g. a reconnecting WebSocket)
-        // leaving `switching` stuck true and silently disabling all further
-        // switches; the server side enforces its own 15s timeout.
-        await Promise.race([
-          apiClient.call("agent.setModel", {
-            sessionId: sid,
-            model: key,
-          }),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("setModel timed out")), 20_000),
-          ),
-        ]);
-        setModelForSession(sid, provider, modelId);
-        if (projectPath) {
-          const tierStore = useTierStore.getState();
-          const models = tierStore.getTierModelsForSession(sid, projectPath);
-          const matchedTier = TIER_KEYS.find(
-            (tier) => models[tier]?.toLowerCase() === `${provider}/${modelId}`.toLowerCase(),
-          );
-          // 不匹配任何档位时清除选中态——残留高亮会误导当前档位
-          tierStore.setSessionCurrentTier(sid, projectPath, matchedTier ?? null);
-        }
-        fetchModelState(sid);
-        // No automatic agent.reload here: reload aborts an in-flight turn and,
-        // running in the background, it raced user messages sent right after a
-        // switch (send landed in a reloading process — streamed events were
-        // lost). setModel alone is enough for the switch to take effect; the
-        // resource refresh happens when the picker is opened next.
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        log.warn("setModel failed", { error: message });
-        useNotificationStore.getState().push({
-          message: t(
-            "modelSwitchFailed",
-            "模型切换失败。请确认 API Key 已保存，然后点击刷新资源或重试。",
-          ),
-          level: "error",
-          sessionId: activeSessionId,
-        });
-      }
-      switchingRef.current = false;
-      setSwitching(false);
-    },
-    [activeSessionId, currentModel, setModelForSession, projectPath, fetchModelState, t],
-  );
+  // 切模型的逻辑抽成了共用 hook（会话头的模型胶囊也用它，第 4 期 PR-I）；switching 状态同步回本地这份
+  const { select: handleSelectModel } = useModelSwitch({
+    sessionId: activeSessionId,
+    projectPath,
+    currentModel,
+    onSwitchingChange: setSwitching,
+  });
 
   const handleSelectThinking = useCallback(
     async (level: ThinkingLevel) => {

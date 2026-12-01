@@ -4,7 +4,7 @@ test.describe("Tablet Interactions", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
   });
 
   test("should show right sidebar on tablet", async ({ page }) => {
@@ -18,7 +18,7 @@ test.describe("Tablet Interactions", () => {
   });
 
   test("should show tab bar on tablet", async ({ page }) => {
-    const tabBar = page.locator('[data-testid="tab-bar"]');
+    const tabBar = page.locator('[data-testid="session-header"]');
     await expect(tabBar).toBeVisible();
   });
 

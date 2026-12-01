@@ -64,7 +64,7 @@ test.describe("Compact (Context Compaction)", () => {
   async function gotoSession(page: import("@playwright/test").Page) {
     await page.goto(`/?token=${TOKEN}&session=${SESSION_ID}`);
     await page
-      .waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 })
+      .waitForSelector('[data-testid="session-header"]', { timeout: 15000 })
       .catch(() => {});
     await page
       .waitForSelector("[data-msg-card-id]", { timeout: 20000 })
@@ -301,7 +301,7 @@ test.describe("Compact (Context Compaction)", () => {
   test("should load main page without console errors", async ({ page }) => {
     await page.goto(`/?token=${TOKEN}`);
     await page
-      .waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 })
+      .waitForSelector('[data-testid="session-header"]', { timeout: 15000 })
       .catch(() => {});
 
     // Basic smoke check — page should load without fatal errors

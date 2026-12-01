@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test.describe("Modal and Overlay Interactions", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
   });
 
   test("should close notification panel with Escape key", async ({ page }) => {

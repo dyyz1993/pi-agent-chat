@@ -338,51 +338,41 @@ function App() {
     }
   };
 
-  const activateProjectTab = useCallback(
-    (tab: ProjectTab) => {
-      addProjectTab(tab);
-      const nextTab = useSessionStore.getState().projectTabs.find((item) => item.path === tab.path);
-      useSessionStore.getState().setActiveProject(nextTab?.id ?? tab.id);
-    },
-    [addProjectTab],
-  );
-
   const handleRemoteProjectOpened = useCallback(
     (tab: ProjectTab) => {
-      // 首页上选的 SSH 机器 / 远程目录：只把机器和空间写回首页参数（会话还没建），不切到聊天视图
-      if (useHomeStore.getState().active && tab.remote) {
-        useHomeStore.getState().setParams({
-          machine: { kind: "ssh", host: tab.remote.host, name: tab.name },
-          space: {
-            kind: "project",
-            path: tab.path,
-            name: tab.name,
-            runtime: tab.runtime ?? "ssh",
-            remote: tab.remote,
-          },
-          isolated: false,
-        });
-        addLog(`Remote project picked for the home box: ${tab.name}`);
-        return;
-      }
-      activateProjectTab(tab);
-      addLog(`Loaded remote project: ${tab.name}`);
+      // 远程目录只在"首页的机器 / 空间胶囊"里有意义（会话还没建）：不管从哪个视图打开的向导，
+      // 都回首页、把机器和空间写回去——顶部没有项目页签了，不再"打开项目"（第 4 期 PR-I）
+      useHomeStore.getState().openHome({ contextSessionId: useSessionStore.getState().activeSessionId });
+      useHomeStore.getState().setParams({
+        machine: { kind: "ssh", host: tab.remote?.host ?? "", name: tab.name },
+        space: {
+          kind: "project",
+          path: tab.path,
+          name: tab.name,
+          runtime: tab.runtime ?? "ssh",
+          ...(tab.remote ? { remote: tab.remote } : {}),
+        },
+        isolated: false,
+      });
+      addLog(`Remote project picked for the home box: ${tab.name}`);
     },
-    [activateProjectTab, addLog],
+    [addLog],
   );
 
-  // 首页的「其它项目…」只是把空间胶囊换成这个项目（会话还没建）；聊天视图里才是打开项目
+  // 选项目 = 选空间：回首页、空间胶囊预选它（原型里没有"打开项目"这回事）。
+  // 例外是快捷创建（quickStart）：它本来就是要直接在那个目录里建会话开跑，沿用老路径。
   const handlePickProject = (
     path: string,
     name: string,
     options?: { quickStart?: QuickCreateAutoStart },
   ) => {
-    if (useHomeStore.getState().active) {
-      setPickerOpen(false);
-      useHomeStore.getState().setParams({ space: { kind: "project", path, name } });
+    setPickerOpen(false);
+    if (options?.quickStart) {
+      void handleSelectProject(path, name, options);
       return;
     }
-    void handleSelectProject(path, name, options);
+    useHomeStore.getState().openHome({ contextSessionId: useSessionStore.getState().activeSessionId });
+    useHomeStore.getState().setParams({ machine: { kind: "local" }, space: { kind: "project", path, name } });
   };
 
   if (!hasToken) {
@@ -445,12 +435,9 @@ function App() {
             onOpenSshDialog={() => setSshPickerOpen(true)}
           />
         ) : (
-          <MainLayout
-            onAddProject={() => setPickerOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
+          <MainLayout onOpenSettings={() => setSettingsOpen(true)} />
         )}
-        {/* 设置面板两个视图共用一份状态（入口在侧栏表头；顶栏右上角只留「+」） */}
+        {/* 设置面板两个视图共用一份状态（入口在侧栏表头）；顶部没有项目页签，加项目走首页的项目胶囊 */}
         {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
         <ProjectPickerDialog
           open={pickerOpen}
