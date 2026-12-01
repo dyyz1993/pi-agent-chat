@@ -1681,6 +1681,11 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
    * （走各自的 RPC），所以结果里不带。
    */
   async switchAgent(agentName: string): Promise<Awaited<ResultOf<"switchAgent">>> {
+    // 冷起的进程里 `_host` 可能还没 hello（CI 慢机实测：agent.start 刚回就切智能体，channel 还没
+    // 注册上来）；这里等它一下再调，别的 __host 调用都是界面稍后才发、不受影响。
+    if (this.bridge && !this.bridge.isClosed()) {
+      await this.bridge.waitForChannel(HOST_CONTROL_CHANNEL, 10_000);
+    }
     const data = await this.callHost("set_session_agent", { name: agentName });
     return {
       agentName: typeof data.agentName === "string" ? data.agentName : "build",

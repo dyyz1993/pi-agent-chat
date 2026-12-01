@@ -67,6 +67,12 @@ export class UpstreamBridge {
   private registered = new Set<string>();
   private pending = new Map<string, PendingBridgeCall>();
   private pushHandlers = new Map<string, Set<(data: unknown) => void>>();
+  /** 等某个 channel 的 hello（进程冷起时扩展还在加载，channel 是异步长出来的） */
+  private channelWaiters: Array<{
+    name: string;
+    resolve: (ok: boolean) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }> = [];
   private readonly defaultTimeoutMs: number;
   private readonly onCloseCallback: ((reason: string) => void) | null;
   private write: (line: string) => void;
@@ -124,6 +130,16 @@ export class UpstreamBridge {
     if (frame.t === "hello") {
       this.registered = new Set(frame.channels.filter((name) => typeof name === "string"));
       log.info("bridge hello", { channels: [...this.registered] });
+      // 等这个 channel 的人现在可以走了；别的继续等下一轮 hello（扩展可能分批通告）
+      if (this.channelWaiters.length > 0) {
+        const stillWaiting = this.channelWaiters.filter((waiter) => {
+          if (!this.registered.has(waiter.name)) return true;
+          clearTimeout(waiter.timer);
+          waiter.resolve(true);
+          return false;
+        });
+        this.channelWaiters = stillWaiting;
+      }
       return;
     }
     this.dispatchData(frame.channel, frame.data);
@@ -165,6 +181,26 @@ export class UpstreamBridge {
 
   hasChannel(name: string): boolean {
     return this.registered.has(name);
+  }
+
+  /**
+   * 等某个 channel 经 hello 注册上来（进程冷起时 `_host` 等扩展还在加载）。
+   * 已注册立即 true；桥先关了或超时 → false。调用方据此决定是"还没好"还是"没这个扩展"。
+   */
+  waitForChannel(name: string, timeoutMs = 15_000): Promise<boolean> {
+    if (this.registered.has(name)) return Promise.resolve(true);
+    if (this.closed) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const waiter = {
+        name,
+        resolve: (ok: boolean) => resolve(ok),
+        timer: setTimeout(() => {
+          this.channelWaiters = this.channelWaiters.filter((w) => w !== waiter);
+          resolve(this.registered.has(name));
+        }, timeoutMs),
+      };
+      this.channelWaiters.push(waiter);
+    });
   }
 
   private invokeRaw(
@@ -278,6 +314,11 @@ export class UpstreamBridge {
     this.pending.clear();
     this.pushHandlers.clear();
     this.registered.clear();
+    for (const waiter of this.channelWaiters) {
+      clearTimeout(waiter.timer);
+      waiter.resolve(false);
+    }
+    this.channelWaiters = [];
     try {
       this.onCloseCallback?.(reason);
     } catch {
