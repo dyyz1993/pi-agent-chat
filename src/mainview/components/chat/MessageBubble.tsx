@@ -125,6 +125,7 @@ export function buildAssistantRenderItems({
   windowSize = TOOL_BLOCK_RENDER_WINDOW_SIZE,
   showToolCalls = true,
   showToolResults = true,
+  hiddenBlockIndexes,
 }: {
   content: ContentBlock[];
   uiBlockMap: Map<string, UIInteractionBlock>;
@@ -132,9 +133,12 @@ export function buildAssistantRenderItems({
   windowSize?: number;
   showToolCalls?: boolean;
   showToolResults?: boolean;
+  /** 整块不渲染（一问一答：最终一条里折进「过程」的块）。下标不变，所以侧栏 / 定位用的 blockId 照旧对得上。 */
+  hiddenBlockIndexes?: ReadonlySet<number>;
 }): AssistantRenderItem[] {
   const foldableToolIndexes: number[] = [];
   content.forEach((block, index) => {
+    if (hiddenBlockIndexes?.has(index)) return;
     if (
       isToolLikeBlock(block) &&
       isToolBlockVisibleBySettings({ block, showToolCalls, showToolResults }) &&
@@ -165,6 +169,7 @@ export function buildAssistantRenderItems({
   };
 
   content.forEach((block, index) => {
+    if (hiddenBlockIndexes?.has(index)) return;
     if (hiddenToolIndexes.has(index) && isToolLikeBlock(block)) {
       collapsedStartIndex ??= index;
       collapsedBlocks.push(block);
@@ -220,11 +225,14 @@ function CollapsedToolBlockGroup({
 export interface MessageBubbleProps {
   message: ChatMessage;
   mergedResultData?: unknown;
+  /** 整块不渲染的下标（一问一答：最终一条里折进「过程」的块） */
+  hiddenBlockIndexes?: ReadonlySet<number>;
 }
 
 export const MessageBubble = memo(function MessageBubble({
   message,
   mergedResultData,
+  hiddenBlockIndexes,
 }: MessageBubbleProps) {
   const sessionId = useSessionStore((s) => s.activeSessionId);
 
@@ -268,8 +276,17 @@ export const MessageBubble = memo(function MessageBubble({
             visibleOlderToolCount,
             showToolCalls,
             showToolResults,
+            hiddenBlockIndexes,
           }),
-    [isUser, message.content, showToolCalls, showToolResults, uiBlockMap, visibleOlderToolCount],
+    [
+      isUser,
+      message.content,
+      showToolCalls,
+      showToolResults,
+      uiBlockMap,
+      visibleOlderToolCount,
+      hiddenBlockIndexes,
+    ],
   );
 
   const showMoreOlderTools = useCallback(() => {

@@ -36,6 +36,7 @@ import { useLayoutStore } from "../../layouts/use-layout-store";
 import { useShallow } from "zustand/react/shallow";
 import { useChatNavStore } from "../../stores/use-chat-nav-store";
 import { useTurnStore, EMPTY_SET } from "../../stores/use-turn-store";
+import { useTurnContainerStore } from "../../stores/use-turn-container-store";
 import { useSettingsStore } from "../../stores/use-settings-store";
 import { useStatusStore } from "../../stores/use-status-store";
 import { apiClient } from "../../lib/api-client";
@@ -1523,6 +1524,13 @@ export function ChatPanel() {
       navClickScrollTimerRef.current = setTimeout(() => {
         releaseSideNavScrollLock();
       }, SIDE_NAV_CLICK_SCROLL_LOCK_FALLBACK_MS);
+
+      // 一问一答：目标可能折在「过程」里 / 更早的轮里，先让列表展开再滚
+      if (effectiveScrollSessionId) {
+        useTurnContainerStore
+          .getState()
+          .requestReveal(effectiveScrollSessionId, target.messageId, target.blockId);
+      }
 
       if (!messageIds.includes(target.messageId)) {
         const sessionId = effectiveScrollSessionId;

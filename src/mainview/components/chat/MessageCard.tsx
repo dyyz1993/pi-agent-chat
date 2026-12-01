@@ -142,6 +142,7 @@ export const MessageCard = memo(function MessageCard({
   cardLabel,
   prevBarColor,
   mergedResultData,
+  hiddenBlockIndexes,
 }: MessageCardProps) {
   const { t } = useTranslation("chat");
   const sessionId = useSessionStore((s) => s.activeSessionId);
@@ -246,7 +247,11 @@ export const MessageCard = memo(function MessageCard({
   ) {
     return (
       <div data-msg-card-id={message.id} className={CHAT_CARD_SHELL_CLASS}>
-        <MessageBubble message={message} mergedResultData={mergedResultData} />
+        <MessageBubble
+          message={message}
+          mergedResultData={mergedResultData}
+          hiddenBlockIndexes={hiddenBlockIndexes}
+        />
       </div>
     );
   }
@@ -272,7 +277,11 @@ export const MessageCard = memo(function MessageCard({
   if (isCompaction) {
     return (
       <div data-msg-card-id={message.id} className={CHAT_CARD_SHELL_CLASS}>
-        <MessageBubble message={message} mergedResultData={mergedResultData} />
+        <MessageBubble
+          message={message}
+          mergedResultData={mergedResultData}
+          hiddenBlockIndexes={hiddenBlockIndexes}
+        />
       </div>
     );
   }
@@ -373,7 +382,11 @@ export const MessageCard = memo(function MessageCard({
         </div>
       ) : (
         <div className="relative z-20">
-          <MessageBubble message={displayMessage} mergedResultData={mergedResultData} />
+          <MessageBubble
+            message={displayMessage}
+            mergedResultData={mergedResultData}
+            hiddenBlockIndexes={hiddenBlockIndexes}
+          />
         </div>
       )}
     </div>

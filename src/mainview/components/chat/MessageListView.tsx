@@ -1,8 +1,9 @@
 import { useMemo, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 import { MessageCard } from "./MessageCard";
+import { TurnHeader } from "./turns/TurnHeader";
 import type { ChatMessage } from "../../types";
 import { ALL_MEMORY_TYPE_KEYS } from "./memory-config";
 import { MEMORY_HIDDEN_IN_CHAT, isLspCustomType, isLspVisibleInChat } from "./lsp-constants";
@@ -16,9 +17,21 @@ import { useSessionStore } from "../../stores/use-session-store";
 import { useSettingsStore } from "../../stores/use-settings-store";
 import type { CompactionActivity } from "../../stores/use-compaction-store";
 import { useCompactionStore } from "../../stores/use-compaction-store";
+import { useUIDialogStore } from "../../stores/use-ui-dialog-store";
+import { notifyRevealed, useTurnContainerStore } from "../../stores/use-turn-container-store";
 import { reorderMemoryMessagesWithinTurns } from "../../lib/chat-memory-turn-order";
+import {
+  assignTurns,
+  deriveTurnStatus,
+  isOlderTurn,
+  KEEP_RECENT_TURNS,
+  type MessageTurnInfo,
+  type TurnStatus,
+  type TurnSummary,
+} from "../../lib/turn-grouping";
 
 const EMPTY_MSGS: ChatMessage[] = [];
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 const MAX_CACHE_SIZE = 10;
 
@@ -424,6 +437,69 @@ export function shouldShiftAnchor(input: {
   return input.nextCount > input.prevCount;
 }
 
+/** 一行在轮容器模式下的显示决定（纯函数，单测在 test/unit/components/MessageListView-turns.test.ts）。 */
+export interface TurnRowDecision {
+  turnId: string;
+  /** 整行不渲染（更早的轮折叠着 / 中间消息折在「过程」里） */
+  hideRow: boolean;
+  /** 这一行的上面画轮头部；null = 不画 */
+  header: {
+    status: TurnStatus;
+    stepCount: number;
+    toolCount: number;
+    processExpanded: boolean;
+  } | null;
+  /** 这一行里整块不渲染的下标（最终一条在「过程」收起时） */
+  hiddenBlockIndexes: ReadonlySet<number>;
+}
+
+const EMPTY_INDEX_SET: ReadonlySet<number> = new Set();
+
+const EMPTY_INDEXES: number[] = [];
+
+export function decideTurnRow(input: {
+  info: MessageTurnInfo;
+  turn: TurnSummary | null;
+  turnCount: number;
+  processExpanded: boolean;
+  olderTurnsOpen: boolean;
+  status: TurnStatus;
+}): TurnRowDecision | null {
+  const { info, turn, turnCount, processExpanded, olderTurnsOpen, status } = input;
+  if (info.role === "standalone") return null;
+  const older = isOlderTurn(info, turnCount);
+  if (older && !olderTurnsOpen) {
+    return { turnId: info.turnId ?? "", hideRow: true, header: null, hiddenBlockIndexes: EMPTY_INDEX_SET };
+  }
+  if (info.role === "user") {
+    return { turnId: info.turnId ?? "", hideRow: false, header: null, hiddenBlockIndexes: EMPTY_INDEX_SET };
+  }
+  const stepCount = turn?.stepCount ?? 0;
+  const toolCount = turn?.toolCount ?? 0;
+  if (info.isIntermediate) {
+    return {
+      turnId: info.turnId ?? "",
+      hideRow: !processExpanded && !info.forceVisible,
+      // 「过程」展开时头部跟到第一条中间消息上面；收起时头部在最终一条上
+      header:
+        info.isFirstAssistant && processExpanded
+          ? { status, stepCount, toolCount, processExpanded }
+          : null,
+      hiddenBlockIndexes: EMPTY_INDEX_SET,
+    };
+  }
+  const singleAssistant = (turn?.assistantMessageIds.length ?? 1) <= 1;
+  return {
+    turnId: info.turnId ?? "",
+    hideRow: false,
+    header:
+      !processExpanded || singleAssistant
+        ? { status, stepCount, toolCount, processExpanded }
+        : null,
+    hiddenBlockIndexes: processExpanded ? EMPTY_INDEX_SET : info.hiddenBlockIndexes,
+  };
+}
+
 export const MessageListView = memo(function MessageListView({
   source,
   scrollRef,
@@ -438,11 +514,31 @@ export const MessageListView = memo(function MessageListView({
   const messages = useStableMessages(source);
   const { t } = useTranslation("chat");
   const showMemoryEntries = useSettingsStore((s) => s.showMemoryEntries);
+  const turnContainers = useSettingsStore((s) => s.turnContainers);
   const sessionStatus = useSessionStore(
     useCallback(
       (s) => (activeSessionId ? s.sessionStatusMap[activeSessionId] : undefined),
       [activeSessionId],
     ),
+  );
+  // 一问一答：轮的「过程」展开状态 / 更早的轮是否展开（按会话）
+  const expandedProcess = useTurnContainerStore((s) =>
+    activeSessionId ? (s.expandedProcessBySession[activeSessionId] ?? EMPTY_STRING_SET) : EMPTY_STRING_SET,
+  );
+  const olderTurnsOpen = useTurnContainerStore((s) =>
+    activeSessionId ? s.olderTurnsOpenBySession[activeSessionId] === true : false,
+  );
+  const revealRequest = useTurnContainerStore((s) => s.revealRequest);
+  // 这个会话还没处理的交互请求（待审批 / 待选择）：用签名字符串选，避免每次渲染新数组。
+  // 权限审批在 method 上也是 askUserQuestion，这里记成 "permission" 让状态标签能区分"待审批 / 待选择"
+  const pendingMethodsSignature = useUIDialogStore((s) =>
+    activeSessionId
+      ? s.pending
+          .filter((r) => r.sessionId === activeSessionId)
+          .map((r) => (r.permissionMeta ? "permission" : r.method))
+          .sort()
+          .join(",")
+      : "",
   );
   const compactionActivity = useCompactionStore(
     useCallback(
@@ -535,6 +631,110 @@ export const MessageListView = memo(function MessageListView({
     visibleMessages,
   ]);
 
+  // 一问一答：消息按轮归组（纯函数，按 processedMessages 的引用缓存）
+  const turnGrouping = useMemo(
+    () => (turnContainers ? assignTurns(processedMessages.map((item) => item.msg)) : null),
+    [turnContainers, processedMessages],
+  );
+  const turnCount = turnGrouping?.turns.length ?? 0;
+  const turnById = useMemo(
+    () => new Map((turnGrouping?.turns ?? []).map((turn) => [turn.id, turn] as const)),
+    [turnGrouping],
+  );
+  const olderTurns = useMemo(() => {
+    if (!turnGrouping) return { count: 0, messageCount: 0 };
+    const keepFrom = Math.max(0, turnGrouping.turns.length - KEEP_RECENT_TURNS);
+    let messageCount = 0;
+    for (let i = 0; i < keepFrom; i++) {
+      const turn = turnGrouping.turns[i];
+      messageCount += turn.assistantMessageIds.length + (turn.userMessageId ? 1 : 0);
+    }
+    return { count: keepFrom, messageCount };
+  }, [turnGrouping]);
+  const pendingMethods = useMemo(
+    () => (pendingMethodsSignature ? pendingMethodsSignature.split(",") : []),
+    [pendingMethodsSignature],
+  );
+  // 每一轮的状态标签（只有最后一轮会"在跑 / 等你处理"）
+  const turnStatusById = useMemo(() => {
+    const map = new Map<string, TurnStatus>();
+    if (!turnGrouping) return map;
+    const messageById = new Map(processedMessages.map((item) => [item.msg.id, item.msg] as const));
+    turnGrouping.turns.forEach((turn, index) => {
+      const finalId = turn.assistantMessageIds[turn.assistantMessageIds.length - 1];
+      map.set(
+        turn.id,
+        deriveTurnStatus({
+          isLastTurn: index === turnGrouping.turns.length - 1,
+          sessionStatus,
+          pendingRequestMethods: pendingMethods,
+          finalMessage: finalId ? messageById.get(finalId) : undefined,
+        }),
+      );
+    });
+    return map;
+  }, [turnGrouping, processedMessages, sessionStatus, pendingMethods]);
+
+  // 侧栏 / 别的入口要定位到被折掉的消息：先把那一轮展开（更早的轮打开、过程展开），渲染后再通知对方去滚动
+  useEffect(() => {
+    if (!turnGrouping || !revealRequest || !activeSessionId) return;
+    if (revealRequest.sessionId !== activeSessionId) return;
+    const info = turnGrouping.byMessage.get(revealRequest.messageId);
+    const store = useTurnContainerStore.getState();
+    if (info && info.turnId) {
+      if (isOlderTurn(info, turnGrouping.turns.length)) {
+        store.setOlderTurnsOpen(activeSessionId, true);
+      }
+      const needsProcess =
+        info.isIntermediate || (revealRequest.blockId && info.hiddenBlockIndexes.size > 0);
+      if (needsProcess) store.setProcessExpanded(activeSessionId, info.turnId, true);
+    }
+    const frame = requestAnimationFrame(() => notifyRevealed(revealRequest));
+    return () => cancelAnimationFrame(frame);
+  }, [turnGrouping, revealRequest, activeSessionId]);
+
+  // 每一行的显示决定，算一次给渲染和 keepMounted 共用
+  const decisions = useMemo(() => {
+    const map = new Map<string, TurnRowDecision | null>();
+    if (!turnGrouping) return map;
+    for (const item of processedMessages) {
+      const info = turnGrouping.byMessage.get(item.msg.id);
+      map.set(
+        item.msg.id,
+        info
+          ? decideTurnRow({
+              info,
+              turn: turnById.get(info.turnId ?? "") ?? null,
+              turnCount,
+              processExpanded: expandedProcess.has(info.turnId ?? ""),
+              olderTurnsOpen,
+              status: turnStatusById.get(info.turnId ?? "") ?? { kind: "done" },
+            })
+          : null,
+      );
+    }
+    return map;
+  }, [turnGrouping, processedMessages, turnById, turnCount, expandedProcess, olderTurnsOpen, turnStatusById]);
+
+  // virtua 不渲染视口外的行：被折掉的行量出来是 0 高，"打开"之后如果它在视口外就永远不会被挂载、
+  // 也就量不到真实高度。所以上一次折着、这一次放开的行用 keepMounted 强制挂一轮，量完就正常了。
+  const prevHiddenRef = useRef<ReadonlySet<string>>(EMPTY_STRING_SET);
+  const keepMounted = useMemo(() => {
+    if (!turnGrouping) return EMPTY_INDEXES;
+    const prev = prevHiddenRef.current;
+    if (prev.size === 0) return EMPTY_INDEXES;
+    const indexes: number[] = [];
+    processedMessages.forEach((item, index) => {
+      if (prev.has(item.msg.id) && !decisions.get(item.msg.id)?.hideRow) indexes.push(index);
+    });
+    return indexes;
+  }, [turnGrouping, processedMessages, decisions]);
+  useLayoutEffect(() => {
+    const hidden = new Set<string>();
+    for (const [id, decision] of decisions) if (decision?.hideRow) hidden.add(id);
+    prevHiddenRef.current = hidden;
+  }, [decisions]);
+
   // Prepend detection for virtua's `shift` anchoring: on the exact commit
   // where older items are prepended, virtua adjusts scrollOffset itself so
   // the viewport stays visually pinned (no post-hoc scroll restore needed).
@@ -603,25 +803,73 @@ export const MessageListView = memo(function MessageListView({
           ) : null}
         </div>
       )}
+      {/* 一问一答：更早的轮默认整轮折起，只留一个按钮 */}
+      {turnGrouping && olderTurns.count > 0 && source === "main" && (
+        <div className="flex justify-center py-1">
+          <button
+            type="button"
+            data-testid="turn-older-fold"
+            aria-expanded={olderTurnsOpen}
+            onClick={() =>
+              useTurnContainerStore.getState().setOlderTurnsOpen(activeSessionId ?? "", !olderTurnsOpen)
+            }
+            className="inline-flex items-center gap-1 rounded-full border border-border-primary bg-bg-secondary px-3 py-1 text-[11px] text-text-secondary hover:border-border-focus hover:text-text-primary"
+          >
+            {olderTurnsOpen ? (
+              <ChevronDown className="h-3 w-3" />
+            ) : (
+              <ChevronRight className="h-3 w-3" />
+            )}
+            {olderTurnsOpen
+              ? t("turn.olderFoldClose", { turns: olderTurns.count })
+              : t("turn.olderFold", {
+                  turns: olderTurns.count,
+                  messages: olderTurns.messageCount,
+                })}
+          </button>
+        </div>
+      )}
       <Virtualizer
         ref={vlistRef}
         shift={shift}
         scrollRef={scrollRef as React.RefObject<HTMLDivElement | null>}
         bufferSize={bufferSize}
         data={processedMessages}
+        keepMounted={keepMounted}
         onScroll={() => onScroll?.()}
         onScrollEnd={() => onScrollEnd?.()}
       >
         {(item) => {
           if (item.hide) return <div key={item.msg.id} style={{ height: 0 }} />;
           const meta = cardMeta.get(item.msg.id);
+          const decision = decisions.size > 0 ? decisions.get(item.msg.id) : null;
+          if (decision?.hideRow) return <div key={item.msg.id} style={{ height: 0 }} />;
           return (
-            <div key={item.msg.id} data-msg-id={item.msg.id} className={CHAT_LIST_ITEM_CLASS}>
+            <div
+              key={item.msg.id}
+              data-msg-id={item.msg.id}
+              data-turn-id={decision?.turnId ?? undefined}
+              className={CHAT_LIST_ITEM_CLASS}
+            >
+              {decision?.header && (
+                <TurnHeader
+                  status={decision.header.status}
+                  stepCount={decision.header.stepCount}
+                  toolCount={decision.header.toolCount}
+                  processExpanded={decision.header.processExpanded}
+                  onToggleProcess={() =>
+                    useTurnContainerStore
+                      .getState()
+                      .toggleProcess(activeSessionId ?? "", decision.turnId)
+                  }
+                />
+              )}
               <MessageCard
                 message={item.msg}
                 cardLabel={meta?.cardLabel}
                 prevBarColor={meta?.prevBarColor}
                 mergedResultData={item.mergedResultData}
+                hiddenBlockIndexes={decision?.hiddenBlockIndexes}
               />
             </div>
           );

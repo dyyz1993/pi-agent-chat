@@ -1,4 +1,5 @@
 import { test, expect, type ConsoleMessage } from "@playwright/test";
+import { FLAT_MESSAGE_LIST_INIT } from "./helpers/flat-message-list";
 
 /**
  * E2E tests for compact (context compaction) feature.
@@ -15,6 +16,11 @@ import { test, expect, type ConsoleMessage } from "@playwright/test";
  *   set COMPACT_TEST_TOKEN / COMPACT_SESSION_ID env vars for a
  *   session known to have compaction data.
  */
+
+// 这个 spec 断言的是"一条消息一行"的平铺结构；一问一答默认开着，先关掉
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(FLAT_MESSAGE_LIST_INIT);
+});
 
 test.describe("Compact (Context Compaction)", () => {
   const consoleLogs: string[] = [];

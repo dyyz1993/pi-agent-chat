@@ -24,6 +24,8 @@
   "collapseThinkingDesc": "思考完成后自动折叠思考块",
   "collapseToolCards": "默认折叠工具卡片",
   "collapseToolCardsDesc": "Bash 等工具卡片默认折叠为标题行，点击展开查看详情",
+  "turnContainers": "一问一答",
+  "turnContainersDesc": "一轮只有一个助手容器，中间步骤折进「过程」，更早的轮默认折起；关掉回到一条消息一行",
   "showTimeline": "显示时间线",
   "showTimelineDesc": "在消息区域展示活动时间线",
   "showMemoryEntries": "显示记忆卡片",

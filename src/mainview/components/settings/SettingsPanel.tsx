@@ -67,6 +67,7 @@ const TOGGLE_ITEMS: {
   { key: "showThinking", labelKey: "showThinking", descKey: "showThinkingDesc" },
   { key: "collapseThinking", labelKey: "collapseThinking", descKey: "collapseThinkingDesc" },
   { key: "collapseToolCards", labelKey: "collapseToolCards", descKey: "collapseToolCardsDesc" },
+  { key: "turnContainers", labelKey: "turnContainers", descKey: "turnContainersDesc" },
   { key: "showTimeline", labelKey: "showTimeline", descKey: "showTimelineDesc" },
   { key: "showMemoryEntries", labelKey: "showMemoryEntries", descKey: "showMemoryEntriesDesc" },
   { key: "showCacheDisplay", labelKey: "showCacheDisplay", descKey: "showCacheDisplayDesc" },

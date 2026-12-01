@@ -24,6 +24,8 @@
   "collapseThinkingDesc": "Auto-collapse thinking blocks once streaming completes",
   "collapseToolCards": "Collapse Tool Cards by Default",
   "collapseToolCardsDesc": "Tool cards (Bash, etc.) default to collapsed title bar; click to expand details",
+  "turnContainers": "One Container per Turn",
+  "turnContainersDesc": "Each turn is one assistant container; intermediate steps fold into \"Process\" and older turns collapse. Off = one row per message",
   "showTimeline": "Show Timeline",
   "showTimelineDesc": "Display activity timeline in the message area",
   "showMemoryEntries": "Show Memory Cards",
