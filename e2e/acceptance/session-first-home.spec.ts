@@ -15,7 +15,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { WebSocket } from "ws";
@@ -682,13 +682,27 @@ test.describe("session-first home · 打开就能聊", () => {
     expect(existsSync(path.join(fresh?.projectPath ?? "", "README.md"))).toBe(true);
     // 主目录没有多出任何东西（worktree 不在仓库里）
     expect(existsSync(path.join(repo, ".worktrees"))).toBe(false);
-    // tab 名：「仓库 · 隔离」（不是「仓库 · chat-时间戳」——那个 32 字就被 tab 栏截断成 repo-iso***191459）；分支在侧栏行上
-    await expect(tabBar(page).getByText(/repo-isolated · (isolated|隔离)/)).toBeVisible({
-      timeout: 30_000,
-    });
+    // tab 名：「仓库 · 隔离」（不是「仓库 · chat-时间戳」——那个 32 字就被 tab 栏截断成 repo-isolated ***0261201-191512）；分支在侧栏行上
+    const tabNames = await tabBar(page).innerText().catch(() => "<tab bar unreadable>");
+    await expect(
+      tabBar(page).getByText(/repo-isolated · (Isolated|隔离)/),
+      `tab bar text: ${JSON.stringify(tabNames)}`,
+    ).toBeVisible({ timeout: 30_000 });
     await expect(
       page.locator(`[data-testid="recent-session-${fresh?.sessionId}"] [data-testid="session-branch"]`),
     ).toContainText(/chat-\d{8}-\d{6}/, { timeout: 15_000 });
+    // 只发了一次：会话文件里只有一条用户消息（本地跑时聊天区出现过两轮一样的，查实是哪一层重复）
+    const sessionFile = readFileSync(fresh!.sessionPath, "utf8");
+    const userEntries = sessionFile
+      .split("\n")
+      .filter((line) => line.trim().startsWith("{"))
+      .map((line) => JSON.parse(line) as { type?: string; message?: { role?: string } })
+      .filter((entry) => entry.type === "message" && entry.message?.role === "user");
+    expect(userEntries, `user entries in ${fresh!.sessionPath}`).toHaveLength(1);
+    // 界面上也只有一轮（本地第一次跑时聊天区画了两遍同样的 You/Assistant——那次 tab 断言等了 30 秒才截的图，
+    // 所以这里也等 8 秒再数；助手那句不能按全文数——侧栏行标题也是它）
+    await page.waitForTimeout(8_000);
+    await expect(page.getByText("isolated please")).toHaveCount(1, { timeout: 10_000 });
     await screenshot(page, "home-10-isolated.png");
   });
 });
