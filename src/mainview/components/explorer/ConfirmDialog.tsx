@@ -6,9 +6,11 @@ interface ConfirmDialogProps {
   message: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** 给测试用：整窗覆盖层（比如设置）自己也是 role=dialog，没有 testid 就分不清两层 */
+  testId?: string;
 }
 
-export function ConfirmDialog({ title, message, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, message, onConfirm, onCancel, testId }: ConfirmDialogProps) {
   const { t } = useTranslation("common");
 
   return (
@@ -18,6 +20,7 @@ export function ConfirmDialog({ title, message, onConfirm, onCancel }: ConfirmDi
       closeLabel={t("cancel")}
       size="sm"
       showCloseButton={false}
+      data-testid={testId}
       bodyClassName="px-4 py-4"
       footer={
         <>

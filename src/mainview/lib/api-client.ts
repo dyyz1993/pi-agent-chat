@@ -181,6 +181,43 @@ function getDevWebSocketTarget(token: string, pageHostname?: string): string | n
   });
 }
 
+/**
+ * 外部 Agent（MCP / 命令行）要连的 server 地址：和页面自己的 WebSocket 同一个 host，不带 token，
+ * 也不带 `/ws`（CLI / MCP 自己补）。dev 下页面和 server 不同端口，所以要先走 VITE_API_TARGET；
+ * 部署后就是页面地址。桌面本机 IPC 模式（页面不经 WebSocket 连 server）返回空串，由界面给占位符。
+ */
+export function getServerWsUrl(): string {
+  if (typeof window === "undefined") return "";
+  const pageHostname = window.location.hostname;
+  const toWs = (url: URL): string => {
+    const protocol = url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
+    const pathname = url.pathname === "/" ? "" : url.pathname;
+    return `${protocol}//${url.host}${pathname}`;
+  };
+  let customUrl: string | null = null;
+  try {
+    customUrl =
+      new URLSearchParams(window.location.search).get("ws") ?? localStorage.getItem("rpc-websocket-url");
+  } catch {
+    customUrl = null;
+  }
+  if (customUrl) {
+    try {
+      return toWs(new URL(rewriteLoopbackTargetForPageHost(customUrl, pageHostname)));
+    } catch {
+      // 自定义地址坏了：按普通页面地址算
+    }
+  }
+  const apiTarget = resolveDevApiTarget({
+    dev: Boolean(import.meta.env.DEV),
+    configuredTarget: import.meta.env.VITE_API_TARGET,
+    pageHostname,
+  });
+  if (apiTarget) return toWs(apiTarget);
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}`;
+}
+
 class APIClientImpl {
   private client: TypedClient<RPCMethods, RPCEvents> | null = null;
   private initPromise: Promise<void> | null = null;
