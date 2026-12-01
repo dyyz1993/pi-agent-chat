@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>会话优先首页 · 原型 v1 · pi-agent-chat</title>
+<style>
+  /* ===== pi-agent-chat 设计 token（复制自 src/mainview/index.css）===== */
+  :root {
+    --color-bg-primary: #edf1f6; --color-bg-secondary: #f8fafc; --color-bg-tertiary: #e7edf4;
+    --color-bg-elevated: #ffffff; --color-text-primary: #17202e; --color-text-secondary: #4f5f72;
+    --color-text-tertiary: #7d8a9c; --color-border-primary: #dce4ee; --color-border-secondary: #c7d2df;
+    --color-border-focus: #746cff; --color-accent: #746cff; --color-accent-hover: #6358e0;
+    --color-accent-muted: rgba(116, 108, 255, 0.12); --color-accent-text: #5b47d4;
+    --color-success: #16845f; --color-warning: #b36b00; --color-error: #cf3654; --color-info: #246df3;
+    --runtime-ssh: 45 182 232;
+    --radius-sm: .25rem; --radius-md: .375rem; --radius-lg: .5rem; --radius-xl: .625rem; --radius-full: 9999px;
+    --shadow-sm: 0 1px 2px rgba(12,18,28,.08);
+    --shadow-md: 0 4px 6px -1px rgba(12,18,28,.1), 0 2px 4px -2px rgba(12,18,28,.06);
+    --surface-code: #f1f5fa;
+    --left-w: 268px; --touch: 44px;
+  }
+  html[data-theme="dark"] {
+    --color-bg-primary: #0b111a; --color-bg-secondary: #111827; --color-bg-tertiary: #142033;
+    --color-bg-elevated: #121b28; --color-text-primary: #f2f6fb; --color-text-secondary: #c1cad6;
+    --color-text-tertiary: #8a96a8; --color-border-primary: #334155; --color-border-secondary: #475569;
+    --color-accent: #746cff; --color-accent-hover: #8d88ff; --color-accent-muted: rgba(116,108,255,.18);
+    --color-accent-text: #a8b0ff; --color-success: #46dd89; --color-warning: #eab308; --color-error: #f87171; --color-info: #2db6e8;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.3);
+    --shadow-md: 0 4px 6px -1px rgba(0,0,0,.4), 0 2px 4px -2px rgba(0,0,0,.3);
+    --surface-code: #0e1724;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-size: 13.5px; line-height: 1.55;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--color-bg-primary); color: var(--color-text-primary);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .mono { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  input, textarea { font: inherit; color: inherit; }
+  svg.lucide { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+  .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== 顶部说明栏（原型自带，非产品 UI）===== */
+  .note-bar {
+    display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 12px;
+    background: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg-secondary));
+    border-bottom: 1px solid var(--color-border-primary); color: var(--color-text-secondary);
+    position: relative; z-index: 80;
+  }
+  .note-bar strong { color: var(--color-text-primary); }
+  .note-bar .spacer { flex: 1; }
+  .note-bar button { padding: 3px 10px; border-radius: var(--radius-full); border: 1px solid var(--color-border-secondary); min-height: 28px; }
+  .note-bar button.on { background: var(--color-accent); color: #fff; border-color: var(--color-accent); }
+
+  /* ===== 设备框（手机预览用）===== */
+  .stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--color-bg-primary); }
+  .device { flex: 1; min-width: 0; display: flex; position: relative; }
+  .device.phone { flex: none; width: 390px; height: 100%; margin: 10px 0; border-radius: 28px; overflow: hidden; border: 6px solid #1f2937; box-shadow: var(--shadow-md); }
+
+  /* ===== 应用壳 ===== */
+  .app { flex: 1; min-width: 0; display: flex; height: 100%; position: relative; }
+  .sidebar {
+    width: var(--left-w); flex: none; display: flex; flex-direction: column; min-height: 0;
+    background: var(--color-bg-secondary); border-right: 1px solid var(--color-border-primary);
+  }
+  .sb-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px; }
+  .brand { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; padding: 4px 2px; flex: 1; min-width: 0; }
+  .brand .logo { width: 22px; height: 22px; border-radius: 7px; background: var(--color-accent); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 700; }
+  .btn-new {
+    display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; min-height: 36px; border-radius: var(--radius-lg);
+    background: var(--color-accent); color: #fff; font-weight: 500; box-shadow: var(--shadow-sm);
+  }
+  .btn-new:hover { background: var(--color-accent-hover); }
+  .sb-search { padding: 4px 10px 8px; }
+  .search-box { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 36px; border-radius: var(--radius-lg); background: var(--color-bg-primary); border: 1px solid var(--color-border-primary); color: var(--color-text-tertiary); }
+  .search-box input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--color-text-primary); }
+  .seg { display: flex; margin: 0 10px 6px; padding: 3px; border-radius: var(--radius-lg); background: var(--color-bg-primary); border: 1px solid var(--color-border-primary); }
+  .seg button { flex: 1; min-height: 32px; border-radius: var(--radius-md); color: var(--color-text-secondary); }
+  .seg button.on { background: var(--color-bg-elevated); color: var(--color-text-primary); box-shadow: var(--shadow-sm); font-weight: 500; }
+  .sb-list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 6px 8px; }
+  .group-h { display: flex; align-items: center; gap: 6px; padding: 8px 8px 4px; font-size: 12px; color: var(--color-text-tertiary); font-weight: 500; cursor: pointer; user-select: none; }
+  .group-h .n { margin-left: auto; font-weight: 400; }
+  .sess {
+    display: grid; grid-template-columns: 18px 1fr auto; gap: 2px 8px; align-items: start;
+    padding: 8px 8px; border-radius: var(--radius-lg); cursor: pointer; position: relative; min-height: 52px;
+  }
+  .sess:hover { background: var(--color-bg-tertiary); }
+  .sess.on { background: var(--color-accent-muted); }
+  .sess .st { color: var(--color-text-tertiary); padding-top: 3px; }
+  .sess .st.running { color: var(--color-accent); } .sess .st.waiting { color: var(--color-warning); } .sess .st.interrupted, .sess .st.error { color: var(--color-error); } .sess .st.done { color: var(--color-success); }
+  .sess .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess .time { font-size: 11.5px; color: var(--color-text-tertiary); white-space: nowrap; padding-top: 3px; }
+  .sess .m { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-tertiary); min-width: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 120px; padding: 0 7px; height: 20px; border-radius: var(--radius-full); background: var(--color-bg-primary); border: 1px solid var(--color-border-primary); color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+  .chip.ssh { color: rgb(var(--runtime-ssh)); border-color: color-mix(in srgb, rgb(var(--runtime-ssh)) 40%, transparent); }
+  .chip.space { border-style: dashed; }
+  .sb-foot { border-top: 1px solid var(--color-border-primary); padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--color-text-tertiary); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); display: inline-block; }
+  .dot.off { background: var(--color-text-tertiary); }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-md); color: var(--color-text-secondary); }
+  .icon-btn:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+  .phone .icon-btn { width: var(--touch); height: var(--touch); }
+
+  /* 筛选 */
+  .filters { padding: 6px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+  .filters .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .filters .lab { width: 34px; color: var(--color-text-tertiary); flex: none; }
+  .fchip { padding: 3px 10px; min-height: 28px; border-radius: var(--radius-full); border: 1px solid var(--color-border-secondary); color: var(--color-text-secondary); display: inline-flex; align-items: center; gap: 4px; }
+  .fchip.on { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+  .empty { padding: 24px 12px; text-align: center; color: var(--color-text-tertiary); font-size: 12px; }
+
+  /* ===== 主区 ===== */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }
+  .home { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 20px; gap: 18px; }
+  .home h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  .home .sub { color: var(--color-text-tertiary); font-size: 13px; margin-top: -12px; }
+  .composer { width: 100%; max-width: 760px; background: var(--color-bg-elevated); border: 1px solid var(--color-border-primary); border-radius: 18px; box-shadow: var(--shadow-md); padding: 10px 12px 8px; }
+  .composer:focus-within { border-color: var(--color-border-focus); }
+  .composer textarea { width: 100%; min-height: 56px; max-height: 220px; resize: none; border: 0; outline: 0; background: none; font-size: 15px; line-height: 1.5; padding: 6px 4px; }
+  .ctx-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 2px 2px; }
+  .ctx { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px 0 8px; border-radius: var(--radius-full); border: 1px solid var(--color-border-secondary); color: var(--color-text-secondary); background: var(--color-bg-secondary); }
+  .phone .ctx { min-height: var(--touch); }
+  .ctx:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+  .ctx.ssh { color: rgb(var(--runtime-ssh)); }
+  .ctx .caret { color: var(--color-text-tertiary); }
+  .ctx-hint { font-size: 12px; color: var(--color-text-tertiary); flex: 1; min-width: 140px; }
+  .send { margin-left: auto; width: 36px; height: 36px; border-radius: 12px; background: var(--color-accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+  .send:disabled { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); cursor: default; }
+  .send .lucide { width: 18px; height: 18px; }
+  .phone .send { width: var(--touch); height: var(--touch); }
+  .home-cards { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
+  .home-cards .h { font-size: 12px; color: var(--color-text-tertiary); font-weight: 500; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+  .card { text-align: left; padding: 10px 12px; border-radius: var(--radius-xl); background: var(--color-bg-elevated); border: 1px solid var(--color-border-primary); display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
+  .phone .card { min-height: var(--touch); }
+  .card:hover { border-color: var(--color-accent); }
+  .card .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .m { display: flex; gap: 6px; color: var(--color-text-tertiary); font-size: 12px; align-items: center; flex-wrap: wrap; }
+  .p-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .p-chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; min-height: 36px; border-radius: var(--radius-lg); background: var(--color-bg-elevated); border: 1px solid var(--color-border-primary); }
+  .phone .p-chip { min-height: var(--touch); }
+  .p-chip:hover { border-color: var(--color-accent); }
+
+  /* 会话视图 */
+  .top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); min-height: 48px; }
+  .top .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .top .chips { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; overflow: hidden; }
+  .msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 16px 8px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { display: grid; grid-template-columns: 28px 1fr; gap: 10px; max-width: 860px; width: 100%; margin: 0 auto; }
+  .av { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--color-bg-tertiary); color: var(--color-text-secondary); flex: none; }
+  .av.ai { background: var(--color-accent); color: #fff; }
+  .bubble { border-radius: 12px; padding: 9px 12px; background: var(--color-bg-elevated); border: 1px solid var(--color-border-primary); }
+  .msg.user .bubble { background: var(--color-accent-muted); border-color: transparent; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: var(--radius-full); border: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); color: var(--color-text-tertiary); font-size: 12px; margin: 0 auto; }
+  .tool { border: 1px solid var(--color-border-primary); border-radius: 10px; overflow: hidden; background: var(--color-bg-secondary); }
+  .tool .th { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-weight: 500; }
+  .tool .th .st { margin-left: auto; color: var(--color-text-tertiary); font-weight: 400; font-size: 12px; }
+  .tool pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--color-border-primary); background: var(--surface-code); font-size: 12px; color: var(--color-text-secondary); max-height: 120px; overflow: auto; }
+  .ask { border: 1px solid color-mix(in srgb, var(--color-warning) 50%, transparent); background: color-mix(in srgb, var(--color-warning) 10%, var(--color-bg-elevated)); }
+  .ask .acts { display: flex; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--color-border-primary); flex-wrap: wrap; }
+  .btn { min-height: 36px; padding: 0 14px; border-radius: var(--radius-lg); border: 1px solid var(--color-border-secondary); color: var(--color-text-primary); display: inline-flex; align-items: center; gap: 6px; }
+  .phone .btn { min-height: var(--touch); }
+  .btn.pri { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+  .dock { padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); }
+  .dock .composer { max-width: 860px; margin: 0 auto; box-shadow: none; border-radius: 14px; }
+  .mobile-only { display: none; }
+  .phone .mobile-only { display: inline-flex; }
+  .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 30; }
+  .phone .sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 31; transform: translateX(-100%); transition: transform .2s; width: 85%; }
+  .phone .sidebar.open { transform: none; }
+  .phone .top .chips .chip:nth-child(n+3) { display: none; }
+
+  /* 弹层 */
+  .pop { position: fixed; z-index: 50; width: 300px; max-height: 360px; overflow-y: auto; background: var(--color-bg-elevated); border: 1px solid var(--color-border-primary); border-radius: 14px; box-shadow: var(--shadow-md); padding: 6px; }
+  .pop .search-box { margin: 4px; }
+  .pop .sec { padding: 6px 8px 2px; font-size: 12px; color: var(--color-text-tertiary); font-weight: 500; display: flex; align-items: center; }
+  .pop .sec .r { margin-left: auto; font-weight: 400; }
+  .opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; min-height: 40px; }
+  .phone .opt { min-height: var(--touch); }
+  .opt:hover { background: var(--color-bg-tertiary); }
+  .opt.on { background: var(--color-accent-muted); }
+  .opt[disabled] { opacity: .5; cursor: not-allowed; }
+  .opt .tt { flex: 1; min-width: 0; } .opt .tt small { display: block; color: var(--color-text-tertiary); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt .lucide { color: var(--color-text-secondary); }
+
+  /* 说明面板 */
+  .panel { position: fixed; top: 37px; right: 0; bottom: 0; width: 420px; max-width: 100%; z-index: 60; background: var(--color-bg-elevated); border-left: 1px solid var(--color-border-primary); box-shadow: var(--shadow-md); overflow-y: auto; padding: 16px 18px 24px; }
+  .panel h2 { font-size: 15px; margin: 18px 0 8px; } .panel h2:first-of-type { margin-top: 4px; }
+  .panel p, .panel li { color: var(--color-text-secondary); font-size: 13px; }
+  .panel .flow { border: 1px solid var(--color-border-primary); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: grid; grid-template-columns: 28px 1fr; gap: 8px; }
+  .panel .flow b { display: block; }
+  .panel .flow button { margin-top: 6px; }
+  .panel .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .panel .ba div { border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+  .panel .ba .now { background: color-mix(in srgb, var(--color-error) 10%, var(--color-bg-secondary)); }
+  .panel .ba .after { background: color-mix(in srgb, var(--color-success) 12%, var(--color-bg-secondary)); }
+  .panel .q { border-left: 3px solid var(--color-accent); padding: 4px 10px; margin: 6px 0; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; background: var(--color-text-primary); color: var(--color-bg-primary); padding: 8px 14px; border-radius: var(--radius-full); font-size: 12.5px; box-shadow: var(--shadow-md); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div class="note-bar">
+    <strong>原型 v1 · 会话优先首页</strong>
+    <span>点一下就能聊 · 选项目再聊 · 选机器再聊 · 侧栏按会话（最近 / 分组 / 筛选）。假数据，不改代码。</span>
+    <span class="spacer"></span>
+    <button id="t-theme">浅色 / 深色</button>
+    <button id="t-phone">手机宽度</button>
+    <button id="t-help" class="on">说明面板</button>
+  </div>
+
+  <div class="stage"><div class="device" id="device"><div class="app" id="app"></div></div></div>
+  <div id="pop-root"></div>
+  <aside class="panel" id="panel"></aside>
+  <div class="toast" id="toast"></div>
+
+<script>
+/* ---------- Lucide 图标（内联 SVG，不用图片 / emoji） ---------- */
+const ICONS = {
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  'folder-open': '<path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  pin: '<line x1="12" x2="12" y1="17" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
+  filter: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+  'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  'alert-circle': '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  'message-square': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0-.73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+};
+const I = (n, cls = '') => `<svg class="lucide ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+
+/* ---------- 假数据 ---------- */
+const DEFAULT_SPACE = { id: 'space', name: '默认空间', path: '~/pi-space', kind: 'space' };
+const PROJECTS = [
+  { id: 'p1', name: 'pi-agent-chat', path: '~/Project/temporary/pi-agent-chat', fav: true },
+  { id: 'p2', name: 'drel', path: '~/Project/nearo/drel', fav: true },
+  { id: 'p3', name: 'hypercast-core', path: '~/Project/nearo/hypercast-core', fav: false },
+  { id: 'p4', name: 'quite-note', path: '~/Project/quite-note', fav: false },
+];
+const MACHINES = [
+  { id: 'local', name: '本机', kind: 'local', online: true, detail: '这台 Mac · 默认' },
+  { id: 'xyz', name: 'xyz-mac', kind: 'ssh', online: true, detail: 'SSH · Intel 构建机' },
+  { id: 'shanbox', name: 'shanbox', kind: 'ssh', online: false, detail: 'SSH · 公网 8443 · 离线' },
+];
+const S = (id, title, project, machine, status, time, extra = {}) => ({ id, title, project, machine, status, time, pinned: false, msgs: [], ...extra });
+const SESSIONS = [
+  S('s1', '续跑胶囊为什么显示两条', 'pi-agent-chat', '本机', 'running', '刚刚'),
+  S('s2', '把首页改成点一下就能聊', 'pi-agent-chat', '本机', 'running', '5 分钟前'),
+  S('s3', '帮我看看这段日志为什么 502', '默认空间', '本机', 'waiting', '12 分钟前'),
+  S('s4', '升级 xyz-mac 上的 pi-chat 并验证', '默认空间', 'xyz-mac', 'interrupted', '1 小时前', { pinned: true }),
+  S('s5', '给录像页加进度条拖动', 'drel', '本机', 'done', '昨天', { pinned: true }),
+  S('s6', '重构 file-review 的审批流', 'pi-agent-chat', '本机', 'done', '昨天'),
+  S('s7', '整理一下这周的会议纪要', '默认空间', '本机', 'done', '昨天'),
+  S('s8', '排查 iOS 启动崩溃（GC 竞态）', 'quite-note', 'xyz-mac', 'done', '2 天前'),
+  S('s9', '把 h2 帧的解析补上单测', 'hypercast-core', '本机', 'error', '3 天前'),
+  S('s10', '批量给截图去水印', '默认空间', '本机', 'done', '4 天前'),
+  S('s11', '对比三种码率下的画质', 'hypercast-core', 'shanbox', 'interrupted', '6 天前'),
+  S('s12', '写个脚本备份会话目录', '默认空间', '本机', 'done', '上周'),
+];
+const STATUS = {
+  running: { icon: 'loader', cls: 'running', label: '运行中', spin: true },
+  waiting: { icon: 'alert-circle', cls: 'waiting', label: '等审批' },
+  interrupted: { icon: 'rotate-ccw', cls: 'interrupted', label: '已中断 · 可继续' },
+  error: { icon: 'alert-circle', cls: 'error', label: '出错 · 可继续' },
+  done: { icon: 'check', cls: 'done', label: '已完成' },
+};
+const DEMO_THREADS = {
+  s3: [
+    { role: 'user', text: '帮我看看这段日志为什么 502' },
+    { role: 'ai', text: '我先看一下服务的错误日志和最近的配置改动。' },
+    { tool: { name: 'bash', cmd: 'tail -n 200 ~/.pi-agent-chat-web/logs/err.log', state: '已完成' } },
+    { ask: '要在 xyz-mac 上重启 pi-chat 服务吗？会把当前连接断开约 20 秒。' },
+  ],
+  s4: [
+    { role: 'user', text: '升级 xyz-mac 上的 pi-chat 并验证' },
+    { role: 'ai', text: '产物核对通过（上游 1.7.0、25 个扩展、无密钥）。开始切换目录并重启服务。' },
+    { tool: { name: 'ssh', cmd: 'ssh xyz-mac launchctl unload …', state: '被中断' } },
+    { resume: '上次：运行被中断 · 已继续' },
+  ],
+};
+
+/* ---------- 状态 ---------- */
+const state = {
+  theme: localStorage.getItem('proto-theme') || 'dark',
+  phone: false, panel: true,
+  view: 'home', active: null, tab: 'recent', groupBy: 'project', query: '',
+  openGroups: { pinned: true, project: true, machine: true },
+  filters: { project: [], machine: [], status: [], time: [] },
+  ctx: { machine: 'local', space: 'space' },
+  pop: null, sidebarOpen: false,
+  sessions: SESSIONS.map((s) => ({ ...s, msgs: DEMO_THREADS[s.id] ? DEMO_THREADS[s.id].map((m) => ({ ...m })) : [] })),
+};
+const $ = (sel) => document.querySelector(sel);
+const projOf = (s) => (s.project === '默认空间' ? DEFAULT_SPACE : PROJECTS.find((p) => p.name === s.project)) || { name: s.project, path: '' };
+const machOf = (s) => MACHINES.find((m) => m.name === s.machine) || MACHINES[0];
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let draft = '';
+
+/* ---------- 侧栏 ---------- */
+function filteredSessions() {
+  const f = state.filters, q = state.query.trim().toLowerCase();
+  return state.sessions.filter((s) => {
+    if (q && !(s.title.toLowerCase().includes(q) || s.project.toLowerCase().includes(q) || s.machine.toLowerCase().includes(q))) return false;
+    if (f.project.length && !f.project.includes(s.project)) return false;
+    if (f.machine.length && !f.machine.includes(s.machine)) return false;
+    if (f.status.length && !f.status.includes(s.status)) return false;
+    return true;
+  });
+}
+function sessionRow(s) {
+  const st = STATUS[s.status];
+  return `<div class="sess ${state.active === s.id ? 'on' : ''}" data-act="open" data-id="${s.id}">
+    <span class="st ${st.cls}">${I(st.icon, st.spin ? 'spin' : '')}</span>
+    <span class="t">${esc(s.title)}${s.pinned ? ' ' + I('pin') : ''}</span>
+    <span class="time">${esc(s.time)}</span>
+    <span class="m"><span class="chip ${s.project === '默认空间' ? 'space' : ''}">${I(s.project === '默认空间' ? 'sparkles' : 'folder')}${esc(s.project)}</span><span class="chip ${machOf(s).kind === 'ssh' ? 'ssh' : ''}">${I(machOf(s).kind === 'ssh' ? 'server' : 'laptop')}${esc(s.machine)}</span></span>
+  </div>`;
+}
+function groupHeader(key, title, rows) {
+  const open = state.openGroups[key] !== false;
+  return `<div class="group-h" data-act="toggle" data-key="${key}">${I('chevron-right', open ? '' : '')}${esc(title)}<span class="n">${rows.length}</span></div>` +
+    (open ? rows.map(sessionRow).join('') : '');
+}
+function sidebarList() {
+  const rows = filteredSessions();
+  if (state.tab === 'recent') {
+    return rows.length ? rows.map(sessionRow).join('') : `<div class="empty">没有匹配的会话</div>`;
+  }
+  if (state.tab === 'groups') {
+    const pinned = rows.filter((s) => s.pinned);
+    const key = state.groupBy === 'project' ? (s) => s.project : (s) => s.machine;
+    const groups = [...new Set(rows.filter((s) => !s.pinned).map(key))];
+    return groupHeader('pinned', '置顶', pinned) + groups.map((g) => groupHeader('g:' + g, g, rows.filter((s) => !s.pinned && key(s) === g))).join('');
+  }
+  return `<div class="filters">
+    <div class="row"><span class="lab">项目</span>${['默认空间', ...PROJECTS.map((p) => p.name)].map((n) => fchip('project', n, n)).join('')}</div>
+    <div class="row"><span class="lab">机器</span>${MACHINES.map((m) => fchip('machine', m.name, m.name)).join('')}</div>
+    <div class="row"><span class="lab">状态</span>${Object.entries(STATUS).map(([k, v]) => fchip('status', k, v.label)).join('')}</div>
+    <div class="row"><span class="lab">时间</span>${['今天', '7 天', '30 天'].map((n) => fchip('time', n, n)).join('')}</div>
+    <div class="row"><button class="fchip" data-act="clear-filters">${I('x')}清除筛选</button></div>
+  </div><div class="sb-list" style="padding:0 6px">${rows.length ? rows.map(sessionRow).join('') : '<div class="empty">没有匹配的会话</div>'}</div>`;
+}
+function fchip(kind, value, label) {
+  const on = state.filters[kind].includes(value);
+  return `<button class="fchip ${on ? 'on' : ''}" data-act="filter" data-kind="${kind}" data-value="${esc(value)}">${esc(label)}</button>`;
+}
+function renderSidebar() {
+  return `<aside class="sidebar ${state.sidebarOpen ? 'open' : ''}">
+    <div class="sb-head"><div class="brand"><span class="logo">π</span>pi</div><button class="btn-new" data-act="new">${I('plus')}新会话</button></div>
+    <div class="sb-search"><label class="search-box">${I('search')}<input id="q" placeholder="搜会话、项目、机器…" value="${esc(state.query)}"></label></div>
+    <div class="seg">${[['recent', '最近'], ['groups', '分组'], ['filters', '筛选']].map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+    ${state.tab === 'groups' ? `<div style="display:flex;justify-content:flex-end;padding:0 10px 4px"><span class="seg" style="margin:0;flex:none;width:150px">${[['project', '按项目'], ['machine', '按机器']].map(([k, l]) => `<button class="${state.groupBy === k ? 'on' : ''}" data-act="group-by" data-by="${k}">${l}</button>`).join('')}</span></div>` : ''}
+    <div class="sb-list" id="sb-list" style="${state.tab === 'filters' ? 'display:flex;flex-direction:column;padding:0' : ''}">${sidebarList()}</div>
+    <div class="sb-foot"><span class="dot"></span>本机在线 · 2 台机器<button class="icon-btn" style="margin-left:auto" title="设置">${I('settings')}</button></div>
+  </aside>`;
+}
+
+/* ---------- 主区 ---------- */
+function ctxChips(forSession) {
+  const sp = forSession ? projOf(forSession) : (state.ctx.space === 'space' ? DEFAULT_SPACE : PROJECTS.find((p) => p.id === state.ctx.space));
+  const m = forSession ? machOf(forSession) : MACHINES.find((x) => x.id === state.ctx.machine) || MACHINES[0];
+  const spIcon = sp.kind === 'space' ? 'sparkles' : 'folder';
+  if (forSession) {
+    return `<span class="chip ${sp.kind === 'space' ? 'space' : ''}">${I(spIcon)}${esc(sp.name)}</span><span class="chip ${m.kind === 'ssh' ? 'ssh' : ''}">${I(m.kind === 'ssh' ? 'server' : 'laptop')}${esc(m.name)}</span><span class="chip">${I('zap')}glm-5.4</span>`;
+  }
+  return `<button class="ctx" data-act="pop" data-pop="machine">${I(m.kind === 'ssh' ? 'server' : 'laptop')}${esc(m.name)}${I('chevron-down', 'caret')}</button>
+    <button class="ctx" data-act="pop" data-pop="space">${I(spIcon)}${esc(sp.name)}${I('chevron-down', 'caret')}</button>
+    <span class="ctx-hint">不选就直接发 = 在${esc(sp.name)} · ${esc(m.name)}上跑</span>`;
+}
+function composer(id, placeholder, forSession) {
+  return `<div class="composer">
+    <textarea id="${id}" placeholder="${placeholder}" rows="2">${esc(draft)}</textarea>
+    <div class="ctx-row">${ctxChips(forSession)}${forSession ? '' : `<button class="icon-btn" title="添加上下文" style="width:36px;height:36px">${I('layers')}</button>`}<button class="send" data-act="send" data-from="${id}" ${draft.trim() ? '' : 'disabled'}>${I('arrow-up')}</button></div>
+  </div>`;
+}
+function renderHome() {
+  const recent = state.sessions.slice(0, 3);
+  return `<main class="main"><div class="home">
+    <h1>想做点什么？</h1>
+    <div class="sub">打开就能聊。要换地方，点下面的"机器"或"空间"</div>
+    ${composer('home-ta', '随便问、让它读文件、跑命令、写代码…', false)}
+    <div class="home-cards">
+      <div class="h">接着上次</div>
+      <div class="cards">${recent.map((s) => `<button class="card" data-act="open" data-id="${s.id}"><span class="t">${esc(s.title)}</span><span class="m"><span class="chip ${s.project === '默认空间' ? 'space' : ''}">${esc(s.project)}</span><span class="chip ${machOf(s).kind === 'ssh' ? 'ssh' : ''}">${esc(s.machine)}</span><span>${STATUS[s.status].label} · ${esc(s.time)}</span></span></button>`).join('')}</div>
+      <div class="h" style="margin-top:4px">或者选个项目再聊</div>
+      <div class="p-chips">${PROJECTS.filter((p) => p.fav).map((p) => `<button class="p-chip" data-act="pick-space" data-id="${p.id}">${I('folder')}${esc(p.name)}</button>`).join('')}<button class="p-chip" data-act="pop" data-pop="space">${I('folder-open')}其它项目…</button></div>
+    </div>
+  </div></main>`;
+}
+function renderSession(s) {
+  const body = s.msgs.length ? s.msgs.map((m) => {
+    if (m.role === 'user') return `<div class="msg user"><span class="av">你</span><div class="bubble">${esc(m.text)}</div></div>`;
+    if (m.role === 'ai') return `<div class="msg"><span class="av ai">π</span><div class="bubble">${esc(m.text)}</div></div>`;
+    if (m.tool) return `<div class="msg"><span class="av ai">π</span><div class="tool"><div class="th">${I('terminal')}${esc(m.tool.name)}<span class="st">${esc(m.tool.state)}</span></div><pre>${esc(m.tool.cmd)}</pre></div></div>`;
+    if (m.ask) return `<div class="msg"><span class="av ai">π</span><div class="tool ask"><div class="th">${I('alert-circle')}需要你确认<span class="st">等审批</span></div><pre style="border-top:1px solid var(--color-border-primary)">${esc(m.ask)}</pre><div class="acts"><button class="btn pri" data-act="approve" data-id="${s.id}">${I('check')}允许一次</button><button class="btn" data-act="deny" data-id="${s.id}">${I('x')}拒绝</button><button class="btn">${I('settings')}本次会话都允许</button></div></div></div>`;
+    if (m.resume) return `<div class="pill">${I('rotate-ccw')}${esc(m.resume)}</div>`;
+    return '';
+  }).join('') : `<div class="msg user"><span class="av">你</span><div class="bubble">${esc(s.title)}</div></div><div class="msg"><span class="av ai">π</span><div class="bubble">${I('loader', 'spin')} 正在思考…</div></div>`;
+  return `<main class="main">
+    <div class="top">
+      <button class="icon-btn mobile-only" data-act="sidebar" style="margin-right:4px">${I('menu')}</button>
+      <button class="icon-btn" data-act="new" title="新会话" style="margin-right:4px">${I('plus')}</button>
+      <span class="title">${esc(s.title)}</span>
+      <span class="chips">${ctxChips(s)}</span>
+      <button class="icon-btn" data-act="pin" data-id="${s.id}" title="置顶" style="${s.pinned ? 'color:var(--color-accent)' : ''}">${I('pin')}</button>
+      <button class="icon-btn" title="更多">${I('more')}</button>
+    </div>
+    <div class="msgs" id="msgs">${body}</div>
+    <div class="dock">${composer('sess-ta', '继续问，或直接输入补充…', s)}</div>
+  </main>`;
+}
+function render() {
+  const active = state.sessions.find((s) => s.id === state.active);
+  $('#app').innerHTML = (state.phone && state.sidebarOpen ? '<div class="backdrop" data-act="sidebar"></div>' : '') + renderSidebar() + (active ? renderSession(active) : renderHome());
+  renderPop(); renderPanel();
+  const ta = document.querySelector('.composer textarea');
+  if (ta) { ta.style.height = 'auto'; ta.style.height = Math.min(220, ta.scrollHeight + 4) + 'px'; }
+}
+
+/* ---------- 弹层 ---------- */
+function renderPop() {
+  const root = $('#pop-root');
+  if (!state.pop) { root.innerHTML = ''; return; }
+  const trig = document.querySelector(`[data-act="pop"][data-pop="${state.pop}"]`);
+  if (!trig) { state.pop = null; root.innerHTML = ''; return; }
+  let html = '';
+  if (state.pop === 'machine') {
+    html = `<div class="sec">在哪台机器上跑<span class="r">切换只影响新会话</span></div>` + MACHINES.map((m) => `<button class="opt ${state.ctx.machine === m.id ? 'on' : ''}" data-act="set-machine" data-id="${m.id}" ${m.online ? '' : 'disabled'}>${I(m.kind === 'ssh' ? 'server' : 'laptop')}<span class="tt">${esc(m.name)}<small>${esc(m.detail)}</small></span><span class="dot ${m.online ? '' : 'off'}"></span></button>`).join('') +
+      `<div class="sec">其它</div><button class="opt" data-act="add-machine">${I('plus')}<span class="tt">添加机器<small>从 ~/.ssh/config 选，或填 user@host</small></span></button>`;
+  } else {
+    const cur = state.ctx.space;
+    html = `<label class="search-box">${I('search')}<input id="pop-q" placeholder="找项目…"></label>
+      <div class="sec">不选项目</div><button class="opt ${cur === 'space' ? 'on' : ''}" data-act="set-space" data-id="space">${I('sparkles')}<span class="tt">${DEFAULT_SPACE.name}<small>${DEFAULT_SPACE.path} · 问答、脚本、临时活儿</small></span></button>
+      <div class="sec">最近 / 收藏<span class="r">${PROJECTS.length} 个</span></div>` + PROJECTS.map((p) => `<button class="opt ${cur === p.id ? 'on' : ''}" data-act="set-space" data-id="${p.id}">${I('folder')}<span class="tt">${esc(p.name)}<small>${esc(p.path)}</small></span>${p.fav ? I('pin') : ''}</button>`).join('') +
+      `<div class="sec">新建</div><button class="opt" data-act="open-folder">${I('folder-open')}<span class="tt">打开文件夹…</span></button>`;
+  }
+  root.innerHTML = `<div class="pop" id="pop">${html}</div>`;
+  const pop = $('#pop'), r = trig.getBoundingClientRect();
+  let left = Math.min(r.left, window.innerWidth - pop.offsetWidth - 8), top = r.bottom + 6;
+  if (top + pop.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - pop.offsetHeight - 6);
+  pop.style.left = Math.max(8, left) + 'px'; pop.style.top = top + 'px';
+  const q = $('#pop-q'); if (q) q.addEventListener('input', () => { const v = q.value.toLowerCase(); pop.querySelectorAll('.opt[data-act="set-space"][data-id]').forEach((o) => { const p = PROJECTS.find((x) => x.id === o.dataset.id); o.style.display = !p || p.name.toLowerCase().includes(v) || p.path.toLowerCase().includes(v) ? '' : 'none'; }); });
+}
+
+/* ---------- 说明面板 ---------- */
+function renderPanel() {
+  const p = $('#panel');
+  if (!state.panel) { p.style.display = 'none'; return; }
+  p.style.display = '';
+  p.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><h2 style="margin:0;flex:1">这个原型想解决什么</h2><button class="icon-btn" data-act="panel">${I('x')}</button></div>
+  <p>现在要 <b>打开应用 → 登录 → 选项目 → 才能说话</b>。目标是三步之内一定能开口，而且大多数时候是零步。</p>
+  <h2>三种入口（都能直接试）</h2>
+  <div class="flow"><span>${I('zap')}</span><div><b>A · 点一下就能聊</b>打开就是输入框，直接打字回车。落在"默认空间 + 本机"。<button class="btn" data-act="try-a">${I('play')}试一下</button></div></div>
+  <div class="flow"><span>${I('folder')}</span><div><b>B · 点一下选项目再聊</b>输入框下面的"空间"胶囊 → 选项目 → 打字。项目只是会话的一个属性。<button class="btn" data-act="try-b">${I('play')}试一下</button></div></div>
+  <div class="flow"><span>${I('server')}</span><div><b>C · 点一下选机器再聊</b>"机器"胶囊 → 本机 / xyz-mac / 其它 SSH → 打字。会话绑定在那台机器上跑。<button class="btn" data-act="try-c">${I('play')}试一下</button></div></div>
+  <h2>侧栏：按会话，不按项目</h2>
+  <ul><li><b>最近</b>：所有项目、所有机器的会话按时间排，一眼看到在跑的、等审批的、可继续的。</li><li><b>分组</b>：置顶；按项目或按机器一键切换。</li><li><b>筛选</b>：项目 / 机器 / 状态 / 时间任意组合。</li></ul>
+  <h2>现在 → 改成</h2>
+  <div class="ba">
+    <div class="now"><b>现在</b><br>登录页 → 欢迎页（打开本地项目 / 连接远程）→ 项目标签页 → 该项目的会话列表<br>没有"无项目"会话，问一句话也得先找目录</div>
+    <div class="after"><b>改成</b><br>首页 = 输入框 + 两个胶囊（机器、空间）<br>默认空间兜底：不想选就直接聊<br>会话是第一公民，项目 / 机器是标签</div>
+  </div>
+  <h2>架构要动的 6 处</h2>
+  <ol><li><b>启动门槛</b>：去掉"必须先有项目"。App 启动直接进首页；桌面本地模式照旧免 token。</li><li><b>默认空间</b>：一个固定的兜底目录（比如 <span class="mono">~/pi-space</span>，可在设置里改），新会话默认落在这里。</li><li><b>会话索引</b>：现在只有 <span class="mono">recentProjects / openTabs</span>；要加一份全局会话索引（标题、项目、机器、最近活动、状态、置顶、分组），侧栏按它排。</li><li><b>机器 = 运行目标</b>：本机 / Standard SSH（remote-agent-child，已验收）/ 远程 server 三种，会话创建时绑定，列表里带在线状态。</li><li><b>项目降级为属性</b>：标签页还在，但不再是入口；项目里"建会话"等于带着项目标签进首页。</li><li><b>CLI / MCP 同步</b>：<span class="mono">session.create</span> 不再强制 projectPath（给默认空间），<span class="mono">sessions_list</span> 按最近活动跨项目列。</li></ol>
+  <h2>要你拍板的</h2>
+  <div class="q">默认空间放哪：<span class="mono">~/pi-space</span>？还是直接用"最近打开的项目"？</div>
+  <div class="q">会话能不能事后换项目 / 换机器？（换机器 = 文件不在同一台，建议不允许；换项目只是改标签，建议允许）</div>
+  <div class="q">手机上侧栏怎么收：抽屉（这版）还是底部标签？</div>
+  <div class="q">默认空间里的会话要不要自动起标题、要不要进"最近"（会很多）？</div>`;
+}
+
+/* ---------- 交互 ---------- */
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200); }
+function startSession(text) {
+  const sp = state.ctx.space === 'space' ? DEFAULT_SPACE : PROJECTS.find((p) => p.id === state.ctx.space);
+  const m = MACHINES.find((x) => x.id === state.ctx.machine) || MACHINES[0];
+  const id = 'n' + Date.now();
+  state.sessions.unshift({ id, title: text.slice(0, 28) + (text.length > 28 ? '…' : ''), project: sp.name, machine: m.name, status: 'running', time: '刚刚', pinned: false,
+    msgs: [{ role: 'user', text }, { role: 'ai', text: `收到。我在 ${sp.kind === 'space' ? '默认空间' : sp.name}（${sp.path}）、${m.name} 上处理，先看看环境。` }, { tool: { name: 'bash', cmd: m.kind === 'ssh' ? `ssh ${m.name} pwd && ls` : 'pwd && ls', state: '运行中' } }] });
+  state.active = id; state.view = 'session'; state.sidebarOpen = false; draft = '';
+  render();
+  setTimeout(() => { const s = state.sessions.find((x) => x.id === id); if (s && state.active === id) { s.msgs.push({ role: 'ai', text: '好了。这是演示：真实环境里这里会是模型的回复。' }); s.msgs[2].tool.state = '已完成'; render(); const el = $('#msgs'); if (el) el.scrollTop = el.scrollHeight; } }, 1200);
+}
+document.addEventListener('click', (e) => {
+  const pop = $('#pop');
+  if (pop && !pop.contains(e.target) && !e.target.closest('[data-act="pop"]')) { state.pop = null; renderPop(); }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, id = el.dataset.id;
+  if (act === 'open') { state.active = id; state.sidebarOpen = false; render(); const mm = $('#msgs'); if (mm) mm.scrollTop = mm.scrollHeight; }
+  else if (act === 'new') { state.active = null; state.sidebarOpen = false; render(); document.querySelector('.composer textarea')?.focus(); }
+  else if (act === 'tab') { state.tab = el.dataset.tab; render(); }
+  else if (act === 'group-by') { state.groupBy = el.dataset.by; render(); }
+  else if (act === 'toggle') { state.openGroups[el.dataset.key] = state.openGroups[el.dataset.key] === false; render(); }
+  else if (act === 'filter') { const k = el.dataset.kind, v = el.dataset.value, a = state.filters[k]; state.filters[k] = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]; render(); }
+  else if (act === 'clear-filters') { state.filters = { project: [], machine: [], status: [], time: [] }; render(); }
+  else if (act === 'pin') { const s = state.sessions.find((x) => x.id === id); s.pinned = !s.pinned; render(); toast(s.pinned ? '已置顶' : '已取消置顶'); }
+  else if (act === 'pop') { state.pop = state.pop === el.dataset.pop ? null : el.dataset.pop; renderPop(); }
+  else if (act === 'set-machine') { state.ctx.machine = id; state.pop = null; render(); toast('新会话会在 ' + MACHINES.find((m) => m.id === id).name + ' 上跑'); }
+  else if (act === 'set-space') { state.ctx.space = id; state.pop = null; render(); toast(id === 'space' ? '新会话落在默认空间' : '新会话落在 ' + PROJECTS.find((p) => p.id === id).name); document.querySelector('.composer textarea')?.focus(); }
+  else if (act === 'pick-space') { state.ctx.space = id; render(); toast('已选 ' + PROJECTS.find((p) => p.id === id).name + '，直接打字就行'); document.querySelector('.composer textarea')?.focus(); }
+  else if (act === 'add-machine') { state.pop = null; renderPop(); toast('演示：这里会从 ~/.ssh/config 列出主机'); }
+  else if (act === 'open-folder') { state.pop = null; renderPop(); toast('演示：这里是系统的文件夹选择框'); }
+  else if (act === 'send') { const ta = document.getElementById(el.dataset.from); const text = (ta?.value || draft).trim(); if (!text) return; const active = state.sessions.find((s) => s.id === state.active); if (active) { active.msgs.push({ role: 'user', text }, { role: 'ai', text: '（演示）收到：' + text }); draft = ''; render(); const mm = $('#msgs'); if (mm) mm.scrollTop = mm.scrollHeight; } else startSession(text); }
+  else if (act === 'approve') { const s = state.sessions.find((x) => x.id === id); const ask = s.msgs.find((m) => m.ask); if (ask) { ask.tool = { name: 'ssh', cmd: 'ssh xyz-mac launchctl kickstart -k …', state: '已完成' }; s.status = 'done'; s.msgs.push({ role: 'ai', text: '已重启，health 200。' }); } render(); toast('已允许'); }
+  else if (act === 'deny') { const s = state.sessions.find((x) => x.id === id); const i = s.msgs.findIndex((m) => m.ask); if (i >= 0) s.msgs.splice(i, 1); s.status = 'done'; s.msgs.push({ role: 'ai', text: '好的，没有重启。' }); render(); toast('已拒绝'); }
+  else if (act === 'sidebar') { state.sidebarOpen = !state.sidebarOpen; render(); }
+  else if (act === 'panel') { state.panel = !state.panel; $('#t-help').classList.toggle('on', state.panel); render(); }
+  else if (act === 'try-a') { state.panel = false; $('#t-help').classList.remove('on'); state.active = null; state.ctx = { machine: 'local', space: 'space' }; render(); document.querySelector('.composer textarea')?.focus(); }
+  else if (act === 'try-b') { state.panel = false; $('#t-help').classList.remove('on'); state.active = null; render(); state.pop = 'space'; renderPop(); }
+  else if (act === 'try-c') { state.panel = false; $('#t-help').classList.remove('on'); state.active = null; render(); state.pop = 'machine'; renderPop(); }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'q') { state.query = e.target.value; const list = $('#sb-list'); const keep = list.scrollTop; list.innerHTML = sidebarList(); list.scrollTop = keep; return; }
+  if (e.target.matches('.composer textarea')) { draft = e.target.value; e.target.style.height = 'auto'; e.target.style.height = Math.min(220, e.target.scrollHeight + 4) + 'px'; const b = document.querySelector('.send'); if (b) b.disabled = !draft.trim(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && e.target.matches('.composer textarea')) { e.preventDefault(); document.querySelector('.send')?.click(); }
+  if (e.key === 'Escape') { if (state.pop) { state.pop = null; renderPop(); } else if (state.sidebarOpen) { state.sidebarOpen = false; render(); } }
+});
+document.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.dataset.theme = state.theme;
+  $('#t-theme').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = state.theme; localStorage.setItem('proto-theme', state.theme); });
+  $('#t-phone').addEventListener('click', () => { state.phone = !state.phone; $('#device').classList.toggle('phone', state.phone); $('#t-phone').classList.toggle('on', state.phone); if (state.phone) { state.panel = false; $('#t-help').classList.remove('on'); } render(); });
+  render();
+});
+</script>
+</body>
+</html>
