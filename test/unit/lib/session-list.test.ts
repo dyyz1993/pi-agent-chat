@@ -84,6 +84,30 @@ describe("mergeSessionLists", () => {
     expect(merged.map((s) => s.sessionId).sort()).toEqual(["a", "b"]);
     expect(merged.find((s) => s.sessionId === "a")).toMatchObject({ updatedAt: 100, pinned: true });
   });
+
+  it("lets the local store's optimistic name / pinned win over a stale server entry", () => {
+    // renameSession / togglePinSession 先改 store；服务端要到下一次扫描才跟上
+    const recent = [
+      session("a", { name: "old name", updatedAt: 100 }),
+      session("b", { name: "B", pinned: true, updatedAt: 9 }),
+    ];
+    const byProject = [
+      session("a", { name: "renamed", updatedAt: 1 }),
+      session("b", { name: "B", pinned: false, updatedAt: 1 }),
+    ];
+    const merged = mergeSessionLists(recent, byProject);
+    expect(merged.find((s) => s.sessionId === "a")).toMatchObject({
+      name: "renamed",
+      updatedAt: 100,
+    });
+    expect(merged.find((s) => s.sessionId === "b")).toMatchObject({ pinned: false });
+    // 本地名字为空（刚建）或 pinned 未定义 → 用服务端的
+    const merged2 = mergeSessionLists(
+      [session("c", { name: "From server", pinned: true })],
+      [session("c", { name: "" })],
+    );
+    expect(merged2[0]).toMatchObject({ name: "From server", pinned: true });
+  });
 });
 
 describe("sortSessionsForSidebar", () => {
