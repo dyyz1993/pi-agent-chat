@@ -72,13 +72,28 @@ test.describe("一问一答 · 轮容器", () => {
     );
     // 工具卡现在不在 DOM 里（整行不渲染），不是 CSS 藏起来的
     await expect(page.getByText("mock-tool-ran")).toHaveCount(0);
+    // 一轮一个 π：助手卡不画自己的"Assistant ▾ 时间"头，头在轮容器上（π + 过程开关 + 时间）
+    await expect(page.locator(`${turnSelector} [data-testid="turn-avatar"]`)).toHaveCount(1);
+    await expect(page.locator(`${turnSelector} [data-msg-card-id][data-chrome="body"]`)).toHaveCount(1);
+    await expect(page.locator(`${turnSelector} [data-msg-card-id][data-chrome="body"]`)).not.toContainText(
+      /Assistant/,
+    );
+    await expect(page.locator(`${turnSelector} [data-testid="turn-header"]`)).toContainText(/mock\/mock-1|mock-1/);
     await screenshot(page, "turn-1-collapsed.png");
+    // 聊天区要撑满内容区：输入框贴着底（2026-12-01 PR-E 回归过一次——聊天区缩成半截、下面一片空）
+    const viewportHeight = page.viewportSize()?.height ?? 720;
+    const inputBox = await chat.boundingBox();
+    expect(inputBox, "composer is laid out").not.toBeNull();
+    expect((inputBox?.y ?? 0) + (inputBox?.height ?? 0)).toBeGreaterThan(viewportHeight - 120);
 
     // 点「过程」→ 中间那条助手消息出现，带 bash 工具卡（输出那一行是可见的；命令那一段在卡片的 Input 里默认收着）
     await page.locator(`${turnSelector} [data-testid="turn-process-toggle"]`).click();
     await expect(cards).toHaveCount(3);
     await expect(page.locator(`${turnSelector} [data-testid="turn-process-toggle"]`)).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByText("mock-tool-ran").last()).toBeVisible();
+    // 展开后头像跟到第一条中间消息上面，整轮仍然只有一个 π
+    await expect(page.locator(`${turnSelector} [data-testid="turn-avatar"]`)).toHaveCount(1);
+    await expect(page.locator(`${turnSelector} [data-msg-card-id][data-chrome="body"]`)).toHaveCount(2);
     await screenshot(page, "turn-2-expanded.png");
     // 再点收起
     await page.locator(`${turnSelector} [data-testid="turn-process-toggle"]`).click();

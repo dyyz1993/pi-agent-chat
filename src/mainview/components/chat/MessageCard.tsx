@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTurnStore, EMPTY_SET } from "../../stores/use-turn-store";
 import { useSessionStore } from "../../stores/use-session-store";
+import { useChatNavStore } from "../../stores/use-chat-nav-store";
 import {
   MessageBubble,
   MEMORY_HIDDEN_IN_CHAT,
@@ -143,11 +144,15 @@ export const MessageCard = memo(function MessageCard({
   prevBarColor,
   mergedResultData,
   hiddenBlockIndexes,
+  chrome = "full",
 }: MessageCardProps) {
   const { t } = useTranslation("chat");
   const sessionId = useSessionStore((s) => s.activeSessionId);
   const toggleCollapse = useTurnStore((s) => s.toggleCollapse);
   const toggleMessageSelection = useTurnStore((s) => s.toggleMessageSelection);
+  const batchMode = useChatNavStore(
+    useCallback((s) => (sessionId ? s.batchModeBySession[sessionId] === true : false), [sessionId]),
+  );
 
   const isCollapsed = useTurnStore(
     useCallback(
@@ -338,12 +343,29 @@ export const MessageCard = memo(function MessageCard({
   return (
     <div
       data-msg-card-id={message.id}
+      data-chrome={chrome}
       className={`${CHAT_CARD_INTERACTIVE_SHELL_CLASS} ${isSelected ? "bg-status-error/[0.06]" : bgColor}`}
     >
       {isSelected && (
         <div className="absolute inset-0 bg-status-error/15 pointer-events-none z-10 rounded-sm" />
       )}
-      {/* Header: checkbox + label + timestamp */}
+      {chrome === "body" ? (
+        // 一问一答：轮容器模式下最终一条助手卡不画自己的头（一个轮一个 π，头在 TurnHeader 上）；
+        // 批量模式开着时选择框还得在，不然这条消息选不中
+        batchMode &&
+        !isEntry && (
+          <div className={`flex items-center ${CHAT_CARD_HEADER_BASE_CLASS} ${isSelected ? "border-l-status-error" : barColor}`}>
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => toggleMessageSelection(message.id)}
+              onClick={(e) => e.stopPropagation()}
+              className="w-3 h-3 rounded border border-border-secondary accent-status-success shrink-0 cursor-pointer"
+            />
+          </div>
+        )
+      ) : (
+      /* Header: checkbox + label + timestamp */
       <div
         className={`${CHAT_CARD_HEADER_BASE_CLASS} ${isSelected ? "border-l-status-error" : barColor}`}
       >
@@ -372,6 +394,7 @@ export const MessageCard = memo(function MessageCard({
           <span className="text-[10px] text-text-tertiary dark:text-text-secondary">{timeStr}</span>
         </div>
       </div>
+      )}
 
       {/* Content */}
       {isCollapsed ? (

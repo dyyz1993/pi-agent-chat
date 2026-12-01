@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ChevronDown, ChevronRight, Loader2, RotateCcw } from "lucide-react";
 import type { TurnStatus } from "../../../lib/turn-grouping";
+import { formatTime } from "../message-card-helpers";
 
 interface TurnHeaderProps {
   status: TurnStatus;
@@ -10,6 +11,9 @@ interface TurnHeaderProps {
   toolCount: number;
   processExpanded: boolean;
   onToggleProcess: () => void;
+  /** 轮结束的时间 / 用的模型（画在右边；最终一条助手卡在轮容器模式下不画自己的头） */
+  timestamp?: number;
+  model?: string;
 }
 
 const STATUS_CLASS: Record<TurnStatus["kind"], string> = {
@@ -21,8 +25,9 @@ const STATUS_CLASS: Record<TurnStatus["kind"], string> = {
 };
 
 /**
- * 一轮的助手容器头部（一问一答，第 2 期）：左边状态标签（运行中 / 待审批 / 待选择 / 已中断 · 可继续 / 出错 · 可继续），
- * 右边「过程 · N 步 · 工具 ×M」开关。没有状态、也没有过程时什么都不画（容器直接是最终一步）。
+ * 一轮的助手容器头部（一问一答，第 2 期）：π 头像（一轮一个）+ 状态标签（运行中 / 待审批 / 待选择 /
+ * 已中断 · 可继续 / 出错 · 可继续）+ 「过程 · N 步 · 工具 ×M」开关 + 右边时间 / 模型。
+ * 没有状态、也没有过程时只有头像和时间。
  */
 export const TurnHeader = memo(function TurnHeader({
   status,
@@ -30,10 +35,11 @@ export const TurnHeader = memo(function TurnHeader({
   toolCount,
   processExpanded,
   onToggleProcess,
+  timestamp,
+  model,
 }: TurnHeaderProps) {
   const { t } = useTranslation("chat");
   const hasProcess = stepCount > 0;
-  if (status.kind === "done" && !hasProcess) return null;
 
   const statusLabel =
     status.kind === "running"
@@ -51,8 +57,15 @@ export const TurnHeader = memo(function TurnHeader({
   return (
     <div
       data-testid="turn-header"
-      className="flex min-h-6 items-center gap-1.5 px-1 text-[11px] text-text-tertiary"
+      className="flex min-h-8 items-center gap-2 px-1 text-[11px] text-text-tertiary"
     >
+      <span
+        data-testid="turn-avatar"
+        aria-hidden="true"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border-primary bg-bg-elevated text-sm font-semibold text-accent"
+      >
+        π
+      </span>
       {statusLabel && (
         <span
           data-testid={`turn-status-${status.kind}`}
@@ -88,6 +101,11 @@ export const TurnHeader = memo(function TurnHeader({
           </span>
         </button>
       )}
+      <span className="flex-1" />
+      <span className="flex shrink-0 items-center gap-1.5 text-[10px] text-text-tertiary dark:text-text-secondary">
+        {model && <span className="max-w-[160px] truncate">{model}</span>}
+        {timestamp !== undefined && <span>{formatTime(timestamp)}</span>}
+      </span>
     </div>
   );
 });

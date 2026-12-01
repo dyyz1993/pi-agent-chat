@@ -8,6 +8,11 @@ export interface MessageCardProps {
   mergedResultData?: unknown;
   /** 整块不渲染的下标（一问一答：最终一条里折进「过程」的块），只对助手消息有意义 */
   hiddenBlockIndexes?: ReadonlySet<number>;
+  /**
+   * "full"（缺省）= 自己的卡头（选择框 + 标签 + 折叠 + 时间）；"body" = 只画正文——一问一答的轮容器模式下
+   * 最终一条助手卡的头在 TurnHeader 上（一个轮一个 π）。批量模式开着时选择框仍然画。
+   */
+  chrome?: "full" | "body";
 }
 
 export const EMPTY_MSGS: never[] = [];
