@@ -235,9 +235,11 @@ export function MainLayout({ onAddProject, onOpenSettings }: MainLayoutProps) {
           {/* 工作区页签条：「对话」+ 面板页签 + 「+」+ 「待处理 N」 */}
           <WorkspaceTabs sessionId={activeSessionId} />
           <div className="relative min-h-0 flex-1">
-            {/* 聊天区一直挂着（换到面板页签时只是被盖住：滚动位置、流式、草稿都不丢） */}
+            {/* 聊天区一直挂着（换到面板页签时只是被盖住：滚动位置、流式、草稿都不丢）。
+                外面这层必须是 flex 列：ChatPanel 根节点靠 flex-1 撑满，放在普通块里只有内容那么高
+                （2026-12-01 PR-E 实测：聊天区缩成半截、下面一片空） */}
             <div
-              className="absolute inset-0"
+              className="absolute inset-0 flex flex-col"
               aria-hidden={activePanel !== undefined && activePanel !== "chat" ? true : undefined}
               {...(activePanel !== undefined && activePanel !== "chat" ? { inert: "" } : {})}
             >
