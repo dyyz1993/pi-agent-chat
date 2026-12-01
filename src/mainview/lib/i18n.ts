@@ -16,6 +16,7 @@ import zhTheme from "../locales/zh-CN/theme.json";
 import zhSettings from "../locales/zh-CN/settings.json";
 import zhChangeReview from "../locales/zh-CN/changeReview.json";
 import zhResources from "../locales/zh-CN/resources.json";
+import zhHome from "../locales/zh-CN/home.json";
 
 import enCommon from "../locales/en/common.json";
 import enChat from "../locales/en/chat.json";
@@ -31,6 +32,7 @@ import enSettings from "../locales/en/settings.json";
 import enChangeReview from "../locales/en/changeReview.json";
 import enResources from "../locales/en/resources.json";
 import enTheme from "../locales/en/theme.json";
+import enHome from "../locales/en/home.json";
 
 i18n
   .use(LanguageDetector)
@@ -49,11 +51,12 @@ i18n
         rules: zhRules,
         debug: zhDebug,
         theme: zhTheme,
-          settings: zhSettings,
-          changeReview: zhChangeReview,
-          resources: zhResources,
-        },
-        en: {
+        settings: zhSettings,
+        changeReview: zhChangeReview,
+        resources: zhResources,
+        home: zhHome,
+      },
+      en: {
         common: enCommon,
         chat: enChat,
         sidebar: enSidebar,
@@ -65,11 +68,12 @@ i18n
         rules: enRules,
         debug: enDebug,
         theme: enTheme,
-          settings: enSettings,
-          changeReview: enChangeReview,
-          resources: enResources,
-        },
+        settings: enSettings,
+        changeReview: enChangeReview,
+        resources: enResources,
+        home: enHome,
       },
+    },
     fallbackLng: "zh-CN",
     defaultNS: "common",
     ns: [
@@ -84,10 +88,11 @@ i18n
       "rules",
       "debug",
       "theme",
-        "settings",
-        "changeReview",
-        "resources",
-      ],
+      "settings",
+      "changeReview",
+      "resources",
+      "home",
+    ],
     interpolation: {
       escapeValue: false,
     },

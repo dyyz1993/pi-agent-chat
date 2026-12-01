@@ -2,11 +2,10 @@ import { Plus, PanelLeft, PanelLeftClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLayoutStore } from "../../layouts/use-layout-store";
 import { useSessionStore } from "../../stores/use-session-store";
+import { useHomeStore } from "../../stores/use-home-store";
 import { SessionSidebar } from "../session-sidebar/SessionSidebar";
 import { SidebarBottomControls } from "./SidebarBottomControls";
 import { PanelPinButton } from "../primitives/PanelPinButton";
-import { useState } from "react";
-import { useAsyncGuard } from "../../hooks/use-async-guard";
 
 interface LeftSidebarProps {
   width: number;
@@ -22,33 +21,12 @@ export function LeftSidebar({ width, overlay, className }: LeftSidebarProps) {
   const isPinned = sessionPanel === "pinned";
   const hideSession = useLayoutStore((s) => s.hideSession);
 
-  const [successToastKey, setSuccessToastKey] = useState<"sessionCreated" | "sessionReused">(
-    "sessionCreated",
-  );
-  const [showSuccessToast, setShowSuccessToast] = useState(false);
-  const [showErrorToast, setShowErrorToast] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
-
-  const [handleNewSession, isCreatingSession] = useAsyncGuard(async () => {
-    if (isCreating) return;
-    setIsCreating(true);
-    const state = useSessionStore.getState();
-
-    try {
-      const result = await state.createNewSession();
-      setSuccessToastKey(
-        result.status === "created" ? "sessionCreated" : "sessionReused",
-      );
-      setShowSuccessToast(true);
-      setTimeout(() => setShowSuccessToast(false), 2000);
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : String(error);
-      setShowErrorToast(errMsg);
-      setTimeout(() => setShowErrorToast(""), 3000);
-    } finally {
-      setIsCreating(false);
-    }
-  });
+  // 「+」= 新会话的输入框（首页），不是立刻建会话：用户打字按下发送才建，
+  // 新会话默认沿用当前会话的空间和参数（会话优先首页第 1 期）
+  const handleNewSession = () =>
+    useHomeStore
+      .getState()
+      .openHome({ contextSessionId: useSessionStore.getState().activeSessionId });
 
   return (
     <div
@@ -74,17 +52,11 @@ export function LeftSidebar({ width, overlay, className }: LeftSidebarProps) {
               e.stopPropagation();
               handleNewSession();
             }}
-            disabled={isCreating || isCreatingSession}
-            className="p-1.5 rounded-md hover:bg-surface-hover text-text-tertiary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed relative"
+            className="p-1.5 rounded-md hover:bg-surface-hover text-text-tertiary hover:text-text-primary transition-colors"
             title={t("newSession")}
             aria-label={t("newSession")}
           >
             <Plus className="w-3.5 h-3.5" />
-            {isCreating && (
-              <div className="absolute inset-0 flex items-center justify-center bg-bg-elevated/80 rounded">
-                <div className="w-2.5 h-2.5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-              </div>
-            )}
           </button>
           <PanelPinButton isPinned={isPinned} onToggle={toggleSession} />
           {overlay ? (
@@ -120,24 +92,6 @@ export function LeftSidebar({ width, overlay, className }: LeftSidebarProps) {
       </div>
 
       <SidebarBottomControls />
-
-      {showSuccessToast && (
-        <div className="fixed bottom-16 left-4 z-toast bg-status-success/90 text-white px-4 py-2 rounded-md shadow-lg animate-slide-in-left">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-white" />
-            <span className="text-sm">{t(successToastKey)}</span>
-          </div>
-        </div>
-      )}
-
-      {showErrorToast && (
-        <div className="fixed bottom-16 left-4 z-toast bg-status-error/90 text-white px-4 py-2 rounded-md shadow-lg animate-slide-in-left max-w-md">
-          <div className="flex items-start gap-2">
-            <div className="w-2 h-2 rounded-full bg-white mt-0.5 shrink-0" />
-            <span className="text-sm">{t("createFailed", { error: showErrorToast })}</span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

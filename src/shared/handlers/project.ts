@@ -40,6 +40,7 @@ import {
 import { resolveDefaultSpaceDir } from "../lib/default-space";
 import {
   scanSessionsForProject,
+  scanRecentSessions,
   scanAllProjects,
   listPiProjects,
   listMergedProjects,
@@ -828,6 +829,26 @@ export function register(server: RPCServer, options: HandlerOptions): void {
   r("project.findSessionById", async (params) => {
     const session = await findSessionById(params.sessionId);
     return { session };
+  });
+
+  // 跨项目"最近"（会话优先首页侧栏）。状态与 scanSessions 同样在同一 RPC 里带回来：
+  // 进程池的 stopped 在边界上映射成 idle，前端拿到直接写 sessionStatusMap。
+  r("project.scanRecentSessions", async (params) => {
+    const t0 = Date.now();
+    const scan = await scanRecentSessions(params.limit);
+    const pm = getProcessManager();
+    const statuses: Array<{ sessionId: string; status: SessionStatus }> = pm
+      ? pm.batchGetSessionsStatus(scan.sessions.map((s) => s.sessionId)).map((s) => ({
+          sessionId: s.sessionId,
+          status: s.status === "stopped" ? "idle" : s.status,
+        }))
+      : [];
+    log.info("[scanRecentSessions] done", {
+      count: scan.sessions.length,
+      truncated: scan.truncated,
+      ms: Date.now() - t0,
+    });
+    return { sessions: scan.sessions, statuses, truncated: scan.truncated };
   });
 
   r("project.listPiProjects", async () => {

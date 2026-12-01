@@ -178,6 +178,53 @@ async function parseJsonlMeta(filePath: string): Promise<{
 
 const PRE_SCAN_LIMIT = 120;
 
+interface SessionFileEntry {
+  file: string;
+  filePath: string;
+  mtimeMs: number;
+}
+
+/**
+ * 一个 JSONL 文件 → SessionMeta（表头缺失 / 解析失败 → null）。
+ * scanSessionDir 与 scanRecentSessions 共用这一份字段映射。
+ */
+async function parseSessionFile(
+  entry: SessionFileEntry,
+  pinnedIds?: Set<string>,
+): Promise<SessionMeta | null> {
+  try {
+    const [header, meta] = await Promise.all([
+      parseJsonlHeader(entry.filePath),
+      parseJsonlMeta(entry.filePath),
+    ]);
+    if (!header) return null;
+    return {
+      sessionId: header.id,
+      name: meta?.sessionName ?? basename(entry.file, ".jsonl"),
+      sessionPath: entry.filePath,
+      projectPath: meta?.effectiveCwd ?? header.cwd,
+      parentSessionPath: meta?.parentSessionPath ?? null,
+      delegateParentSessionId:
+        header.delegateParentSessionId ?? meta?.delegateParentSessionId ?? null,
+      delegateType: meta?.delegateType ?? null,
+      agent: header.agent ?? meta?.agent ?? undefined,
+      messageCount: meta?.messageCount ?? 0,
+      firstMessage: meta?.firstMessage ?? "",
+      createdAt: new Date(header.timestamp).getTime(),
+      updatedAt: entry.mtimeMs,
+      status: "idle" as const,
+      pinned: pinnedIds ? pinnedIds.has(header.id) : false,
+      tierConfig: meta?.tierConfig,
+    };
+  } catch (e) {
+    log.debug("scanSessionDir: skipping invalid session file", {
+      filePath: entry.filePath,
+      error: String(e),
+    });
+    return null;
+  }
+}
+
 export async function scanSessionDir(
   sessionDir: string,
   pinnedIds?: Set<string>,
@@ -231,39 +278,7 @@ export async function scanSessionDir(
   for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
     const batch = candidates.slice(i, i + BATCH_SIZE);
     const batchResults = await Promise.all(
-      batch.map(async (entry) => {
-        try {
-          const [header, meta] = await Promise.all([
-            parseJsonlHeader(entry.filePath),
-            parseJsonlMeta(entry.filePath),
-          ]);
-          if (!header) return null;
-          return {
-            sessionId: header.id,
-            name: meta?.sessionName ?? basename(entry.file, ".jsonl"),
-            sessionPath: entry.filePath,
-            projectPath: meta?.effectiveCwd ?? header.cwd,
-            parentSessionPath: meta?.parentSessionPath ?? null,
-            delegateParentSessionId:
-              header.delegateParentSessionId ?? meta?.delegateParentSessionId ?? null,
-            delegateType: meta?.delegateType ?? null,
-            agent: header.agent ?? meta?.agent ?? undefined,
-            messageCount: meta?.messageCount ?? 0,
-            firstMessage: meta?.firstMessage ?? "",
-            createdAt: new Date(header.timestamp).getTime(),
-            updatedAt: entry.mtimeMs,
-            status: "idle" as const,
-            pinned: pinnedIds ? pinnedIds.has(header.id) : false,
-            tierConfig: meta?.tierConfig,
-          };
-        } catch (e) {
-          log.debug("scanSessionDir: skipping invalid session file", {
-            filePath: entry.filePath,
-            error: String(e),
-          });
-          return null;
-        }
-      }),
+      batch.map((entry) => parseSessionFile(entry, pinnedIds)),
     );
     results.push(...batchResults);
   }
@@ -386,6 +401,92 @@ export async function scanSessionsForProject(projectPath: string): Promise<Sessi
   const sessionDir = getProjectSessionDir(projectPath);
   const pinnedIds = await loadPinnedSet();
   return scanSessionDir(sessionDir, pinnedIds);
+}
+
+/** 跨项目"最近"列表的缺省 / 上限条数（会话优先首页的侧栏）。 */
+export const RECENT_SESSIONS_DEFAULT_LIMIT = 50;
+export const RECENT_SESSIONS_MAX_LIMIT = 200;
+
+export interface RecentSessionsScan {
+  sessions: SessionMeta[];
+  /** 候选被上限截断了（还有更早的会话没解析）——界面据此决定要不要显示"更多" */
+  truncated: boolean;
+}
+
+/**
+ * 跨项目的"最近"会话（会话优先首页）：所有项目的会话文件按 mtime 全局排序，
+ * 只解析前 limit 个（置顶的无论多久没动都先拉进来）。和 scanAllProjects 的区别：
+ * 那个是每个项目各解析到 PRE_SCAN_LIMIT（给项目选择器算数量用），这个只看全局最近的一小段，
+ * 会话再多成本也是有界的。项目目录已不存在的会话不列（和 scanSessionDir 一致）。
+ */
+export async function scanRecentSessions(
+  limit: number = RECENT_SESSIONS_DEFAULT_LIMIT,
+): Promise<RecentSessionsScan> {
+  const sessionsDir = getSessionsRoot();
+  const empty: RecentSessionsScan = { sessions: [], truncated: false };
+  if (!existsSync(sessionsDir)) return empty;
+  const capped = Math.max(
+    1,
+    Math.min(Math.floor(limit) || RECENT_SESSIONS_DEFAULT_LIMIT, RECENT_SESSIONS_MAX_LIMIT),
+  );
+
+  const [pinnedIds, dirents] = await Promise.all([loadPinnedSet(), readdir(sessionsDir)]);
+  const entries: Array<SessionFileEntry & { sessionId: string }> = [];
+  await Promise.all(
+    dirents.map(async (dir) => {
+      const fullPath = join(sessionsDir, dir);
+      try {
+        const dirStat = await stat(fullPath);
+        if (!dirStat.isDirectory()) return;
+        const files = await readdir(fullPath);
+        await Promise.all(
+          files
+            .filter((file) => file.endsWith(".jsonl"))
+            .map(async (file) => {
+              const filePath = join(fullPath, file);
+              try {
+                const fileStat = await stat(filePath);
+                if (fileStat.size === 0) return;
+                entries.push({
+                  file,
+                  filePath,
+                  mtimeMs: fileStat.mtimeMs,
+                  sessionId: file.replace(/\.jsonl$/, ""),
+                });
+              } catch {
+                // 文件在 stat 和 readdir 之间被删了：跳过
+              }
+            }),
+        );
+      } catch (e) {
+        log.debug("scanRecentSessions: skipping inaccessible dir", { fullPath, error: String(e) });
+      }
+    }),
+  );
+
+  entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const pinnedEntries = entries.filter((entry) => pinnedIds.has(entry.sessionId));
+  const others = entries.filter((entry) => !pinnedIds.has(entry.sessionId));
+  const candidates = [...pinnedEntries, ...others].slice(0, Math.max(capped, pinnedEntries.length));
+
+  const BATCH_SIZE = 20;
+  const parsed: (SessionMeta | null)[] = [];
+  for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+    parsed.push(
+      ...(await Promise.all(
+        candidates.slice(i, i + BATCH_SIZE).map((entry) => parseSessionFile(entry, pinnedIds)),
+      )),
+    );
+  }
+  const sessions = parsed
+    .filter((s): s is SessionMeta => s !== null)
+    .filter((s) => existsSync(s.projectPath));
+  sessions.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return b.updatedAt - a.updatedAt;
+  });
+
+  return { sessions, truncated: entries.length > candidates.length };
 }
 
 async function loadPinnedSet(): Promise<Set<string>> {

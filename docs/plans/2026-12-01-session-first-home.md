@@ -24,8 +24,19 @@
 
 ### 第 1 期 · 打开就能聊：首页 + 参数胶囊 + 新侧栏（2~3 个 PR）
 
+**PR-A 已合并（2026-12-01）**：首页（`HomeLayout` = `HomeSidebar` 244px + `HomeView` 输入框 + 胶囊）、按下发送才建会话（`lib/home-start.ts`）、默认空间 / 沿用当前会话 / 选项目三种入口、`#/s/<id>` 会话地址（含刷新 / 推送打开）、跨项目「最近」列表（最近 / 分组 / 筛选三段）、左栏「+」改为回首页、WelcomePage 删除；Playwright `e2e/acceptance/session-first-home.spec.ts` 五条 + 单测 28 条。
+
+还没做（PR-B / PR-C）：
+
+- 机器胶囊目前只显示「本机」（SSH 机器要接 `project.openSshProject` 那套 remote tab）；隔离（建 worktree）参数；智能体 / 模型列表在首页用的是上次拉到的缓存（没有会话时只有内置智能体）。
+- 聊天视图的左栏还是老的按项目 `SessionSidebar`，要换成同一个会话优先侧栏（四段里加「自动化」）；可折叠成 56px 图标栏；每行补未读点 / 分支。
+- 会话头部：图标胶囊 + 链接按钮 + 置顶；右上角只留「+」（和第 2 期页签栏一起做）。
+- 启动行为没动：有保存的 tab 就回上次的聊天，没有才落首页（原计划"没有 hash = 首页"等 PR-B 换侧栏时一起定）。
+
+原计划（留作对照）：
+
 - 首页 = 输入框 + 胶囊（机器 · 空间 · 隔离 · 智能体 · 模型 · 更多：权限 / 思考），悬停说明；新会话沿用当前会话参数；没选中 → 默认空间。
-- 建会话参数落到后端：`session.create` 新增 `isolated`（建 worktree）、`permissionMode`、`thinkingLevel`、`model`；`thinkingLevel` 走现有 `set_thinking_level`，权限走现有档位，模型走现有切模型 RPC。
+- 建会话参数落到后端：`session.create` 新增 `isolated`（建 worktree）、`permissionMode`、`thinkingLevel`、`model`；`thinkingLevel` 走现有 `set_thinking_level`，权限走现有档位，模型走现有切模型 RPC。（实际：权限 / 思考 / 档位 / 模型在 `agent.start` 之后用现有 RPC 套上，没加 `session.create` 参数。）
 - 路由：`#/s/<id>` 进会话并滚到最新；没有 hash = 首页。`App.tsx` 的 `hasToken` 门之后不再要求先开项目。
 - 侧栏 244px、可折叠成图标栏；四段：最近 / 分组 / 筛选 / 自动化；每行 = 状态图标 + 未读点 + 距今 + 项目 · 分支 / 目录 · 隔离 · 机器 + 悬停详情；"最近"跨项目合并。
 - 会话头部：图标胶囊 + 链接按钮 + 置顶；右上角只留「+」。
