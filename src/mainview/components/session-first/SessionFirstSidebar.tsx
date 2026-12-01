@@ -286,6 +286,7 @@ export function SessionFirstSidebar({
           {onOpenSettings && (
             <button
               type="button"
+              data-testid="settings-open-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenSettings();

@@ -6,6 +6,7 @@ import { isTextFile, isImageFile, formatSize } from "../utils/file-utils";
 import { MAX_PREVIEW_SIZE } from "../utils/constants";
 import { useAppStore } from "./use-app-store";
 import { useChatOverlayStore } from "./use-chat-overlay-store";
+import { useWorkspaceTabsStore } from "./use-workspace-tabs-store";
 import { uploadEntriesWeb, importFilesDesktop, type DropEntry } from "../utils/drop-handler";
 import { createLogger } from "../../shared/lib/logger";
 
@@ -242,7 +243,10 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
 
     // Immediately show overlay with loading state
     set({ selectedPath: node.path, loadingFile: true, filePreview: preview });
-    useChatOverlayStore.getState().openFile();
+    // 「文件」页签正显示着：预览画在页签右边（WorkspacePanel 自己读 filePreview），不往聊天区盖 overlay
+    if (!useWorkspaceTabsStore.getState().filesPanelActive) {
+      useChatOverlayStore.getState().openFile();
+    }
 
     try {
       if (preview.isImage) {

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Breakpoint, PanelVisibility, PanelTabId } from "./types";
 import { createLogger } from "../../shared/lib/logger";
+import { TAB_TO_PANEL, useWorkspaceTabsStore } from "../stores/use-workspace-tabs-store";
 
 const log = createLogger("settings");
 
@@ -8,7 +9,8 @@ const V = "v1";
 const SESSION_WIDTH_KEY = `layout-session-width-${V}`;
 const STATUS_WIDTH_KEY = `layout-status-width-${V}`;
 const SESSION_PANEL_KEY = `layout-session-panel-${V}`;
-const STATUS_PANEL_KEY = `layout-status-panel-${V}`;
+// v2：工作区页签（第 2 期 PR-E）之后右栏缺省隐藏，面板从页签条打开；换 key 让老的"pinned"不再生效
+const STATUS_PANEL_KEY = "layout-status-panel-v2";
 const SESSION_COLLAPSED_KEY = `layout-session-collapsed-${V}`;
 
 const SESSION_MIN = 180;
@@ -130,7 +132,8 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   contentWidth: typeof window !== "undefined" ? window.innerWidth : 1440,
 
   sessionPanel: readPanel(SESSION_PANEL_KEY, "pinned"),
-  statusPanel: readPanel(STATUS_PANEL_KEY, "pinned"),
+  // 缺省隐藏：文件 / 审查 / 状态等从聊天区的页签条打开（WorkspaceTabs），不再常驻右栏
+  statusPanel: readPanel(STATUS_PANEL_KEY, "hidden"),
 
   // 会话优先侧栏缺省 244px（用户定：别太宽）；用户拖过的宽度照旧从 localStorage 读
   sessionWidth: clampSession(readNum(SESSION_WIDTH_KEY, 244)),
@@ -159,15 +162,11 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     }
     if (bp !== "mobile" && prev === "mobile") {
       const sp = get().sessionPanel;
-      const st = get().statusPanel;
       if (sp === "hidden") {
         set({ sessionPanel: "pinned" });
         writePanel(SESSION_PANEL_KEY, "pinned");
       }
-      if (st === "hidden") {
-        set({ statusPanel: "pinned" });
-        writePanel(STATUS_PANEL_KEY, "pinned");
-      }
+      // 右栏不再自动回来：它现在缺省就是隐藏的，面板走工作区页签；用户自己打开的照旧留着
     }
 
     if (reclamp) {
@@ -243,6 +242,14 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     const bp = get().breakpoint;
     const cur = get().statusPanel;
     const patch: Partial<LayoutState> = {};
+
+    // 聊天视图里有工作区页签（第 2 期 PR-E）：面板画在内容区的页签里，右栏没开着就别弹出来；
+    // 右栏已经开着的老用户照旧切它的 tab。
+    const workspace = useWorkspaceTabsStore.getState();
+    if (tab && workspace.hostMounted) {
+      workspace.requestPanel(TAB_TO_PANEL[tab]);
+      if (cur === "hidden") return;
+    }
 
     // Mobile/tablet only render RightSidebar when statusPanel === "visible"
     // (pinned is treated as hidden on small screens). Force visible so the

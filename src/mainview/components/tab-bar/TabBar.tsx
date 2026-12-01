@@ -5,7 +5,6 @@ import {
   GitFork,
   Plus,
   X,
-  Settings,
   MessageCircleQuestion,
   Loader2,
 } from "lucide-react";
@@ -16,7 +15,6 @@ import { useSessionStore } from "../../stores/use-session-store";
 import { useStatusStore } from "../../stores/use-status-store";
 import { useUIDialogStore } from "../../stores/use-ui-dialog-store";
 import { apiClient } from "../../lib/api-client";
-import { SettingsPanel } from "../settings/SettingsPanel";
 import { Button, ModalDialog } from "../primitives";
 import { resolveDotClass, hasPermissionPending } from "./tab-dot";
 import { getSessionIdentity, type SessionIdentity } from "../../lib/session-identity";
@@ -117,7 +115,6 @@ export function formatTabName(name: string, maxChars = TAB_NAME_MAX_CHARS): stri
 
 export function TabBar({ onAddProject }: { onAddProject: () => void }) {
   const { t } = useTranslation("sidebar");
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [closeConfirmTab, setCloseConfirmTab] = useState<{
     id: string;
     name: string;
@@ -540,17 +537,10 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
         />
       </div>
 
+      {/* 右上角只留一个「+」（加项目）。设置挪到侧栏表头（App 的 settingsOpen），别的面板从工作区页签条的「+」加 */}
       <div className="flex items-center gap-1 px-2 shrink-0 border-l border-border-primary h-full">
         <button
-          data-testid="settings-open-btn"
-          onClick={() => setSettingsOpen(true)}
-          className="p-1.5 rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
-          title={t("settings")}
-          aria-label={t("settings")}
-        >
-          <Settings className="w-4 h-4" />
-        </button>
-        <button
+          data-testid="tab-add-project"
           onClick={onAddProject}
           className="p-1.5 rounded-md text-text-tertiary hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
           title={t("addProject")}
@@ -559,8 +549,6 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
           <Plus className="w-4 h-4" />
         </button>
       </div>
-
-      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
 
       {closeConfirmTab && (
         <ModalDialog
