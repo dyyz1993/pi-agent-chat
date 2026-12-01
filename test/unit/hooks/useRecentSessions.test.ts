@@ -3,7 +3,7 @@
  *
  * useRecentSessions：删除后的"挡掉过期扫描"（markSessionDeleted / isSessionDeleted）+ 扫描状态不覆盖实时"在跑"。
  */
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionMeta } from "../../../src/shared/modules/project";
 
@@ -28,6 +28,7 @@ import {
   markSessionDeleted,
   useRecentSessions,
 } from "../../../src/mainview/hooks/useRecentSessions";
+import { apiClient } from "../../../src/mainview/lib/api-client";
 import { useSessionStore } from "../../../src/mainview/stores/use-session-store";
 
 function session(id: string): SessionMeta {
@@ -53,6 +54,8 @@ describe("useRecentSessions", () => {
     useSessionStore.setState({ sessionStatusMap: {} });
   });
   afterEach(() => {
+    // 前面用例的 hook 实例不卸载会留着旁听者，推送一来全部一起重拉（扫描次数就对不上了）
+    cleanup();
     vi.useRealTimers();
   });
 
@@ -109,5 +112,43 @@ describe("useRecentSessions", () => {
     await waitFor(() => expect(result.current.sessions).toHaveLength(2));
     expect(useSessionStore.getState().sessionStatusMap.run).toBe("streaming");
     expect(useSessionStore.getState().sessionStatusMap.done).toBe("permission");
+  });
+
+  it("listens to the status push through the shared subscription and never subscribes on its own", async () => {
+    // rpc-core 对同一 eventType + filter 的 subscribe 是"替换处理器"：hook 自己订一次会把
+    // setupProjectStatusSubscription 的处理器顶掉、unmount 时还会把共享订阅拆掉（未读点因此不亮，2026-12-01 CI）
+    let serverSessions = [session("a")];
+    mockApiCall.mockImplementation(async (method: string) => {
+      if (method === "project.getHomeDir") return { dir: "/home/x" };
+      if (method === "project.scanRecentSessions") {
+        return { sessions: serverSessions, statuses: [], truncated: false };
+      }
+      return {};
+    });
+    const { result, unmount } = renderHook(() => useRecentSessions());
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1));
+
+    const statusCalls = vi.mocked(apiClient.subscribe).mock.calls.filter(
+      (c) => c[0] === "agent.session_status_changed",
+    );
+    expect(statusCalls).toHaveLength(1);
+    const push = statusCalls[0]![1] as (payload: unknown) => void;
+
+    const scans = () =>
+      mockApiCall.mock.calls.filter((c) => c[0] === "project.scanRecentSessions").length;
+    const before = scans();
+    serverSessions = [session("a"), session("b")];
+    act(() => {
+      push({ sessionId: "b", projectPath: "/p", status: "streaming" });
+    });
+    // 去抖 400ms 后重拉：新会话出现在"最近"里（只有本实例在听 → 恰好多拉一次）
+    await waitFor(
+      () => expect(result.current.sessions.map((s) => s.sessionId)).toEqual(["a", "b"]),
+      { timeout: 3_000 },
+    );
+    expect(scans()).toBe(before + 1);
+
+    unmount();
+    expect(vi.mocked(apiClient.unsubscribe)).not.toHaveBeenCalled();
   });
 });

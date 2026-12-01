@@ -56,7 +56,10 @@ vi.mock("../../../src/mainview/stores/use-app-store", () => ({
 }));
 
 import { apiClient } from "../../../src/mainview/lib/api-client";
-import { setupProjectStatusSubscription } from "../../../src/mainview/stores/session-subscriptions";
+import {
+  onSessionStatusChanged,
+  setupProjectStatusSubscription,
+} from "../../../src/mainview/stores/session-subscriptions";
 import { useSessionStore } from "../../../src/mainview/stores/use-session-store";
 
 type StatusPayload = { sessionId: string; projectPath: string; status: string };
@@ -175,5 +178,37 @@ describe("setupProjectStatusSubscription", () => {
     expect(sessions).toHaveLength(2);
     expect(sessions[0].status).toBe("running");
     expect(sessions[1].status).toBeUndefined();
+  });
+
+  it("fans the push out to onSessionStatusChanged listeners and stops after unsubscribe", () => {
+    const seen: StatusPayload[] = [];
+    const stop = onSessionStatusChanged((payload) => seen.push(payload));
+    handler({ sessionId: "sess-1", projectPath: "/project/a", status: "idle" });
+    expect(seen).toEqual([{ sessionId: "sess-1", projectPath: "/project/a", status: "idle" }]);
+    // 旁听不另开订阅（rpc-core 同 key 再 subscribe = 顶掉前一个处理器）
+    expect(
+      (apiClient.subscribe as ReturnType<typeof vi.fn>).mock.calls.filter(
+        (c: unknown[]) => c[0] === "agent.session_status_changed",
+      ),
+    ).toHaveLength(1);
+
+    stop();
+    handler({ sessionId: "sess-1", projectPath: "/project/a", status: "streaming" });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("keeps updating the store and other listeners when one listener throws", () => {
+    const seen: string[] = [];
+    const stopBad = onSessionStatusChanged(() => {
+      throw new Error("boom");
+    });
+    const stopGood = onSessionStatusChanged((payload) => seen.push(payload.status));
+    expect(() =>
+      handler({ sessionId: "sess-1", projectPath: "/project/a", status: "streaming" }),
+    ).not.toThrow();
+    expect(useSessionStore.getState().sessionStatusMap["sess-1"]).toBe("streaming");
+    expect(seen).toEqual(["streaming"]);
+    stopBad();
+    stopGood();
   });
 });
