@@ -397,13 +397,18 @@ test.describe("session-first home · 打开就能聊", () => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    // 手机上启动会恢复上次的 tab（聊天视图）：左栏是抽屉，先打开它再按「+」
-    await tabBar(page).waitFor({ timeout: 60_000 });
-    await page
-      .locator('button[title="Open session panel"], button[title="打开会话面板"]')
-      .first()
-      .click();
-    await page.locator('[data-testid="new-session-button"]').first().click();
+    // 手机上开局可能在首页（没有恢复出 tab）或在聊天视图（恢复了 tab，左栏是抽屉）；两条路都能到首页
+    const alreadyHome = await homeView(page)
+      .isVisible()
+      .catch(() => false);
+    if (!alreadyHome) {
+      await tabBar(page).waitFor({ timeout: 60_000 });
+      await page
+        .locator('button[title="Open session panel"], button[title="打开会话面板"]')
+        .first()
+        .click();
+      await page.locator('[data-testid="new-session-button"]').first().click();
+    }
     await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
 
     // 从聊天视图带着打开的抽屉过来：点遮罩收起来 → 首页左上角出现打开按钮
