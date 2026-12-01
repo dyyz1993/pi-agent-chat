@@ -208,11 +208,17 @@ const opChains = new Map<string, Promise<unknown>>();
 
 function runQueued<T>(sessionId: string, op: () => Promise<T>): Promise<T> {
   const prev = opChains.get(sessionId) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(op);
+  const next = prev.then(op);
+  // 链上只放"已吞掉拒绝"的那份：排队的下一个操作要等它，但它的失败由各自的调用方处理；
+  // 直接存 next.finally(…) 会多出一个没人接的拒绝 → unhandled rejection（CI 的 vitest 把它记成 Errors 1）
+  const settled = next.then(
+    () => undefined,
+    () => undefined,
+  );
   opChains.set(
     sessionId,
-    next.finally(() => {
-      if (opChains.get(sessionId) === next) opChains.delete(sessionId);
+    settled.then(() => {
+      if (opChains.get(sessionId) === settled) opChains.delete(sessionId);
     }),
   );
   return next;
