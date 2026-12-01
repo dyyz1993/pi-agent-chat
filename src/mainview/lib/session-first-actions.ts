@@ -188,7 +188,8 @@ export function createHomeStartDeps(
   const contextProjectPath = (sessionId: string) =>
     findSessionProjectPath(useSessionStore.getState(), sessionId);
   return {
-    callApi: (method, params) => apiClient.call(method as never, params as never),
+    callApi: (method, params, options) =>
+      apiClient.call(method as never, params as never, options),
     getContextProjectPath: contextProjectPath,
     getContextParams: (sessionId) => {
       const session = useSessionStore.getState();

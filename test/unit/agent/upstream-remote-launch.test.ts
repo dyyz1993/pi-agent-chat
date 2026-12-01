@@ -3,7 +3,15 @@
  * 远端扩展参数映射、上游包目录解析（upstream-remote-child）。全部不触网、不
  * spawn 进程；扩展参数用临时目录夹具。
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -221,6 +229,25 @@ describe("upstream-remote-child helpers", () => {
       "/repo/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
     );
     expect(packageDir).toBe("/repo/node_modules/@earendil-works/pi-coding-agent");
+  });
+
+  it("resolves the upstream package dir through a node_modules/.bin symlink (realpath first)", () => {
+    // 集成测试的隔离 server 缺省 PI_CLI_PATH 就是 node_modules/.bin/pi（指向包内 bin/pi 的符号链接）；
+    // 2026-12-01 SSH 真机验收时 bootstrap 在这里抛 "Cannot locate the upstream package dir"
+    const root = mkdtempSync(join(tmpdir(), "pi-pkgdir-"));
+    try {
+      const packageDir = join(root, "repo", "node_modules", "@earendil-works", "pi-coding-agent");
+      const binDir = join(root, "repo", "node_modules", ".bin");
+      mkdirSync(join(packageDir, "bin"), { recursive: true });
+      mkdirSync(binDir, { recursive: true });
+      writeFileSync(join(packageDir, "bin", "pi"), "");
+      symlinkSync(join(packageDir, "bin", "pi"), join(binDir, "pi"));
+      expect(resolveUpstreamPackageDir(join(binDir, "pi"))).toBe(
+        join(realpathSync(root), "repo", "node_modules", "@earendil-works", "pi-coding-agent"),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("rejects a cli path outside the upstream package", () => {

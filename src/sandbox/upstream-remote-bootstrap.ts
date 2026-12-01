@@ -62,6 +62,8 @@ export interface UpstreamRemoteBootstrapOptions {
   localExtensionsDir: string;
   /** 远端 node 路径（版本校验用）。 */
   remoteNodePath: string;
+  /** 测试注入的命令执行；缺省真的 execFile。 */
+  exec?: BootstrapExec;
 }
 
 export interface UpstreamRemoteBootstrapResult {
@@ -249,14 +251,18 @@ export function buildRemoteNodeVersionCommand(remoteNodePath: string): string {
   return `${remoteNodePath} --version`;
 }
 
+/** 跑一条命令（测试注入假实现；缺省真的 execFile）。 */
+export type BootstrapExec = (cmd: string, args: string[], timeout?: number) => Promise<string>;
+
 export async function checkRemoteNodeVersion(options: {
   target: string;
   port?: number;
   keyPath?: string;
   remoteShell: string;
   remoteNodePath: string;
+  exec?: BootstrapExec;
 }): Promise<string> {
-  const output = await exec(
+  const output = await (options.exec ?? exec)(
     "ssh",
     [
       ...buildSshArgs({ target: options.target, port: options.port, keyPath: options.keyPath }),
@@ -277,10 +283,39 @@ export async function checkRemoteNodeVersion(options: {
 /**
  * 打包上传：staging（上游包 + 依赖闭包 + extensions）→ tar → scp → 远端解包
  * → 写 sha。已就位（ready command 全过）则跳过上传。
+ *
+ * 同一台机器、同一份内容（sha）同一时刻只传一次：并发的 `agent.start`（恢复流程给远程项目 tab 建的空会话 +
+ * 首页新会话）等同一个 promise。否则两个 scp 往同一个 `upload.tgz.uploading` 里写，远端 `tar` 解到半个包
+ * （2026-12-01 xyz-mac 真机验收抓到 "Damaged tar archive" → 那个会话起不来、界面显示 Remote connection lost）。
  */
+const inflightBootstraps = new Map<string, Promise<UpstreamRemoteBootstrapResult>>();
+
 export async function bootstrapUpstreamRemoteChild(
   options: UpstreamRemoteBootstrapOptions,
 ): Promise<UpstreamRemoteBootstrapResult> {
+  const { paths, sha256, isReady, ready } = await prepareUpstreamRemoteChild(options);
+  if (isReady) return ready;
+  const key = `${options.target}:${paths.remoteVersionDir}`;
+  const inflight = inflightBootstraps.get(key);
+  if (inflight) return inflight;
+  const upload = uploadUpstreamRemoteChild(options, paths, sha256).finally(() => {
+    inflightBootstraps.delete(key);
+  });
+  inflightBootstraps.set(key, upload);
+  return upload;
+}
+
+/** 可测：当前在传的 bootstrap 数（并发去重后应为 0 或 1）。 */
+export function inflightBootstrapCount(): number {
+  return inflightBootstraps.size;
+}
+
+async function prepareUpstreamRemoteChild(options: UpstreamRemoteBootstrapOptions): Promise<{
+  paths: ReturnType<typeof buildUpstreamRemotePaths>;
+  sha256: string;
+  isReady: boolean;
+  ready: UpstreamRemoteBootstrapResult;
+}> {
   if (!options.target) throw new Error("Remote child bootstrap requires an SSH target.");
   for (const [label, path] of [
     ["local upstream package", options.localUpstreamPackageDir],
@@ -297,6 +332,7 @@ export async function bootstrapUpstreamRemoteChild(
     keyPath: options.keyPath,
     remoteShell: options.remoteShell,
     remoteNodePath: options.remoteNodePath,
+    exec: options.exec,
   });
 
   const runtimeDepsManifest = runtimeDepsManifestPath();
@@ -318,13 +354,19 @@ export async function bootstrapUpstreamRemoteChild(
       sha256,
     }),
   )}`;
-  const isReady = await exec("ssh", [...buildSshArgs(sshBase), readyCommand])
+  const isReady = await (options.exec ?? exec)("ssh", [...buildSshArgs(sshBase), readyCommand])
     .then(() => true)
     .catch(() => false);
-  if (isReady) {
-    return { ...paths, sha256, uploaded: false };
-  }
+  return { paths, sha256, isReady, ready: { ...paths, sha256, uploaded: false } };
+}
 
+async function uploadUpstreamRemoteChild(
+  options: UpstreamRemoteBootstrapOptions,
+  paths: ReturnType<typeof buildUpstreamRemotePaths>,
+  sha256: string,
+): Promise<UpstreamRemoteBootstrapResult> {
+  const run = options.exec ?? exec;
+  const sshBase = { target: options.target, port: options.port, keyPath: options.keyPath };
   // staging 布局与远端 children/<dir> 完全一致：upstream-pi 包进 node_modules 层
   const staging = mkdtempSync(join(tmpdir(), "pi-upstream-remote-child-"));
   const tarball = `${staging}.tgz`;
@@ -341,7 +383,7 @@ export async function bootstrapUpstreamRemoteChild(
       "node_modules",
     );
     for (const depDir of resolveUpstreamDependencyClosure(options.localUpstreamPackageDir, {
-      extraRoots: readRuntimeDepsManifestNames(runtimeDepsManifest),
+      extraRoots: readRuntimeDepsManifestNames(runtimeDepsManifestPath()),
     })) {
       const rel = relative(localNodeModulesRoot, depDir);
       if (!rel || rel.startsWith("..")) continue;
@@ -349,16 +391,16 @@ export async function bootstrapUpstreamRemoteChild(
     }
     copyDirRecursive(options.localExtensionsDir, join(staging, "extensions"));
 
-    await exec("tar", ["-czf", tarball, "-C", staging, "."]);
-    await exec("ssh", [
+    await run("tar", ["-czf", tarball, "-C", staging, "."]);
+    await run("ssh", [
       ...buildSshArgs(sshBase),
       `${options.remoteShell} ${shQuote(`mkdir -p ${shRemotePath(paths.remoteVersionDir)}`)}`,
     ]);
-    await exec(
+    await run(
       "scp",
       buildScpArgs({ ...sshBase, localPath: tarball, remotePath: paths.remoteUploadPath }),
     );
-    await exec("ssh", [
+    await run("ssh", [
       ...buildSshArgs(sshBase),
       `${options.remoteShell} ${shQuote(
         [

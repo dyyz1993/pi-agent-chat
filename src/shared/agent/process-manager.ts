@@ -122,6 +122,9 @@ import {
   buildRemoteChildSshArgs,
   resolveActiveRuntimeSelection,
 } from "./remote-runtime-selection";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { shQuote } from "../../sandbox/ssh-args";
 import { ionCapabilities } from "./ion-backend/capability";
 
 type McpServerInfo = Awaited<ReturnType<RpcClientInstance["getMcpServers"]>>[number];
@@ -248,6 +251,8 @@ type SanitizedEvent = SanitizedMessageUpdate | Exclude<AgentEvent, { type: "mess
 type RpcClientInstance = RuntimeClientAPI;
 type AgentStartResult = { agentId: string; status: "started" | "already_running" };
 type WaitForIdleClient = { waitForIdle?: (timeout?: number) => Promise<void> };
+
+const execFileAsync = promisify(execFile);
 
 interface ManagedClient {
   client: RpcClientInstance;
@@ -1172,6 +1177,76 @@ export class AgentProcessManager {
     const managed = this.getActiveManaged(sessionId);
     if (!managed) return { status: "stopped" };
     return { status: managed.info.status };
+  }
+
+  /** remote-agent-child 会话的运行时选择；不是（本机 / ssh-command / 未知会话）就 null。 */
+  private async resolveRemoteAgentChild(
+    sessionId: string,
+  ): Promise<{ runtime: Extract<ActiveRuntimeSelection, { kind: "remote-agent-child" }>; projectPath: string } | null> {
+    const projectPath = this.sessionProjectPaths.get(sessionId);
+    if (!projectPath) return null;
+    const runtime = await resolveActiveRuntimeSelection(projectPath).catch(() => null);
+    if (!runtime || runtime.kind !== "remote-agent-child") return null;
+    return { runtime, projectPath };
+  }
+
+  /**
+   * remote-agent-child 会话的远程连接状态，由本进程回答。不能问远端的 remote-ssh 扩展：它只认 ssh-command 的配置，
+   * Standard SSH 下会答 {enabled:false, configured:false}，前端把它翻成 "disconnected" → 每个远程会话都挂着
+   * "Remote connection lost"、输入框被锁（2026-12-01 xyz-mac 真机验收抓到）。返回 null = 调用方照旧走扩展 channel。
+   */
+  async getRemoteAgentChildStatus(sessionId: string): Promise<RemoteSshStatus | null> {
+    const resolved = await this.resolveRemoteAgentChild(sessionId);
+    if (!resolved) return null;
+    const managed = this.getActiveManaged(sessionId);
+    const snapshot = managed?.client.getProcessSnapshot();
+    const alive = Boolean(snapshot && snapshot.exitCode === null && snapshot.pid !== undefined);
+    return this.toRemoteSshStatus(resolved.runtime, resolved.projectPath, alive ? "connected" : "disconnected");
+  }
+
+  /**
+   * remote-agent-child 的连接测试从本机跑（走 channel 会让远端机器去 ssh 自己的 hostname，必失败）。
+   * 返回 null = 调用方照旧走扩展 channel。
+   */
+  async testRemoteAgentChildConnection(
+    sessionId: string,
+    params: { remoteCwd?: string; command?: string },
+  ): Promise<{
+    ok: boolean;
+    exitCode: number | null;
+    stdout: string;
+    stderr: string;
+    error?: string;
+    status: RemoteSshStatus;
+  } | null> {
+    const resolved = await this.resolveRemoteAgentChild(sessionId);
+    if (!resolved) return null;
+    const { runtime, projectPath } = resolved;
+    const connected = this.toRemoteSshStatus(runtime, projectPath, "connected");
+    if (!connected) return null;
+    const remoteCwd = params.remoteCwd ?? runtime.remoteCwd;
+    const command =
+      params.command ?? `cd ${shQuote(remoteCwd)} && printf 'pi-agent-chat-ssh-ok\\n' && pwd`;
+    try {
+      const { stdout, stderr } = await execFileAsync(
+        "ssh",
+        [...buildRemoteChildSshArgs(runtime), runtime.target, `${runtime.shell} ${shQuote(command)}`],
+        { timeout: 15_000, maxBuffer: 1024 * 1024 },
+      );
+      return { ok: true, exitCode: 0, stdout, stderr, status: connected };
+    } catch (err) {
+      const failure = err as NodeJS.ErrnoException & { stdout?: string; stderr?: string };
+      const stderrText = (failure.stderr ?? "").trim();
+      const message = stderrText.length > 0 ? stderrText : failure.message;
+      return {
+        ok: false,
+        exitCode: typeof failure.code === "number" ? failure.code : null,
+        stdout: failure.stdout ?? "",
+        stderr: failure.stderr ?? failure.message,
+        error: message,
+        status: { ...connected, status: "disconnected", error: message },
+      };
+    }
   }
 
   batchGetSessionsStatus(

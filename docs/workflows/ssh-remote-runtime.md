@@ -14,6 +14,14 @@
 > 先到、`data` 监听后挂，hello 帧被丢（通道全部"未加载"）→ 监听侧从连入起缓冲、消费者挂上时回放；④ 远端扩展清单
 > 漏了 `_host` / `_multi-compaction`（`__host` 通道不存在）→ 与本地发现共用放行名单。未验证：真实模型回合
 > （远端用的是用户自己的 auth，没有替用户花 token）、`ssh-command` 运行时仍只有模拟传输的测试。
+>
+> **模型回合 + 界面（2026-12-01，同样 xyz-mac，从首页「机器」胶囊发起）：通过。** `e2e/acceptance/session-first-ssh.spec.ts`
+> （env 门控，CI 跳过）：远端用专门的 `PI_CODING_AGENT_DIR`（只放一份指向本机假模型的 models.json，假模型绑 LAN），
+> 不碰远端用户自己的 auth、零 token。第一次 `agent.start` 48 s（bootstrap）、之后 4 s，远端 CLI 打到假模型、
+> 会话镜像回影子目录、状态面板「Connected to xyz-mac」。同时修掉：bootstrap 并发上传没去重（半个包 "Damaged tar
+> archive"）、`resolveUpstreamPackageDir` 不认 `.bin/pi` 符号链接、SSH 机器 `agent.start` 撞前端 30 秒超时、
+> **每个 Standard SSH 会话都显示「Remote connection lost」且输入框被锁**（`remoteSshGetStatus` 问了远端的 remote-ssh
+> 扩展，它只认 ssh-command 配置；现在 remote-agent-child 的状态 / 连接测试由本进程回答）。详见 `AGENTS.md`「会话优先首页」PR-C 一条。
 
 ## Runtime Selection
 

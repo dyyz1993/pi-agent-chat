@@ -644,6 +644,10 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
   });
 
   r("agent.remoteSshGetStatus", async (params) => {
+    // remote-agent-child：状态由本进程回答——远端的 remote-ssh 扩展只认 ssh-command 配置，会答"未配置"，
+    // 前端翻成 disconnected（"Remote connection lost" + 输入框锁死；2026-12-01 xyz-mac 真机验收抓到）
+    const runtimeStatus = await m.getRemoteAgentChildStatus(params.sessionId);
+    if (runtimeStatus) return runtimeStatus;
     return withTimeout(
       m.callChannel(params.sessionId, "remote-ssh", REMOTE_SSH_METHODS.GET_STATUS, {}),
       5_000,
@@ -680,6 +684,12 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
 
   r("agent.remoteSshTestConnection", async (params) => {
     const { sessionId, ...config } = params;
+    // remote-agent-child：从本机测（走 channel 会让远端机器去 ssh 自己的 hostname，必失败）
+    const localTest = await m.testRemoteAgentChildConnection(sessionId, {
+      remoteCwd: config.remoteCwd,
+      command: config.command,
+    });
+    if (localTest) return localTest as R<"agent.remoteSshTestConnection">;
     return withTimeout(
       m.callChannel(sessionId, "remote-ssh", REMOTE_SSH_METHODS.TEST_CONNECTION, config),
       15_000,

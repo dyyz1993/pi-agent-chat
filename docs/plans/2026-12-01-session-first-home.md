@@ -28,7 +28,7 @@
 
 **PR-B 已合并（2026-12-01）**：首页和聊天视图共用**同一个会话优先侧栏**（`components/session-first/`，老的 `LeftSidebar` / `SessionSidebar` / `HomeSidebar` 删掉）；列表 = 服务端最近 200 ∪ 已打开项目的完整列表；四段 最近 / 分组 / 筛选（全部 · 运行中 · 待处理 · 置顶 · 未读 · 今天 · 子任务）/ 自动化（loop-scheduler 一览 + 暂停 / 启用 / 删除，新建仍跳状态面板）；搜索；行操作「⋯」（置顶 / 改名 / 复制 id / 重新加载 / 删除）；子任务行挂父行下面、DelegationBadge 定位高亮保留；折叠成 56px 图标栏；未读点（状态迁移记账，上限 300）；每行分支名（按目录问 `git.status`，有缓存）；别处起的新会话靠状态推送即时出现；renderer 禁 `process` 的 ESLint 护栏。Playwright 9 条 + 渲染冒烟 11 条 + 纯逻辑 17 条。
 
-**PR-C 已合并（2026-12-01）**：**机器胶囊**真可选了——本机 + 已配置的 SSH 机器 + 「其它机器…」（打开 SSH 向导）；选 SSH 机器后空间胶囊只列那台机器上打开过的远程项目 + 「浏览远端目录…」，没选远程项目前发送键灰掉并有提示；向导选好的项目直接写回胶囊。远程会话的启动路径一行没改（影子目录 → `agent.start` → 服务端起 `remote-agent-child`）。**隔离环境**胶囊：在本机的 git 项目里可点，会话落在新 worktree（`~/.pi/worktrees/<仓库>-chat-<时间>/`），主目录不动；默认空间 / SSH 机器上不给选。单测 `home-start` 15 + `home-view` 5，Playwright 场景 10（git 仓库 + 隔离）。**SSH 那条没有真机验证**（`project.openSshProject` 要真 ssh），xyz-mac 实跑留作后续。
+**PR-C 已合并（2026-12-01）**：**机器胶囊**真可选了——本机 + 已配置的 SSH 机器 + 「其它机器…」（打开 SSH 向导）；选 SSH 机器后空间胶囊只列那台机器上打开过的远程项目 + 「浏览远端目录…」，没选远程项目前发送键灰掉并有提示；向导选好的项目直接写回胶囊。远程会话的启动路径一行没改（影子目录 → `agent.start` → 服务端起 `remote-agent-child`）。**隔离环境**胶囊：在本机的 git 项目里可点，会话落在新 worktree（`~/.pi/worktrees/<仓库>-chat-<时间>/`），主目录不动；默认空间 / SSH 机器上不给选。单测 `home-start` 15 + `home-view` 5，Playwright 场景 10（git 仓库 + 隔离）。**SSH 那条已在 xyz-mac 真机验收通过（2026-12-01 晚）**：`e2e/acceptance/session-first-ssh.spec.ts`（env 门控，CI 跳过）——首页机器胶囊选 xyz-mac → 远程项目 → 发送 → 远端运行时起来 → 假模型收到这一轮；第一次 48 s、之后 4 s。顺手修掉四个只有真机才暴露的问题（bootstrap 并发上传、`.bin/pi` 符号链接、30 秒 RPC 超时、**每个远程会话都误报「Remote connection lost」并锁输入框**），细节在 `AGENTS.md`。
 
 第 1 期收尾还剩：
 
