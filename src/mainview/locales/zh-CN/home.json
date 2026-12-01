@@ -20,7 +20,16 @@
   "machine": {
     "label": "机器",
     "local": "本机",
-    "localHint": "在这台电脑上跑。SSH 机器下个版本接入。"
+    "localHint": "在这台电脑上跑。",
+    "other": "其它机器…",
+    "browse": "浏览远端目录…",
+    "pickProject": "先在那台机器上选一个项目（点空间胶囊 → 浏览远端目录）。"
+  },
+  "isolated": {
+    "on": "隔离环境",
+    "off": "共用目录",
+    "hint": "在项目的一个新 git worktree 里跑，主目录不受影响；点一下切换。",
+    "unavailable": "隔离需要本机上的 git 项目（默认空间、SSH 机器上不可用）。"
   },
   "agent": {
     "label": "智能体",
@@ -138,6 +147,7 @@
     "daysAgo": "{{count}} 天前"
   },
   "tab": {
-    "defaultSpace": "默认 · {{date}}"
+    "defaultSpace": "默认 · {{date}}",
+    "isolated": "{{repo}} · 隔离"
   }
 }

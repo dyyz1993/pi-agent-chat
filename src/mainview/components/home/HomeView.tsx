@@ -4,15 +4,17 @@
  * 下面两块：「接着上次」（最近 3 个会话）、「或者选个项目再聊」（最近项目 + 其它项目…）。
  * 输入框复用 InputBar（data-testid 同样是 chat-input），发送按钮和 ChatPanel 一样带 aria-label="Send"。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Bot,
+  Boxes,
   Brain,
   Folder,
   FolderOpen,
   Laptop,
   Loader2,
+  Server,
   Shield,
   Sparkles,
   Zap,
@@ -27,6 +29,7 @@ import { useChatStore } from "../../stores/use-chat-store";
 import {
   useHomeStore,
   type HomeChipOption,
+  type HomeMachine,
   type HomePermission,
   type HomeSpace,
   type HomeTier,
@@ -69,6 +72,11 @@ export function spaceToChipValue(space: HomeSpace): string {
   return `${SPACE_PROJECT_PREFIX}${space.path}`;
 }
 
+/** 空间是不是 SSH 机器上的远程项目（带了 remote 信息）。 */
+export function spaceIsRemote(space: HomeSpace): boolean {
+  return space.kind === "project" && Boolean(space.remote);
+}
+
 export function chipValueToSpace(
   value: string,
   projects: RecentProject[],
@@ -83,7 +91,34 @@ export function chipValueToSpace(
       kind: "project",
       path,
       name: project?.name ?? path.split("/").filter(Boolean).pop() ?? path,
+      // SSH 机器上的项目：把 runtime / remote 一起带上（tab 和 agent.start 都靠它）
+      ...(project?.runtime ? { runtime: project.runtime } : {}),
+      ...(project?.remote ? { remote: project.remote } : {}),
     };
+  }
+  return null;
+}
+
+/** 机器胶囊的值：`machine:local` / `machine:ssh:<host>` / `machine:other`（打开 SSH 配置向导）。 */
+export const MACHINE_LOCAL = "machine:local";
+export const MACHINE_OTHER = "machine:other";
+const MACHINE_SSH_PREFIX = "machine:ssh:";
+
+export function machineToChipValue(machine: HomeMachine): string {
+  if (machine.kind === "local") return MACHINE_LOCAL;
+  return `${MACHINE_SSH_PREFIX}${machine.host}`;
+}
+
+export function chipValueToMachine(
+  value: string,
+  profiles: Array<{ host: string; name: string }>,
+): HomeMachine | "other" | null {
+  if (value === MACHINE_LOCAL) return { kind: "local" };
+  if (value === MACHINE_OTHER) return "other";
+  if (value.startsWith(MACHINE_SSH_PREFIX)) {
+    const host = value.slice(MACHINE_SSH_PREFIX.length);
+    const profile = profiles.find((p) => p.host === host);
+    return { kind: "ssh", host, name: profile?.name ?? host };
   }
   return null;
 }
@@ -93,9 +128,17 @@ interface HomeViewProps {
   statuses: Record<string, SessionStatus>;
   onOpenSession: (session: SessionMeta) => void;
   onOpenProjectPicker: () => void;
+  /** 打开 SSH 机器向导（连接 / 浏览远端目录 / 资源同步）；选好后 App 把机器和空间写回首页参数 */
+  onOpenSshDialog?: () => void;
 }
 
-export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker }: HomeViewProps) {
+export function HomeView({
+  recent,
+  statuses,
+  onOpenSession,
+  onOpenProjectPicker,
+  onOpenSshDialog,
+}: HomeViewProps) {
   const { t } = useTranslation("home");
   const { t: tChat } = useTranslation("chat");
   const log = useMemo(() => createLogger("home"), []);
@@ -114,23 +157,52 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
   const currentModel = useSessionStore((s) => s.currentModel);
   const sessionsByProject = useSessionStore((s) => s.sessionsByProject);
   const [projects, setProjects] = useState<RecentProject[]>([]);
+  const [sshProfiles, setSshProfiles] = useState<Array<{ host: string; name: string }>>([]);
 
   useEffect(() => {
     let cancelled = false;
-    apiClient
-      .call("project.listRecent", {})
-      .then((result) => {
-        if (!cancelled) {
-          setProjects(((result as { projects: RecentProject[] }).projects ?? []).slice(0, 8));
-        }
+    Promise.all([
+      apiClient.call("project.listRecent", {}) as Promise<{ projects?: RecentProject[] }>,
+      apiClient.call("project.listSshProfiles", {}) as Promise<{
+        profiles?: Array<{ host: string; name: string }>;
+      }>,
+    ])
+      .then(([recentResult, profileResult]) => {
+        if (cancelled) return;
+        setProjects((recentResult.projects ?? []).slice(0, 30));
+        setSshProfiles(profileResult.profiles ?? []);
       })
       .catch(() => {
-        if (!cancelled) setProjects([]);
+        if (!cancelled) {
+          setProjects([]);
+          setSshProfiles([]);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // 来源会话在 SSH 机器上：机器和空间跟着它（而不是"本机 + 影子目录"）
+  const contextInitedRef = useRef(false);
+  useEffect(() => {
+    if (contextInitedRef.current || !contextSessionId || params.space.kind !== "inherit") return;
+    contextInitedRef.current = true;
+    const state = useSessionStore.getState();
+    const contextPath = findSessionProjectPath(state, contextSessionId);
+    const tab = state.projectTabs.find((item) => item.path === contextPath);
+    if (!tab?.remote || tab.runtime !== "ssh") return;
+    setParams({
+      machine: { kind: "ssh", host: tab.remote.host, name: tab.remote.host },
+      space: {
+        kind: "project",
+        path: tab.path,
+        name: tab.name,
+        runtime: tab.runtime,
+        remote: tab.remote,
+      },
+    });
+  }, [contextSessionId, params.space.kind, setParams]);
 
   // 来源会话的档位（胶囊上"沿用"时显示它叫什么）；来源会话不在了就是 null
   const contextTier = useMemo(() => {
@@ -179,7 +251,10 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
       await startSessionFromHome(
         { text, contextSessionId: useHomeStore.getState().contextSessionId },
         useHomeStore.getState().params,
-        createHomeStartDeps((date) => t("tab.defaultSpace", { date })),
+        createHomeStartDeps(
+          (date) => t("tab.defaultSpace", { date }),
+          (repo) => t("tab.isolated", { repo }),
+        ),
       );
       closeHome();
     } catch (err) {
@@ -191,9 +266,24 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
     }
   }, [closeHome, log, setError, setStarting, t]);
 
+  const machineIsSsh = params.machine.kind === "ssh";
   const spaceOptions = useMemo(() => {
     const options: HomeChipOption[] = [];
-    if (contextSessionId) {
+    if (machineIsSsh) {
+      // SSH 机器：只列这台机器上打开过的远程项目（本地影子目录），其它去远端目录里找
+      const host = params.machine.kind === "ssh" ? params.machine.host : "";
+      for (const project of projects) {
+        if (!project.remote || project.remote.host !== host) continue;
+        options.push({
+          value: `${SPACE_PROJECT_PREFIX}${project.path}`,
+          label: project.name,
+          description: `${host}:${project.remote.remotePath}`,
+        });
+      }
+      if (onOpenSshDialog) options.push({ value: SPACE_OTHER, label: t("machine.browse") });
+      return options;
+    }
+    if (contextSessionId && !spaceIsRemote(params.space)) {
       options.push({
         value: SPACE_INHERIT,
         label: t("space.inherit"),
@@ -215,7 +305,43 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
     }
     options.push({ value: SPACE_OTHER, label: t("space.other") });
     return options;
-  }, [contextSessionId, projects, t]);
+  }, [contextSessionId, machineIsSsh, onOpenSshDialog, params.machine, params.space, projects, t]);
+
+  const machineOptions = useMemo(() => {
+    const options: HomeChipOption[] = [
+      { value: MACHINE_LOCAL, label: t("machine.local"), description: t("machine.localHint") },
+    ];
+    for (const profile of sshProfiles) {
+      options.push({
+        value: `${MACHINE_SSH_PREFIX}${profile.host}`,
+        label: profile.name,
+        description: profile.host,
+      });
+    }
+    if (onOpenSshDialog) options.push({ value: MACHINE_OTHER, label: t("machine.other") });
+    return options;
+  }, [onOpenSshDialog, sshProfiles, t]);
+
+  const pickMachine = (value: string) => {
+    const machine = chipValueToMachine(value, sshProfiles);
+    if (machine === "other") {
+      onOpenSshDialog?.();
+      return;
+    }
+    if (!machine) return;
+    // 换机器 = 换地方：空间重置（SSH 机器上要重新选远程项目）
+    setParams({ machine, space: { kind: "default" }, isolated: false });
+  };
+
+  const pickSpace = (value: string) => {
+    const space = chipValueToSpace(value, projects);
+    if (space === "other") {
+      if (machineIsSsh) onOpenSshDialog?.();
+      else onOpenProjectPicker();
+      return;
+    }
+    if (space) setParams({ space });
+  };
 
   const agentOptions = useMemo(
     () => [
@@ -278,7 +404,15 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
       ? `${THINK_PREFIX}${params.thinking}`
       : undefined;
 
-  const canSend = inputText.trim().length > 0 && !starting;
+  // 选了 SSH 机器但还没选远程项目：不能发（会被 resolveHomeStart 拒绝），给一句提示
+  const needsRemotePick = machineIsSsh && !spaceIsRemote(params.space);
+  // 隔离环境：默认空间没有仓库、SSH 机器上建的 worktree 没有本地影子目录——这两种情况不给选
+  const isolationAvailable =
+    params.machine.kind === "local" &&
+    !spaceIsRemote(params.space) &&
+    (params.space.kind === "project" ||
+      (params.space.kind === "inherit" && Boolean(contextSessionId)));
+  const canSend = inputText.trim().length > 0 && !starting && !needsRemotePick;
   const recentThree = recent.slice(0, 3);
 
   return (
@@ -323,9 +457,19 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="home-chips">
           <HomeChip
-            icon={<Laptop className="h-3 w-3 shrink-0" />}
-            label={t("machine.local")}
-            title={t("machine.localHint")}
+            icon={
+              machineIsSsh ? (
+                <Server className="h-3 w-3 shrink-0" />
+              ) : (
+                <Laptop className="h-3 w-3 shrink-0" />
+              )
+            }
+            label={params.machine.kind === "ssh" ? params.machine.name : t("machine.local")}
+            title={params.machine.kind === "ssh" ? params.machine.host : t("machine.localHint")}
+            options={machineOptions}
+            value={machineToChipValue(params.machine)}
+            menuTitle={t("machine.label")}
+            onSelect={pickMachine}
             testId="home-chip-machine"
           />
           <HomeChip
@@ -335,12 +479,17 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
             options={spaceOptions}
             value={spaceToChipValue(params.space)}
             menuTitle={t("space.label")}
-            onSelect={(value) => {
-              const space = chipValueToSpace(value, projects);
-              if (space === "other") onOpenProjectPicker();
-              else if (space) setParams({ space });
-            }}
+            onSelect={pickSpace}
             testId="home-chip-space"
+          />
+          <HomeChip
+            icon={<Boxes className="h-3 w-3 shrink-0" />}
+            label={params.isolated ? t("isolated.on") : t("isolated.off")}
+            title={isolationAvailable ? t("isolated.hint") : t("isolated.unavailable")}
+            onClick={
+              isolationAvailable ? () => setParams({ isolated: !params.isolated }) : undefined
+            }
+            testId="home-chip-isolated"
           />
           <HomeChip
             icon={<Bot className="h-3 w-3 shrink-0" />}
@@ -390,6 +539,12 @@ export function HomeView({ recent, statuses, onOpenSession, onOpenProjectPicker 
             testId="home-chip-more"
           />
         </div>
+
+        {needsRemotePick && (
+          <div className="mt-2 text-xs text-status-warning" data-testid="home-pick-remote-hint">
+            {t("machine.pickProject")}
+          </div>
+        )}
 
         {error && (
           <div

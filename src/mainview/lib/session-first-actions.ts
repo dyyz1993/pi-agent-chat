@@ -5,7 +5,7 @@
  * 这里的函数负责：给任意目录开 tab、把会话登记进去、从"最近"列表打开一个会话、等智能体就绪。
  * 编排逻辑（建会话 → 起 → 发）在 lib/home-start.ts，单测打那边；这里是薄接线。
  */
-import type { SessionMeta } from "../../shared/modules/project";
+import type { ProjectRuntime, RemoteProjectRef, SessionMeta } from "../../shared/modules/project";
 import { createLogger } from "../../shared/lib/logger";
 import { apiClient } from "./api-client";
 import type { HomeStartDeps } from "./home-start";
@@ -48,23 +48,39 @@ export function tabNameForProjectPath(
   return basenameOf(projectPath);
 }
 
+/** SSH 项目的本地影子目录（`<CONFIG_DIR>/remote-projects/ssh-…`）：真正的项目在远端，本地这个目录不进最近项目。 */
+export function isRemoteShadowPath(projectPath: string): boolean {
+  return /\/remote-projects\/ssh-[^/]+\/?$/.test(projectPath);
+}
+
 /**
  * 给一个目录开（或复用）项目 tab 并激活它，不自动挑会话。
  * 和 App.handleSelectProject 做的事一致：先清掉上一个会话的订阅，再 addProjectTab + setActiveProject(skipAutoSession)。
+ * SSH 项目把 runtime / remote 一起交给 addProjectTab（已存在的 tab 按 path 合并，保留它的 remote-… id）。
  * 返回实际生效的 tabId（同路径的 tab 已存在时复用它的 id）。
  */
-export function openProjectTab(projectPath: string, name: string): string {
+export function openProjectTab(
+  projectPath: string,
+  name: string,
+  tab?: { runtime?: ProjectRuntime; remote?: RemoteProjectRef },
+): string {
   const store = useSessionStore.getState();
   const prevSessionId = store.activeSessionId;
   if (prevSessionId) store.cleanupActiveSession(prevSessionId);
 
-  if (!isDefaultSpacePath(projectPath)) {
+  if (!isDefaultSpacePath(projectPath) && !isRemoteShadowPath(projectPath)) {
     void apiClient.call("project.open", { path: projectPath }).catch(() => {});
   }
 
   const tabId = projectTabId(projectPath);
-  store.addProjectTab({ id: tabId, name, path: projectPath });
-  const existing = useSessionStore.getState().projectTabs.find((tab) => tab.path === projectPath);
+  store.addProjectTab({
+    id: tabId,
+    name,
+    path: projectPath,
+    ...(tab?.runtime ? { runtime: tab.runtime } : {}),
+    ...(tab?.remote ? { remote: tab.remote } : {}),
+  });
+  const existing = useSessionStore.getState().projectTabs.find((t) => t.path === projectPath);
   const activeId = existing?.id ?? tabId;
   useSessionStore.getState().setActiveProject(activeId, { skipAutoSession: true });
   return activeId;
@@ -158,11 +174,17 @@ export async function openSessionById(
   return true;
 }
 
+export type IsolatedTabLabel = (repoName: string) => string;
+const FALLBACK_ISOLATED_TAB_LABEL: IsolatedTabLabel = (repo) => `${repo} · 隔离`;
+
 /**
  * 首页"按下发送"这条链路的真实接线（lib/home-start.ts 的依赖）。
  * 参数继承和 createNewSession 的尾巴一致：有来源会话就复制它的档位 / 模型配置，没有就按胶囊选的来。
  */
-export function createHomeStartDeps(defaultSpaceLabel?: DefaultSpaceLabel): HomeStartDeps {
+export function createHomeStartDeps(
+  defaultSpaceLabel?: DefaultSpaceLabel,
+  isolatedTabLabel: IsolatedTabLabel = FALLBACK_ISOLATED_TAB_LABEL,
+): HomeStartDeps {
   const contextProjectPath = (sessionId: string) =>
     findSessionProjectPath(useSessionStore.getState(), sessionId);
   return {
@@ -185,6 +207,14 @@ export function createHomeStartDeps(defaultSpaceLabel?: DefaultSpaceLabel): Home
     },
     openProjectTab,
     defaultSpaceTabName: (projectPath) => tabNameForProjectPath(projectPath, defaultSpaceLabel),
+    isolatedTabLabel,
+    // 隔离环境：git.worktreeAdd 在 ~/.pi/worktrees/<仓库>-<分支> 下建 worktree（远程项目不走这里）
+    createWorktree: async (repoPath, branch) => {
+      const result = (await apiClient.call("git.worktreeAdd", { repoPath, branch })) as {
+        worktree: { path: string; branch: string };
+      };
+      return { path: result.worktree.path, branch: result.worktree.branch };
+    },
     registerSession: registerSessionMeta,
     setActiveSession: (sessionId) => useSessionStore.getState().setActiveSession(sessionId, true),
     waitForAgentReady,

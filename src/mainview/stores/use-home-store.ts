@@ -8,20 +8,33 @@
  * 这里只有界面状态；会话 / 项目 tab 仍在 use-session-store，消息仍在 use-chat-store。
  */
 import { create } from "zustand";
+import type { ProjectRuntime, RemoteProjectRef } from "../../shared/modules/project";
 
 export type HomeSpace =
   /** 沿用来源会话的项目目录；没有来源会话时等于 default */
   | { kind: "inherit" }
-  /** 用户点了一下选的项目 */
-  | { kind: "project"; path: string; name: string }
+  /** 用户点了一下选的项目（SSH 机器上的项目带 runtime / remote：path 是本地影子目录） */
+  | {
+      kind: "project";
+      path: string;
+      name: string;
+      runtime?: ProjectRuntime;
+      remote?: RemoteProjectRef;
+    }
   /** 默认空间 ~/pi-space/<日期>（没选项目的轻量会话） */
   | { kind: "default" };
+
+/** 在哪台机器上跑：本机，或某个 SSH 机器（host = `user@host`，和 SshProfile.host 一样） */
+export type HomeMachine = { kind: "local" } | { kind: "ssh"; host: string; name: string };
 
 export type HomePermission = "normal" | "autopilot" | "readonly" | "yolo";
 export type HomeTier = "fast" | "pro" | "max";
 
 export interface HomeSessionParams {
   space: HomeSpace;
+  machine: HomeMachine;
+  /** 隔离环境：在项目的一个新 git worktree 里跑（默认空间 / SSH 机器上不可用） */
+  isolated: boolean;
   /** null = 默认智能体（build） */
   agent: string | null;
   /** null = 沿用来源会话的权限档位（没有来源 = normal） */
@@ -36,6 +49,8 @@ export interface HomeSessionParams {
 
 export const DEFAULT_HOME_PARAMS: HomeSessionParams = {
   space: { kind: "inherit" },
+  machine: { kind: "local" },
+  isolated: false,
   agent: null,
   permission: null,
   thinking: null,
