@@ -9,9 +9,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMeta, SessionStatus } from "../../shared/modules/project";
 import { apiClient } from "../lib/api-client";
+import { setHomeDir } from "../lib/relative-time";
 import { useSessionStore } from "../stores/use-session-store";
 
 export const RECENT_SESSIONS_LIMIT = 50;
+
+/** 家目录只问一次 server（每次刷新都问就是白费一次 RPC）。 */
+let homeDirRequested = false;
 
 interface RecentSessionsResult {
   sessions: SessionMeta[];
@@ -34,6 +38,14 @@ export function useRecentSessions(): {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
+      // 家目录只拉一次（shortenPath 在 renderer 没有 process.env，得由 server 给）
+      if (!homeDirRequested) {
+        homeDirRequested = true;
+        void apiClient
+          .call("project.getHomeDir", {})
+          .then((r) => setHomeDir((r as { dir: string }).dir))
+          .catch(() => {});
+      }
       const result = (await apiClient.call("project.scanRecentSessions", {
         limit: RECENT_SESSIONS_LIMIT,
       })) as RecentSessionsResult;
