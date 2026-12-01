@@ -11,15 +11,11 @@ import {
 import { useChatStore } from "./stores/use-chat-store";
 import { useGoalStore } from "./stores/use-goal-store";
 import { useNotificationStore } from "./stores/use-notification-store";
-import {
-  runQuickCreateAutoStart,
-  type QuickCreateAutoStart,
-} from "./lib/quick-create-auto-start";
+import { runQuickCreateAutoStart, type QuickCreateAutoStart } from "./lib/quick-create-auto-start";
 import { abortPreviousAndTrack } from "./lib/quick-create-registry";
 import { createLogger } from "../shared/lib/logger";
 import { MainLayout } from "./layouts/MainLayout";
 import { ProjectPickerDialog } from "./components/project-picker/ProjectPickerDialog";
-import { WelcomePage } from "./components/welcome/WelcomePage";
 import { SshProjectDialog } from "./components/welcome/SshProjectDialog";
 import { DiagnosticPanel } from "./components/debug/DiagnosticPanel";
 import { useDiagnosticStore } from "./stores/use-diagnostic-store";
@@ -27,7 +23,12 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoginPage } from "./components/LoginPage";
 import { createStartupTrace } from "./lib/startup-monitor";
 import { runRestoreFlow } from "./lib/restore-flow";
-import type { ProjectTab, RecentProject } from "./types";
+import { createSessionRouter, type SessionRouter } from "./lib/session-route";
+import { openSessionById } from "./lib/session-first-actions";
+import { useHomeStore } from "./stores/use-home-store";
+import { HomeLayout } from "./components/home/HomeLayout";
+import { SettingsPanel } from "./components/settings/SettingsPanel";
+import type { ProjectTab } from "./types";
 
 function App() {
   const { t } = useTranslation("common");
@@ -37,14 +38,21 @@ function App() {
   const ready = useAppStore((s) => s.ready);
   const initializeConnection = useAppStore((s) => s.initializeConnection);
   const addLog = useAppStore((s) => s.addLog);
+  const { t: tHome } = useTranslation("home");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sshPickerOpen, setSshPickerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [projectLoading, setProjectLoading] = useState(false);
   const restoredFlag = useAppStore((s) => s.restored);
   const [restoring, setRestoring] = useState(!useAppStore.getState().restored);
   const addProjectTab = useSessionStore((s) => s.addProjectTab);
   const loadSessionsForProject = useSessionStore((s) => s.loadSessionsForProject);
   const projectTabs = useSessionStore((s) => s.projectTabs);
+  const activeSessionId = useSessionStore((s) => s.activeSessionId);
+  const homeActive = useHomeStore((s) => s.active);
+  const routerRef = useRef<SessionRouter | null>(null);
+  // 首页：没有任何项目 tab，或用户按了「+」在看新会话的输入框
+  const showHome = homeActive || projectTabs.length === 0;
 
   // 桌面本地模式走 IPC，不需要 token；浏览器端和桌面远程模式仍然要（否则连接会被 401 拒绝）
   const [hasToken, setHasToken] = useState(() => !!resolveAuthToken() || isDesktopLocalMode());
@@ -153,6 +161,52 @@ function App() {
       cancelled = true;
     };
   }, [ready, addLog, addProjectTab, loadSessionsForProject]);
+
+  // 会话地址（#/s/<id>）：启动时地址栏里带的会话由恢复流程处理（它读同一个 hash）；
+  // 之后地址变了（推送打开 / 手输 / 前进后退）就打开那个会话。
+  useEffect(() => {
+    const router = createSessionRouter(
+      {
+        getLocationHash: () => window.location.hash,
+        replaceHash: (hash) =>
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${window.location.search}${hash}`,
+          ),
+        onHashChange: (handler) => {
+          const listener = () => handler(window.location.hash);
+          window.addEventListener("hashchange", listener);
+          return () => window.removeEventListener("hashchange", listener);
+        },
+      },
+      {
+        onSessionRequested: (sessionId) => {
+          void openSessionById(sessionId, (date) => tHome("tab.defaultSpace", { date }));
+        },
+      },
+    );
+    routerRef.current = router;
+    return () => {
+      router.dispose();
+      routerRef.current = null;
+    };
+  }, [tHome]);
+
+  // 任何会话被激活 → 离开首页
+  useEffect(() => {
+    return useSessionStore.subscribe((state, prev) => {
+      if (state.activeSessionId && state.activeSessionId !== prev.activeSessionId) {
+        useHomeStore.getState().closeHome();
+      }
+    });
+  }, []);
+
+  // 地址栏跟着当前会话走（恢复完成之后才开始，免得把启动时要读的 hash 抹掉）
+  useEffect(() => {
+    if (restoring) return;
+    routerRef.current?.syncActiveSession(activeSessionId);
+  }, [restoring, activeSessionId]);
 
   // 启动期不再需要延迟 1.2s 再调一次 fetchAllProjectsSessionsStatus：
   // project.scanSessions 在加载每个项目 sessions 列表时，会顺带把该 RPC 的 batch 状态
@@ -285,21 +339,19 @@ function App() {
     [activateProjectTab, addLog],
   );
 
-  const handleSelectRecentProject = useCallback(
-    (project: RecentProject) => {
-      const tabId = project.remote
-        ? `remote-${project.remote.host}-${project.path}`
-        : `proj-${project.path.replace(/\//g, "-")}`;
-      activateProjectTab({
-        id: tabId,
-        name: project.name,
-        path: project.path,
-        runtime: project.runtime,
-        remote: project.remote,
-      });
-    },
-    [activateProjectTab],
-  );
+  // 首页的「其它项目…」只是把空间胶囊换成这个项目（会话还没建）；聊天视图里才是打开项目
+  const handlePickProject = (
+    path: string,
+    name: string,
+    options?: { quickStart?: QuickCreateAutoStart },
+  ) => {
+    if (useHomeStore.getState().active) {
+      setPickerOpen(false);
+      useHomeStore.getState().setParams({ space: { kind: "project", path, name } });
+      return;
+    }
+    void handleSelectProject(path, name, options);
+  };
 
   if (!hasToken) {
     return (
@@ -354,19 +406,19 @@ function App() {
   return (
     <ErrorBoundary>
       <>
-        {projectTabs.length === 0 ? (
-          <WelcomePage
-            onOpenLocalProject={() => setPickerOpen(true)}
-            onOpenRemoteProject={() => setSshPickerOpen(true)}
-            onSelectRecentProject={handleSelectRecentProject}
+        {showHome ? (
+          <HomeLayout
+            onOpenProjectPicker={() => setPickerOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         ) : (
           <MainLayout onAddProject={() => setPickerOpen(true)} />
         )}
+        {showHome && settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
         <ProjectPickerDialog
           open={pickerOpen}
           onClose={() => setPickerOpen(false)}
-          onSelect={handleSelectProject}
+          onSelect={handlePickProject}
           onOpenRemoteProject={() => setSshPickerOpen(true)}
         />
         <SshProjectDialog

@@ -8,6 +8,7 @@
 import type { ProjectRuntime, RemoteProjectRef, SessionMeta } from "../../shared/modules/project";
 import type { StartupTrace } from "./startup-monitor";
 import { pickDefaultSessionId } from "../stores/session-selection";
+import { parseSessionHash } from "./session-route";
 
 export interface SavedTab {
   id: string;
@@ -61,7 +62,7 @@ interface RecentProjectRecord {
  * Run the app restore flow.
  *
  * Two restore paths:
- * 1. URL session (`?session=xxx`)
+ * 1. URL session (`?session=xxx` 或 `#/s/xxx`)
  * 2. Saved tabs from server config
  *
  * In all paths, `setRestoring(false)` is called only after session data is
@@ -86,8 +87,10 @@ export async function runRestoreFlow(deps: RestoreFlowDeps): Promise<void> {
   } = deps;
 
   try {
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlSessionId = urlParams.get("session");
+    // 会话地址两种写法都认：老的 ?session=xxx 和会话优先首页的 #/s/xxx
+    const urlSessionId =
+      new URLSearchParams(window.location.search).get("session") ??
+      parseSessionHash(window.location.hash);
 
     // ── Path 1: URL session ──
     if (urlSessionId) {

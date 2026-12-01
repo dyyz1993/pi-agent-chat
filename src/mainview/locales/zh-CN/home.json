@@ -1,0 +1,91 @@
+{
+  "title": "想做点什么？",
+  "subtitle": "打开就能聊。要换地方，点输入框下面的「机器」「空间」或「模型」",
+  "placeholder": "随便问、让它读文件、跑命令、写代码…",
+  "starting": "正在起会话…",
+  "startFailed": "起会话失败：{{error}}",
+  "continueTitle": "接着上次",
+  "pickProjectTitle": "或者选个项目再聊",
+  "otherProjects": "其它项目…",
+  "openProject": "打开项目…",
+  "space": {
+    "label": "空间",
+    "inherit": "沿用当前会话",
+    "inheritHint": "和你刚才所在会话用同一个目录",
+    "default": "默认",
+    "defaultHint": "轻量会话：~/pi-space/<日期>",
+    "projectHint": "在这个项目的目录里跑",
+    "other": "其它项目…"
+  },
+  "machine": {
+    "label": "机器",
+    "local": "本机",
+    "localHint": "在这台电脑上跑。SSH 机器下个版本接入。"
+  },
+  "agent": {
+    "label": "智能体",
+    "default": "默认",
+    "defaultHint": "全栈开发智能体，全部工具可用"
+  },
+  "tier": {
+    "label": "档位"
+  },
+  "model": {
+    "label": "模型",
+    "inherit": "和当前会话一样",
+    "none": "打开后再选"
+  },
+  "more": {
+    "label": "更多",
+    "permission": "权限",
+    "thinking": "思考",
+    "permissionInherit": "和当前会话一样",
+    "permissionNormal": "每次询问",
+    "permissionAutopilot": "自动驾驶",
+    "permissionReadonly": "只读",
+    "permissionYolo": "全部允许",
+    "thinkingInherit": "和当前会话一样"
+  },
+  "sidebar": {
+    "recent": "最近",
+    "groups": "分组",
+    "filters": "筛选",
+    "automations": "自动化",
+    "empty": "还没有会话。在输入框里打字就能开始。",
+    "loading": "正在加载会话…",
+    "more": "更早的会话没有列出",
+    "groupOther": "其它",
+    "filterRunning": "运行中",
+    "filterPinned": "置顶",
+    "filterToday": "今天",
+    "noMatch": "没有符合条件的会话",
+    "emptySession": "空会话",
+    "messages": "{{count}} 条消息",
+    "created": "创建于 {{time}}",
+    "updated": "更新于 {{time}}",
+    "isolated": "隔离",
+    "local": "本机",
+    "remote": "SSH",
+    "projectCount": "{{count}} 个项目",
+    "openSessionList": "打开会话列表",
+    "newChat": "新会话",
+    "settings": "设置",
+    "closePanel": "关闭"
+  },
+  "status": {
+    "running": "运行中",
+    "pending": "待你处理",
+    "retrying": "重试中",
+    "idle": "空闲"
+  },
+  "time": {
+    "justNow": "刚刚",
+    "minutesAgo": "{{count}} 分钟前",
+    "hoursAgo": "{{count}} 小时前",
+    "yesterday": "昨天",
+    "daysAgo": "{{count}} 天前"
+  },
+  "tab": {
+    "defaultSpace": "默认 · {{date}}"
+  }
+}

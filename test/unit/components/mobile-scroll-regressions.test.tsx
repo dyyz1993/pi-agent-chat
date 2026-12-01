@@ -73,9 +73,7 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../../src/mainview/lib/api-client", async (importOriginal) => {
   // Real exports underneath: SettingsPanel renders isDesktopRemoteMode().
-  const actual = await importOriginal<
-    typeof import("../../../src/mainview/lib/api-client")
-  >();
+  const actual = await importOriginal<typeof import("../../../src/mainview/lib/api-client")>();
   return {
     ...actual,
     apiClient: {
@@ -173,7 +171,7 @@ vi.mock("../../../src/shared/lib/logger", () => ({
   }),
 }));
 
-import { WelcomePage } from "../../../src/mainview/components/welcome/WelcomePage";
+import { HomeView } from "../../../src/mainview/components/home/HomeView";
 import { SettingsPanel } from "../../../src/mainview/components/settings/SettingsPanel";
 
 describe("mobile scroll regressions", () => {
@@ -192,7 +190,7 @@ describe("mobile scroll regressions", () => {
     vi.clearAllMocks();
   });
 
-  it("keeps WelcomePage vertically scrollable on mobile", async () => {
+  it("keeps the session-first home vertically scrollable on mobile", async () => {
     mockApiCall.mockResolvedValue({
       projects: Array.from({ length: 6 }, (_, index) => ({
         path: `/project-${index}`,
@@ -202,11 +200,7 @@ describe("mobile scroll regressions", () => {
     });
 
     const { container } = render(
-      <WelcomePage
-        onOpenLocalProject={vi.fn()}
-        onOpenRemoteProject={vi.fn()}
-        onSelectRecentProject={vi.fn()}
-      />,
+      <HomeView recent={[]} statuses={{}} onOpenSession={vi.fn()} onOpenProjectPicker={vi.fn()} />,
     );
 
     await waitFor(() => expect(screen.getByText("Project 0")).toBeInTheDocument());
@@ -214,7 +208,7 @@ describe("mobile scroll regressions", () => {
     const root = container.firstElementChild;
     expect(root).not.toBeNull();
     expect(root?.className).toContain("overflow-y-auto");
-    expect(root?.className).toContain("h-screen");
+    expect(root?.className).toContain("h-full");
     expect(root?.className).not.toMatch(/\bmin-h-screen\b/);
   });
 

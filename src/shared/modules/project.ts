@@ -266,6 +266,16 @@ export interface ProjectMethods {
       statuses: Array<{ sessionId: string; status: SessionStatus }>;
     };
   };
+  /** 跨项目的"最近"会话（会话优先首页侧栏）：按最近活动全局排序，只解析前 limit 个。 */
+  "project.scanRecentSessions": {
+    params: { limit?: number };
+    result: {
+      sessions: SessionMeta[];
+      statuses: Array<{ sessionId: string; status: SessionStatus }>;
+      /** 还有更早的会话没列出来 */
+      truncated: boolean;
+    };
+  };
   "project.findSessionById": {
     params: { sessionId: string };
     result: { session: (SessionMeta & { sessionPath: string }) | null };

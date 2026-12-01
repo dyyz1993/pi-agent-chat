@@ -1,0 +1,412 @@
+/**
+ * 会话优先首页（第 1 期）验收：打开就能聊 / 默认空间 / 继承 / 会话地址 / 最近列表 / 手机。
+ *
+ * 自己起隔离的 API server + 假模型 + 指向它们的一台 vite（和 run-resume.spec.ts 同一套），零 token，
+ * 不碰 ~/.pi/agent。开局是"什么都没有"：没有项目、没有会话——所以落到的就是首页。
+ *
+ * 走一遍用户说的三条入口：
+ *   1. 啥也不选，直接打字 → 会话落在默认空间（~/pi-space/<日期>，目录由 app 建），地址栏变成 #/s/<id>；
+ *   2. 点一下选个项目再聊 → 会话落在那个项目；
+ *   3. 按「+」回首页，默认沿用当前会话的空间；点一下「默认」就回默认空间。
+ * 外加：最近列表跨项目、点一行打开它；分组 / 筛选段；刷新后还在同一个会话；手机上左栏是抽屉。
+ *
+ * 设了 PI_ACCEPTANCE_EVIDENCE_DIR 就把关键画面截进去；CI 不设。
+ */
+import { test, expect, type Page } from "@playwright/test";
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import { createServer } from "node:net";
+import path from "node:path";
+import { WebSocket } from "ws";
+
+import {
+  startTestServer,
+  stopTestServer,
+  type TestServerResult,
+} from "../../test/helpers/integration-server";
+import {
+  HELLO_TEXT,
+  pointAgentDirAtMock,
+  startMockModel,
+  type MockModel,
+} from "../../test/helpers/mock-model";
+
+const repoRoot = path.resolve(__dirname, "../..");
+const TOKEN = "acceptance-e2e-token-home1";
+
+let api: TestServerResult;
+let mock: MockModel;
+let vite: ChildProcess | null = null;
+let appUrl: string;
+let viteLog = "";
+
+interface SessionMetaLike {
+  sessionId: string;
+  projectPath: string;
+  sessionPath: string;
+  name: string;
+  firstMessage: string;
+  messageCount: number;
+}
+
+function connect(): Promise<WebSocket> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${api.port}/ws?token=${TOKEN}`);
+    ws.once("open", () => resolve(ws));
+    ws.once("error", reject);
+  });
+}
+
+async function rpcCall<T>(method: string, params: Record<string, unknown>): Promise<T> {
+  const ws = await connect();
+  const id = randomUUID();
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.close();
+      reject(new Error(`RPC ${method} timed out`));
+    }, 30_000);
+    ws.on("message", (data: Buffer) => {
+      const payload = JSON.parse(data.toString()) as {
+        id?: string;
+        error?: { message?: string };
+        result?: T;
+      };
+      if (payload.id !== id) return;
+      clearTimeout(timer);
+      ws.close();
+      if (payload.error) reject(new Error(payload.error.message ?? `RPC ${method} failed`));
+      else resolve(payload.result as T);
+    });
+    ws.send(JSON.stringify({ id, type: "request", method, params }));
+  });
+}
+
+/** 经 RPC 起一个会话并发一句话（给"另一个项目的会话"做种子）。 */
+async function seedSession(projectPath: string, text: string): Promise<SessionMetaLike> {
+  const created = await rpcCall<{ sessionId: string; sessionPath: string }>("session.create", {
+    projectPath,
+  });
+  await rpcCall("agent.start", {
+    sessionId: created.sessionId,
+    projectPath,
+    sessionPath: created.sessionPath,
+  });
+  const ws = await connect();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("seed session did not settle")), 60_000);
+    ws.on("open", () => {
+      ws.send(
+        JSON.stringify({
+          type: "subscribe",
+          id: randomUUID(),
+          eventType: "agent.event",
+          filter: {},
+        }),
+      );
+      ws.send(
+        JSON.stringify({
+          id: randomUUID(),
+          type: "request",
+          method: "agent.send",
+          params: { sessionId: created.sessionId, content: text },
+        }),
+      );
+    });
+    ws.on("message", (data: Buffer) => {
+      const frame = JSON.parse(data.toString()) as {
+        type: string;
+        eventType?: string;
+        payload?: { sessionId?: string; event?: { type: string } };
+      };
+      if (
+        frame.type === "event" &&
+        frame.payload?.sessionId === created.sessionId &&
+        frame.payload.event?.type === "agent_settled"
+      ) {
+        clearTimeout(timer);
+        ws.close();
+        resolve();
+      }
+    });
+  });
+  return { ...created, projectPath, name: "", firstMessage: text, messageCount: 1 };
+}
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForHttp(url: string, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {
+      /* 还没起来 */
+    }
+    if (Date.now() > deadline)
+      throw new Error(`vite did not come up at ${url}\n${viteLog.slice(-1500)}`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+async function screenshot(page: Page, name: string): Promise<void> {
+  const dir = process.env.PI_ACCEPTANCE_EVIDENCE_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, name), fullPage: false });
+}
+
+const homeView = (page: Page) => page.locator('[data-testid="home-view"]');
+const tabBar = (page: Page) => page.locator('[data-testid="tab-bar"]');
+const chatInput = (page: Page) => page.locator('[data-testid="chat-input"]');
+
+async function sendFromHome(page: Page, text: string): Promise<void> {
+  await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+  await chatInput(page).fill(text);
+  await page.locator('[data-testid="home-send"]').click();
+}
+
+test.describe("session-first home · 打开就能聊", () => {
+  test.beforeAll(async () => {
+    test.setTimeout(240_000);
+    mock = await startMockModel();
+    api = await startTestServer({ authToken: TOKEN });
+    pointAgentDirAtMock(api.agentDir, mock.baseUrl);
+
+    const port = await freePort();
+    vite = spawn(
+      process.execPath,
+      [
+        path.join(repoRoot, "node_modules", "vite", "bin", "vite.js"),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "--strictPort",
+      ],
+      {
+        cwd: repoRoot,
+        env: {
+          ...process.env,
+          VITE_API_TARGET: `http://127.0.0.1:${api.port}`,
+          VITE_AUTH_TOKEN: TOKEN,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    vite.stdout?.on("data", (chunk: Buffer) => {
+      viteLog += chunk.toString();
+    });
+    vite.stderr?.on("data", (chunk: Buffer) => {
+      viteLog += chunk.toString();
+    });
+    appUrl = `http://127.0.0.1:${port}`;
+    await waitForHttp(appUrl, 120_000);
+  });
+
+  test.afterAll(async () => {
+    if (vite && vite.exitCode === null) {
+      vite.kill("SIGTERM");
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          vite?.kill("SIGKILL");
+          resolve(null);
+        }, 5_000);
+        vite?.once("exit", () => {
+          clearTimeout(timer);
+          resolve(null);
+        });
+      });
+    }
+    await stopTestServer(api).catch(() => {});
+    await mock.close();
+  });
+
+  test("1 · 什么都没有时打开就是首页；直接打字 → 会话落在默认空间，地址栏 #/s/<id>，刷新还在", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await expect(homeView(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-testid="home-sidebar"]')).toBeVisible();
+    await expect(page.locator('[data-testid="home-chips"]')).toBeVisible();
+    await screenshot(page, "home-01-open.png");
+
+    await sendFromHome(page, "hello from the home box");
+    // 建会话 → 起智能体 → 发送 → 切到聊天视图
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("hello from the home box").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    await screenshot(page, "home-02-after-first-send.png");
+
+    // 地址栏 = 这个会话
+    const hash = await page.evaluate(() => window.location.hash);
+    expect(hash).toMatch(/^#\/s\/[A-Za-z0-9_-]+$/);
+    const sessionId = hash.slice("#/s/".length);
+
+    // 会话真的在默认空间（隔离 HOME 下的 ~/pi-space/<日期>），目录被建出来了，tab 名带「默认」
+    const recent = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    const created = recent.sessions.find((s) => s.sessionId === sessionId);
+    expect(created?.projectPath).toMatch(/\/home\/pi-space\/\d{4}-\d{2}-\d{2}$/);
+    expect(existsSync(created?.projectPath ?? "")).toBe(true);
+    await expect(tabBar(page).getByText(/默认 · \d{4}-\d{2}-\d{2}/)).toBeVisible();
+
+    // 刷新：地址栏带着会话 → 回到同一个会话
+    await page.reload();
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("hello from the home box").first()).toBeVisible({
+      timeout: 60_000,
+    });
+    expect(await page.evaluate(() => window.location.hash)).toBe(hash);
+  });
+
+  test("2 · 另一个项目的会话出现在「最近」里；点一行打开它；分组按项目", async ({ page }) => {
+    test.setTimeout(180_000);
+    const projectB = path.join(api.tmpDir, "project-b");
+    mkdirSync(projectB, { recursive: true });
+    const seeded = await seedSession(projectB, "seeded in project b");
+
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await tabBar(page)
+      .waitFor({ timeout: 60_000 })
+      .catch(() => {});
+    // 回首页：左栏「+」
+    await page.locator('[data-testid="new-session-button"]').first().click();
+    await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+
+    const row = page.locator(`[data-testid="recent-session-${seeded.sessionId}"]`);
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    // 一行能看清：标题（首条消息）、项目、本机
+    await expect(row).toContainText("seeded in project b");
+    await expect(row).toContainText("project-b");
+    await screenshot(page, "home-03-recent-list.png");
+
+    // 分组段：至少两个项目组
+    await page.locator('[data-testid="home-segment-groups"]').click();
+    await expect(page.locator('[data-testid="home-session-group"]')).toHaveCount(2, {
+      timeout: 10_000,
+    });
+    await expect(
+      page.locator('[data-testid="home-session-group"]').filter({ hasText: "project-b" }),
+    ).toBeVisible();
+    // 筛选段：置顶 / 今天 / 运行中 都能点，不崩
+    await page.locator('[data-testid="home-segment-filters"]').click();
+    await page.locator('[data-testid="home-filter-chips"] button').nth(2).click();
+    await expect(page.locator('[data-testid="home-session-list"]')).toBeVisible();
+
+    // 点一行 → 打开那个会话（聊天视图，tab 里有 project-b，地址栏跟着变）
+    await page.locator('[data-testid="home-segment-recent"]').click();
+    await row.click();
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(tabBar(page).getByText("project-b")).toBeVisible();
+    await expect(page.getByText("seeded in project b").first()).toBeVisible({ timeout: 60_000 });
+    expect(await page.evaluate(() => window.location.hash)).toBe(`#/s/${seeded.sessionId}`);
+  });
+
+  test("3 · 「+」回首页默认沿用当前会话；点一下选「默认」→ 新会话回默认空间", async ({ page }) => {
+    test.setTimeout(180_000);
+    const projectC = path.join(api.tmpDir, "project-c");
+    mkdirSync(projectC, { recursive: true });
+    const seeded = await seedSession(projectC, "seeded in project c");
+
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}#/s/${seeded.sessionId}`);
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("seeded in project c").first()).toBeVisible({ timeout: 60_000 });
+
+    await page.locator('[data-testid="new-session-button"]').first().click();
+    await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+    const spaceChip = page.locator('[data-testid="home-chip-space"]');
+    await expect(spaceChip).toContainText(/沿用当前会话|Current session/);
+    await expect(page.locator('[data-testid="home-chip-machine"]')).toContainText(/本机|This Mac/);
+
+    // 换成默认空间（选项的文字 = 标签 + 说明，按说明里的「轻量会话」找）
+    await spaceChip.click();
+    await page
+      .locator('[data-testid="home-chip-space-menu"] [role="option"]')
+      .filter({ hasText: /轻量会话|Lightweight/ })
+      .click();
+    await expect(spaceChip).toContainText(/默认|Default/);
+
+    const before = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    await sendFromHome(page, "goes to the default space");
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    const fresh = after.sessions.find(
+      (s) => !before.sessions.some((b) => b.sessionId === s.sessionId),
+    );
+    expect(fresh?.projectPath).toMatch(/\/home\/pi-space\/\d{4}-\d{2}-\d{2}$/);
+    await screenshot(page, "home-04-default-space-from-plus.png");
+  });
+
+  test("4 · 点一下选个项目再聊：项目胶囊 → 会话落在那个项目", async ({ page }) => {
+    test.setTimeout(180_000);
+    const projectD = path.join(api.tmpDir, "project-d");
+    mkdirSync(projectD, { recursive: true });
+    await rpcCall("project.open", { path: projectD });
+
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await tabBar(page)
+      .waitFor({ timeout: 60_000 })
+      .catch(() => {});
+    await page.locator('[data-testid="new-session-button"]').first().click();
+    await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+    // 「或者选个项目再聊」里有它（最近项目）
+    await page.locator(`[data-testid="home-project-${projectD}"]`).click();
+    await expect(page.locator('[data-testid="home-chip-space"]')).toContainText("project-d");
+
+    const before = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    await sendFromHome(page, "chat inside project d");
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    const fresh = after.sessions.find(
+      (s) => !before.sessions.some((b) => b.sessionId === s.sessionId),
+    );
+    expect(fresh?.projectPath).toBe(projectD);
+  });
+
+  test("5 · 手机：左栏是抽屉，照样能从首页开始聊", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    // 手机上启动会恢复上次的 tab（聊天视图）：左栏是抽屉，先打开它再按「+」
+    await tabBar(page).waitFor({ timeout: 60_000 });
+    await page
+      .locator('button[title="Open session panel"], button[title="打开会话面板"]')
+      .first()
+      .click();
+    await page.locator('[data-testid="new-session-button"]').first().click();
+    await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+
+    // 从聊天视图带着打开的抽屉过来：点遮罩收起来 → 首页左上角出现打开按钮
+    const sidebar = page.locator('[data-testid="home-sidebar"]');
+    if (await sidebar.isVisible().catch(() => false)) {
+      await page.mouse.click(385, 420);
+      await expect(sidebar).toHaveCount(0);
+    }
+    const openButton = page.locator('[data-testid="home-open-sidebar"]');
+    await expect(openButton).toBeVisible();
+    await openButton.click();
+    await expect(sidebar).toBeVisible();
+    await screenshot(page, "home-05-mobile-drawer.png");
+    await page.mouse.click(385, 420);
+    await expect(sidebar).toHaveCount(0);
+
+    await sendFromHome(page, "hello from a phone");
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+  });
+});

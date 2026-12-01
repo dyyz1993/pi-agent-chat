@@ -1,0 +1,91 @@
+{
+  "title": "What do you want to do?",
+  "subtitle": "Open and chat. To change where it runs, tap “Machine”, “Space” or “Model” under the box.",
+  "placeholder": "Ask anything, have it read files, run commands, write code…",
+  "starting": "Starting the session…",
+  "startFailed": "Could not start the session: {{error}}",
+  "continueTitle": "Pick up where you left off",
+  "pickProjectTitle": "Or pick a project first",
+  "otherProjects": "Other projects…",
+  "openProject": "Open project…",
+  "space": {
+    "label": "Space",
+    "inherit": "Current session's space",
+    "inheritHint": "Same folder as the session you came from",
+    "default": "Default",
+    "defaultHint": "Lightweight chats: ~/pi-space/<date>",
+    "projectHint": "Run in this project's folder",
+    "other": "Other projects…"
+  },
+  "machine": {
+    "label": "Machine",
+    "local": "This Mac",
+    "localHint": "Runs on this computer. SSH machines come in a later version."
+  },
+  "agent": {
+    "label": "Agent",
+    "default": "Default",
+    "defaultHint": "Full-stack development agent with all tools"
+  },
+  "tier": {
+    "label": "Tier"
+  },
+  "model": {
+    "label": "Model",
+    "inherit": "Same as current session",
+    "none": "Pick after opening"
+  },
+  "more": {
+    "label": "More",
+    "permission": "Permission",
+    "thinking": "Thinking",
+    "permissionInherit": "Same as current session",
+    "permissionNormal": "Ask each time",
+    "permissionAutopilot": "Autopilot",
+    "permissionReadonly": "Read only",
+    "permissionYolo": "Allow all",
+    "thinkingInherit": "Same as current session"
+  },
+  "sidebar": {
+    "recent": "Recent",
+    "groups": "Groups",
+    "filters": "Filters",
+    "automations": "Automations",
+    "empty": "No sessions yet. Type in the box to start one.",
+    "loading": "Loading sessions…",
+    "more": "More sessions are not shown",
+    "groupOther": "Other",
+    "filterRunning": "Running",
+    "filterPinned": "Pinned",
+    "filterToday": "Today",
+    "noMatch": "No sessions match",
+    "emptySession": "Empty session",
+    "messages": "{{count}} messages",
+    "created": "Created {{time}}",
+    "updated": "Updated {{time}}",
+    "isolated": "Isolated",
+    "local": "This Mac",
+    "remote": "SSH",
+    "projectCount": "{{count}} projects",
+    "openSessionList": "Open session list",
+    "newChat": "New chat",
+    "settings": "Settings",
+    "closePanel": "Close"
+  },
+  "status": {
+    "running": "Running",
+    "pending": "Waiting for you",
+    "retrying": "Retrying",
+    "idle": "Idle"
+  },
+  "time": {
+    "justNow": "just now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "yesterday": "yesterday",
+    "daysAgo": "{{count}}d ago"
+  },
+  "tab": {
+    "defaultSpace": "Default · {{date}}"
+  }
+}

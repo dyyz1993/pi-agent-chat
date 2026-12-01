@@ -45,7 +45,8 @@ export type LogModule =
   | "gateway:debug"
   | "gateway:proxy"
   | "loop-scheduler"
-  | "notify-gate";
+  | "notify-gate"
+  | "home";
 type LogLevel = "debug" | "info" | "warn" | "error";
 
 const VALID_LOG_LEVELS: Readonly<LogLevel[]> = ["debug", "info", "warn", "error"] as const;

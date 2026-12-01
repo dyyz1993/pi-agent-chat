@@ -75,7 +75,8 @@ function clearResourceRefreshTimer(sessionId: string): void {
   }
 }
 
-function findSessionProjectPath(state: SessionState, sessionId: string): string | null {
+/** 某个会话在哪个项目目录（扫所有已加载的项目列表）；找不到 → null。首页继承空间用。 */
+export function findSessionProjectPath(state: SessionState, sessionId: string): string | null {
   for (const sessions of Object.values(state.sessionsByProject)) {
     const session = sessions.find((item) => item.sessionId === sessionId);
     if (session?.projectPath) return session.projectPath;

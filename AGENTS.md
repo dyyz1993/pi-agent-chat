@@ -405,6 +405,7 @@ src/
       settings/              # Settings modal
       diff/                  # Diff viewer
       file-preview/          # File preview overlay
+      home/                  # 会话优先首页：HomeLayout / HomeSidebar（跨项目会话列表）/ HomeView（输入框 + 参数胶囊 HomeChip）
       explorer/              # 文件浏览器侧栏
       git/                   # Git 面板（分支选择/提交）
       hooks-panel/           # Hooks 面板
@@ -593,7 +594,13 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 
 ### 会话优先首页（session-first，2026-12-01 起）
 
-方向（用户定）：打开就能聊、不用先选项目；按会话组织而不是按项目；一问一答；右上角只留「+」。设计稿 `docs/ui/prototypes/session-first-home/index.html`（artifact 同一地址，当前 v7），逐项现状 `INVENTORY.md`，分期计划 `docs/plans/2026-12-01-session-first-home.md`。进度：**第 0 期（底座）已合并**；第 1~4 期未开始。
+方向（用户定）：打开就能聊、不用先选项目；按会话组织而不是按项目；一问一答；右上角只留「+」。设计稿 `docs/ui/prototypes/session-first-home/index.html`（artifact 同一地址，当前 v7），逐项现状 `INVENTORY.md`，分期计划 `docs/plans/2026-12-01-session-first-home.md`。进度：**第 0 期（底座）已合并**；**第 1 期 PR-A（首页 + 参数胶囊 + 首页侧栏 + 会话地址）已合并**；第 1 期 PR-B（聊天视图也换成会话优先侧栏）/ PR-C（机器 · 隔离参数）、第 2~4 期未开始。
+
+- **首页（第 1 期 PR-A）**：`useHomeStore.active`（或没有任何项目 tab）时 `App.tsx` 渲染 `components/home/HomeLayout`（`HomeSidebar` 244px + `HomeView`）替代 `MainLayout`，不再有 WelcomePage（已删）。**按下发送才建会话**：`lib/home-start.ts`（纯编排，依赖注入，单测 `test/unit/lib/home-start.test.ts`）→ `session.create`（不传 projectPath = 默认空间）→ `openProjectTab`（`lib/session-first-actions.ts`：复用现有项目 tab 机制，默认空间的 tab 叫「默认 · 日期」且不进最近项目）→ `agent.start`（带 `agent`）→ `setActiveSession` → `waitForAgentReady` → 套参数（权限 / 思考 / 档位 / 模型，和 `createNewSession` 的尾巴一致：有来源会话就整份复制档位配置）→ `setInputText` + `sendMessage`（事件流一行不改）。任何会话被激活（`useSessionStore` 订阅）就 `closeHome()`。左栏「+」（`new-session-button`，老侧栏和首页侧栏都有）现在只是 `openHome({ contextSessionId })`，**不再立刻建空会话**；参数默认继承来源会话（空间 = 它的项目目录，没来源 = 默认空间），胶囊：机器（本机，纯展示）/ 空间（沿用 · 默认 · 最近项目 · 其它项目…）/ 智能体 / 档位 / 模型 / 更多（权限 · 思考）。
+- **坑**：① `setActiveProject(skipAutoSession)` 会把 `activeSessionId` 置 null、`setActiveSession` 又会 `restoreInputDraft`——所以首页打的字要先存变量，等 `waitForAgentReady` 之后再 `setInputText`；② `openProjectTab` 前要像 `handleSelectProject` 一样 `cleanupActiveSession(prev)`，否则同一项目里换会话时旧会话的订阅泄漏；③ 别在 lib 里 import `./i18n`（有 `initReactI18next` 副作用）——仓库里不少单测把 `react-i18next` 整个 mock 掉，一 import 整个测试文件就起不来；文案经参数传进去（`DefaultSpaceLabel`）；④ 首页的 `chat-input` 就是 `InputBar`（同一个 testid），发送按钮在 `HomeView` 自己（`home-send`，`aria-label` 和 ChatPanel 的 Send 一致）。
+- **会话地址**：`lib/session-route.ts`（`#/s/<id>`，`createSessionRouter` 注入 location/history，单测 `test/unit/lib/session-route.test.ts`）；启动时恢复流程读同一个 hash（`restore-flow.ts` Path 1 兼容老的 `?session=`），之后 `hashchange`（推送打开 / 手输 / 前进后退）→ `openSessionById`；当前会话变了 `replaceState` 同步地址（恢复完成后才开始，别把启动时要读的 hash 抹掉）。
+- **跨项目「最近」**：`project.scanRecentSessions { limit? }`（`session-scanner.ts` 的 `scanRecentSessions`：全部项目的会话文件按 mtime 全局排序，只解析前 limit 个 + 置顶的，`truncated` 标记；单测 `test/unit/lib/scan-recent-sessions.test.ts`）；前端 `hooks/useRecentSessions.ts`（挂载 / 聚焦 / 会话列表变化 / 60s 刷新，状态写进 `sessionStatusMap` 走实时推送），侧栏三段 最近 / 分组（按项目）/ 筛选（运行中 · 置顶 · 今天）是纯函数（`filterRecentSessions` / `groupRecentSessions`）。「自动化」段第 3 期接 loop-scheduler。
+- **验收**：Playwright `e2e/acceptance/session-first-home.spec.ts`（隔离 API + 假模型 + vite：什么都没有时打开就是首页 → 直接打字落默认空间 + 地址栏 + 刷新还在；别的项目的会话出现在最近 / 分组；「+」继承与切回默认；项目胶囊；手机抽屉），证据 `PI_ACCEPTANCE_EVIDENCE_DIR`。`docs/ui/popover-menus.md` / `button-density.md` 的组件表（`HomeChip`：AnchoredPopover、桌面 28px / 触控 44px）**还没补**——主检出里这两个文件有用户未提交的改动，等它们提交后再加。
 
 - **默认空间**：没选项目时新会话落在 `<defaultSpaceDir>/<YYYY-MM-DD>/`（缺省 `~/pi-space`），`session.create` **负责建这个目录**（`mkdir -p`；用户显式传的 `projectPath` 必须本来就在，不替他建）。根目录在 `config.json` 的 `defaultSpaceDir`（`project.getDefaultSpaceDir` / `project.setDefaultSpaceDir` 读写，`src/shared/lib/default-space.ts` 只做纯计算）。**坑**：`project-config.ts` 的 `parseConfig()` 是字段白名单——新加的键只写进 `ProjectConfig` 接口和 setter 不够，没加进 `parseConfig` 就是"写得进去、读不回来"，而且不报错（2026-12-01 集成测试抓到的）。新键要三处都加：接口、`parseConfig`、`hasUserData`（否则主文件只有这个键时会被当成空配置、从 `.bak` 恢复旧的）。
 - **会话级智能体**（上游没有 switch_agent / 选 agent 的 RPC，app 在 `extensions/_host/agent-select.ts` 自己做的）：
