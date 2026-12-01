@@ -39,6 +39,7 @@ import {
 import { rowStatusOf } from "../../lib/session-list";
 import { cx } from "../../lib/classes";
 import { registerSessionMeta } from "../../lib/session-first-actions";
+import { markSessionDeleted } from "../../hooks/useRecentSessions";
 import { useClipboard } from "../chat/preview/use-clipboard";
 import { useNotificationStore } from "../../stores/use-notification-store";
 import { useSessionStore } from "../../stores/use-session-store";
@@ -182,6 +183,8 @@ export const SessionRow = memo(function SessionRow({
     setDeleteConfirm(false);
     // 只在"最近"列表里、还没登记进 sessionsByProject 的会话：先登记，deleteSession 才找得到文件
     registerSessionMeta(session);
+    // 挡掉"删文件之前跑的那次扫描"把它扫回来（见 useRecentSessions 的 deletedSessionIds）
+    markSessionDeleted(session.sessionId);
     useSessionStore.getState().deleteSession(session.sessionId);
   };
 

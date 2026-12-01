@@ -606,7 +606,10 @@ test.describe("session-first home · 打开就能聊", () => {
     await page.locator('[data-testid="sidebar-segment-automations"]').click();
     const automations = page.locator('[data-testid="sidebar-automations"]');
     await expect(automations).toBeVisible();
-    await expect(automations).toContainText(/还没有自动化|No automations|定时任务/);
+    // 空状态：有会话 → "还没有自动化"；全新 server 没有任何会话 → "先打开或开始一个会话"
+    await expect(automations).toContainText(
+      /还没有自动化|No automations|定时任务|先打开或开始一个会话|Open or start a session/,
+    );
     // 「新建」只在聊天视图里有（首页没有状态面板）
     await expect(page.locator('[data-testid="sidebar-segment-recent"]')).toBeVisible();
     await page.locator('[data-testid="sidebar-segment-recent"]').click();

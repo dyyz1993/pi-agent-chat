@@ -15,6 +15,21 @@ import { useSessionStore } from "../stores/use-session-store";
 /** 侧栏一次拉多少条（服务端上限 200；"最近"本来就是一段，不是全量索引）。 */
 export const RECENT_SESSIONS_LIMIT = 200;
 
+/**
+ * 本地刚删、服务端文件还没删掉的会话：扫描结果里先挡掉，等某次扫描不再返回它才移出集合。
+ * deleteSession 先改 store 再异步（agent.stop → session.delete），列表变化触发的扫描会跑在删文件之前，
+ * 不挡的话刚删的行立刻又被扫回来，然后要等 60 秒定时刷新才消失（CI 实测抓到）。
+ */
+const deletedSessionIds = new Set<string>();
+
+export function markSessionDeleted(sessionId: string): void {
+  deletedSessionIds.add(sessionId);
+}
+
+export function isSessionDeleted(sessionId: string): boolean {
+  return deletedSessionIds.has(sessionId);
+}
+
 interface RecentSessionsResult {
   sessions: SessionMeta[];
   statuses: Array<{ sessionId: string; status: SessionStatus }>;
@@ -40,13 +55,23 @@ export function useRecentSessions(): {
       const result = (await apiClient.call("project.scanRecentSessions", {
         limit: RECENT_SESSIONS_LIMIT,
       })) as RecentSessionsResult;
-      setSessions(result.sessions ?? []);
+      const scanned = result.sessions ?? [];
+      const visible: SessionMeta[] = [];
+      for (const session of scanned) {
+        if (deletedSessionIds.has(session.sessionId)) continue;
+        visible.push(session);
+      }
+      for (const id of [...deletedSessionIds]) {
+        if (!scanned.some((session) => session.sessionId === id)) deletedSessionIds.delete(id);
+      }
+      setSessions(visible);
       setTruncated(Boolean(result.truncated));
       const statuses = result.statuses ?? [];
       if (statuses.length > 0) {
         useSessionStore.setState((s) => {
           const next = { ...s.sessionStatusMap };
           for (const entry of statuses) {
+            if (deletedSessionIds.has(entry.sessionId)) continue;
             // 扫描结果是某一刻的快照：实时推送说它在跑就别被快照改回空闲（否则未读判定会误记一笔）
             const live = next[entry.sessionId];
             if (live === "streaming" || live === "compacting" || live === "retrying") continue;

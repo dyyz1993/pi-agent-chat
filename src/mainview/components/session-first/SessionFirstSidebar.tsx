@@ -26,6 +26,7 @@ import {
   type SidebarSegment,
 } from "../../lib/session-list";
 import { useBranchLabels } from "../../hooks/useBranchLabels";
+import { isSessionDeleted } from "../../hooks/useRecentSessions";
 import { cx } from "../../lib/classes";
 import { PanelPinButton } from "../primitives/PanelPinButton";
 import { AutomationsSegment } from "./AutomationsSegment";
@@ -110,9 +111,13 @@ export function SessionFirstSidebar({
     [defaultSpaceLabel],
   );
 
-  // 服务端最近 ∪ 已打开项目的完整列表
+  // 服务端最近 ∪ 已打开项目的完整列表（本地刚删的先挡掉，不等扫描）
   const all = useMemo(
-    () => mergeSessionLists(sessions, Object.values(sessionsByProject ?? {}).flat()),
+    () =>
+      mergeSessionLists(
+        sessions.filter((s) => !isSessionDeleted(s.sessionId)),
+        Object.values(sessionsByProject ?? {}).flat(),
+      ),
     [sessions, sessionsByProject],
   );
   const isUnread = useCallback((id: string) => unread[id] !== undefined, [unread]);
