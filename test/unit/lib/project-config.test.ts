@@ -505,3 +505,33 @@ describe("local proxy preference", () => {
     expect(raw.localProxyEnabled).toBe(false);
   });
 });
+
+describe("load() and the backup", () => {
+  it("removing the last SSH profile stays removed — the pre-delete backup must not be restored", async () => {
+    // 2026-12-02 实测：删掉唯一一台机器后再读，config.json 里已经没有"用户数据"，
+    // 老逻辑把这当成损坏、拿删之前自动留的 config.json.bak 盖回去 → 机器"复活"
+    const { upsertSshProfile, removeSshProfile, listSshProfiles } = await import(
+      "../../../src/shared/lib/project-config"
+    );
+    const created = await upsertSshProfile({ name: "box", host: "box" });
+    expect((await listSshProfiles()).map((p) => p.id)).toEqual([created.id]);
+
+    await removeSshProfile(created.id);
+    expect(await listSshProfiles()).toEqual([]);
+    expect(JSON.parse(await readFile(TEST_CONFIG_PATH, "utf-8")).sshProfiles).toEqual([]);
+  });
+
+  it("still restores from the backup when the main file is unreadable", async () => {
+    const { upsertSshProfile, listSshProfiles } = await import("../../../src/shared/lib/project-config");
+    const created = await upsertSshProfile({ name: "box", host: "box" });
+    // 再写一次（改名）：备份 = 这次写入之前的快照（里面有 "box"）；然后把主文件截断成半截 JSON
+    await upsertSshProfile({ id: created.id, name: "box2", host: "box" });
+    await writeFile(TEST_CONFIG_PATH, '{"recentProjects": [', "utf-8");
+
+    const after = await listSshProfiles();
+    expect(after.map((p) => p.id)).toEqual([created.id]);
+    expect(after[0].name).toBe("box");
+    // 损坏的主文件被备份修回来了
+    expect(JSON.parse(await readFile(TEST_CONFIG_PATH, "utf-8")).sshProfiles).toHaveLength(1);
+  });
+});

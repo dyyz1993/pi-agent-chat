@@ -292,6 +292,11 @@ async function tryReadFile(filePath: string): Promise<ProjectConfig | null> {
     const stat = statSync(filePath);
     if (stat.size < MIN_VALID_SIZE) return null;
     const raw = await readFile(filePath, "utf-8");
+    const parsed = JSON.parse(raw) as unknown;
+    // `{}` / 非对象：写了一半的残骸，和解析失败同等对待（我们自己写的永远是带全部键的对象）
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+      return null;
+    }
     return parseConfig(raw);
   } catch {
     return null;
@@ -301,8 +306,12 @@ async function tryReadFile(filePath: string): Promise<ProjectConfig | null> {
 /**
  * Load config with backup-based protection:
  * 1. Try reading the main config file
- * 2. If it fails OR the result is empty, try the backup
+ * 2. If it is unreadable / corrupt, try the backup
  * 3. Only return empty defaults if both are unavailable
+ *
+ * 主文件能解析就是真相——**哪怕里面没有用户数据**：用户删掉最后一台机器 / 最后一个项目之后的空配置
+ * 是合法状态。以前这里是"没有用户数据就回备份"，于是删掉唯一一台 SSH 机器后再读，删之前自动留的
+ * config.json.bak 把它盖了回来（2026-12-02 实测：设置里删机器 → 刷新又回来了）。
  *
  * IMPORTANT: When loading from backup, we do NOT write back to main —
  * that's the caller's responsibility (via loadAndSave).
@@ -310,14 +319,14 @@ async function tryReadFile(filePath: string): Promise<ProjectConfig | null> {
 async function load(): Promise<ProjectConfig> {
   // Step 1: Try main config
   const mainConfig = await tryReadFile(CONFIG_PATH);
-  if (mainConfig && hasUserData(mainConfig)) {
+  if (mainConfig) {
     return mainConfig;
   }
 
-  // Step 2: Main is empty or corrupted — try backup
+  // Step 2: Main is missing / truncated / corrupt — try backup
   const backupConfig = await tryReadFile(BACKUP_PATH);
   if (backupConfig && hasUserData(backupConfig)) {
-    log.warn("Main config empty/corrupted, restored from backup");
+    log.warn("Main config unreadable/corrupted, restored from backup");
     // Restore: copy backup to main so subsequent reads work
     try {
       await copyFile(BACKUP_PATH, CONFIG_PATH);
@@ -328,12 +337,7 @@ async function load(): Promise<ProjectConfig> {
     return backupConfig;
   }
 
-  // Step 3: Both available but main was empty — that's a legitimate new state
-  if (mainConfig) {
-    return mainConfig;
-  }
-
-  // Step 4: Neither file exists — first run or both truly gone
+  // Step 3: Neither file readable — first run or both truly gone
   log.info("No config or backup found, starting fresh");
   return emptyConfig();
 }

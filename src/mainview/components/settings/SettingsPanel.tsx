@@ -12,11 +12,14 @@ import {
   Activity,
   AlertTriangle,
   Bell,
+  Boxes,
   Brain,
   CheckCircle2,
   FolderOpen,
+  MessageSquareText,
   Network,
   RotateCcw,
+  Server,
   SlidersHorizontal,
   Target,
   Trophy,
@@ -50,6 +53,11 @@ import {
 } from "../../lib/proxy";
 import { createLogger } from "../../../shared/lib/logger";
 import { useAsyncGuard } from "../../hooks/use-async-guard";
+import type { SettingsTabId } from "./settings-tabs";
+import { MachinesSection } from "./sections/MachinesSection";
+import { DefaultSpaceRow } from "./sections/DefaultSpaceRow";
+import { ResourcesSection } from "./sections/ResourcesSection";
+import { ExternalAgentsSection } from "./sections/ExternalAgentsSection";
 
 const log = createLogger("settings");
 
@@ -101,14 +109,6 @@ const MAX_DELAY_OPTIONS = [
   { value: 3600000, label: "60min" },
 ];
 
-type SettingsTabId =
-  | "display"
-  | "retry"
-  | "notifications"
-  | "models"
-  | "network"
-  | "usage"
-  | "project";
 type SettingsGroupId = "conversation" | "agent" | "connection" | "workspace";
 
 const SETTINGS_TABS: Array<{
@@ -122,6 +122,9 @@ const SETTINGS_TABS: Array<{
   { id: "models", icon: Brain, label: "模型" },
   { id: "usage", icon: Trophy, label: "战绩" },
   { id: "project", icon: FolderOpen, label: "项目" },
+  { id: "machines", icon: Server, label: "机器" },
+  { id: "resources", icon: Boxes, label: "扩展与资源" },
+  { id: "external", icon: MessageSquareText, label: "外部 Agent" },
   { id: "network", icon: Network, label: "网络" },
 ];
 
@@ -133,8 +136,8 @@ const SETTINGS_GROUPS: Array<{
 }> = [
   { id: "conversation", icon: SlidersHorizontal, label: "对话", items: ["display", "retry"] },
   { id: "agent", icon: Brain, label: "Agent", items: ["models", "usage", "notifications"] },
-  { id: "workspace", icon: FolderOpen, label: "工作区", items: ["project"] },
-  { id: "connection", icon: Network, label: "连接", items: ["network"] },
+  { id: "workspace", icon: FolderOpen, label: "工作区", items: ["project", "machines", "resources"] },
+  { id: "connection", icon: Network, label: "连接", items: ["network", "external"] },
 ];
 
 function getSettingsTab(tabId: SettingsTabId) {
@@ -560,6 +563,15 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
         </div>
         <ToggleSwitch checked={presenceSuppress} onChange={togglePresenceSuppress} />
       </label>
+      <div
+        className="rounded-lg border border-border-secondary bg-surface-dim px-3 py-2 text-[11px] leading-4 text-text-tertiary dark:bg-surface-dim/40"
+        data-testid="settings-push-channel-note"
+      >
+        {t(
+          "pushChannelNote",
+          "推送经 Drel 送达（Bark 兼容接口，旧的 Bark 渠道已由它替代）。部署时要配 DREL_KEY 和 PUBLIC_PI_CHAT_URL 才会真的推，没配时上面的开关只是偏好。",
+        )}
+      </div>
     </SettingsSection>
   );
 
@@ -698,6 +710,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           </Button>
         </div>
       </div>
+
+      <DefaultSpaceRow />
     </SettingsSection>
   );
 
@@ -813,6 +827,21 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     ),
     usage: usageContent,
     project: projectContent,
+    machines: (
+      <SettingsSection title={t("machinesTitle", "机器")}>
+        <MachinesSection />
+      </SettingsSection>
+    ),
+    resources: (
+      <SettingsSection title={t("resourcesTitle", "扩展与资源")}>
+        <ResourcesSection onSwitchTab={setActiveTab} onClose={onClose} />
+      </SettingsSection>
+    ),
+    external: (
+      <SettingsSection title={t("externalTitle", "外部 Agent")}>
+        <ExternalAgentsSection />
+      </SettingsSection>
+    ),
   };
   const activeGroup =
     SETTINGS_GROUPS.find((group) => group.items.includes(activeTab)) ?? SETTINGS_GROUPS[0];
@@ -850,6 +879,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 <button
                   key={tab.id}
                   type="button"
+                  data-testid={`settings-mobile-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
                   className={`flex min-h-[44px] min-w-[92px] items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
                     selected
@@ -874,6 +904,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 <button
                   key={group.id}
                   type="button"
+                  data-testid={`settings-group-${group.id}`}
                   aria-current={selected ? "page" : undefined}
                   onClick={() => setActiveTab(group.items[0])}
                   className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-center transition-colors ${
@@ -905,6 +936,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                   <button
                     key={tab.id}
                     type="button"
+                    data-testid={`settings-tab-${tab.id}`}
                     aria-current={selected ? "page" : undefined}
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex min-h-[40px] items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
