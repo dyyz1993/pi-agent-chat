@@ -11,6 +11,7 @@ import type { SessionMeta, SessionStatus } from "../../shared/modules/project";
 import { apiClient } from "../lib/api-client";
 import { ensureHomeDirLoaded } from "../lib/home-dir";
 import { useSessionStore } from "../stores/use-session-store";
+import { onSessionStatusChanged } from "../stores/session-subscriptions";
 
 /** 侧栏一次拉多少条（服务端上限 200；"最近"本来就是一段，不是全量索引）。 */
 export const RECENT_SESSIONS_LIMIT = 200;
@@ -124,25 +125,21 @@ export function useRecentSessions(): {
   }, [refresh]);
 
   // 别处（CLI / MCP / 另一个浏览器）起的新会话：server 会推 agent.session_status_changed，
-  // 收到就（去抖后）重拉一次——不然要等 60 秒定时或窗口聚焦才出现在"最近"里
+  // 收到就（去抖后）重拉一次——不然要等 60 秒定时或窗口聚焦才出现在"最近"里。
+  // 走 onSessionStatusChanged 旁听、不自己 subscribe：rpc-core 对同一事件是"替换处理器"，
+  // 自己订会把 setupProjectStatusSubscription 那份顶掉（状态推送全断、未读点不亮；2026-12-01 CI 抓到）。
   useEffect(() => {
-    let subId: string | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    void apiClient
-      .subscribe("agent.session_status_changed", () => {
-        if (timer) return;
-        timer = setTimeout(() => {
-          timer = null;
-          void refresh();
-        }, 400);
-      })
-      .then((id) => {
-        subId = id;
-      })
-      .catch(() => {});
+    const stop = onSessionStatusChanged(() => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, 400);
+    });
     return () => {
       if (timer) clearTimeout(timer);
-      if (subId) apiClient.unsubscribe(subId);
+      stop();
     };
   }, [refresh]);
 

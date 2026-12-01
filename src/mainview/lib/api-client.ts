@@ -192,6 +192,11 @@ class APIClientImpl {
   private _connectionStatus: "connected" | "disconnected" = "connected";
   private _connectionListeners: Set<(status: "connected" | "disconnected") => void> = new Set();
   private _pendingDisconnectRejects = new Set<(error: Error) => void>();
+  /**
+   * 已订阅的 eventType:filter → subscriptionId。rpc-core 对同一 key 的 subscribe 是"替换处理器"而不是追加，
+   * 两个模块各订一次同一事件，后一个会把前一个顶掉、unsubscribe 还会把订阅一起拆掉——撞了就在这里喊一声。
+   */
+  private _subscriptionKeys = new Map<string, string>();
   private _reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private _reconnectAttempts: number = 0;
   private _maxReconnectAttempts: number = 10;
@@ -563,7 +568,17 @@ class APIClientImpl {
       handler(payload, metadata);
     };
     if (!this.client) throw new Error("Client not initialized");
-    return this.client.subscribe(eventType, wrappedHandler, filter);
+    const key = `${String(eventType)}:${JSON.stringify(filter ?? {})}`;
+    const previous = this._subscriptionKeys.get(key);
+    if (previous) {
+      log.warn("duplicate event subscription replaces the previous handler", {
+        eventType: String(eventType),
+        previousSubscriptionId: previous,
+      });
+    }
+    const subscriptionId = await this.client.subscribe(eventType, wrappedHandler, filter);
+    this._subscriptionKeys.set(key, subscriptionId);
+    return subscriptionId;
   }
 
   private _debugEnabled = true;
@@ -591,6 +606,9 @@ class APIClientImpl {
   }
 
   unsubscribe(subscriptionId: string): void {
+    for (const [key, id] of this._subscriptionKeys) {
+      if (id === subscriptionId) this._subscriptionKeys.delete(key);
+    }
     this.client?.unsubscribe(subscriptionId);
   }
 

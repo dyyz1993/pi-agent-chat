@@ -1236,6 +1236,24 @@ let projectStatusSubPending = false;
 let sshConnectionSubPending = false;
 let sessionRenamedSubPending = false;
 
+/**
+ * 状态推送的旁听者（首页"最近"列表拿它当刷新信号）。
+ * rpc-core 对同一 eventType + filter 的 subscribe 是"替换处理器"而不是追加：各自 subscribe 会把
+ * setupProjectStatusSubscription 的处理器顶掉，unsubscribe 时还会把共享的那条订阅一起拆掉
+ * （2026-12-01 CI 抓到：未读点不亮、TabBar 状态不再动）。所以状态推送只保留这一个订阅，
+ * 别的模块用 onSessionStatusChanged 旁听，返回的函数用来退出旁听。
+ */
+type SessionStatusPayload = { sessionId: string; projectPath: string; status: string };
+const sessionStatusListeners = new Set<(payload: SessionStatusPayload) => void>();
+
+export function onSessionStatusChanged(listener: (payload: SessionStatusPayload) => void): () => void {
+  sessionStatusListeners.add(listener);
+  setupProjectStatusSubscription();
+  return () => {
+    sessionStatusListeners.delete(listener);
+  };
+}
+
 export function setupSessionRenamedSubscription(): void {
   if (sessionRenamedSubId || sessionRenamedSubPending) return;
   sessionRenamedSubPending = true;
@@ -1308,6 +1326,13 @@ export function setupProjectStatusSubscription(): void {
             useSessionStore.setState({
               sessionsByProject: { ...s.sessionsByProject, [payload.projectPath]: updated },
             });
+          }
+        }
+        for (const listener of [...sessionStatusListeners]) {
+          try {
+            listener(payload);
+          } catch (err) {
+            useAppStore.getState().addLog(`[sub] status listener failed: ${String(err)}`);
           }
         }
       },
