@@ -440,6 +440,8 @@ export function shouldShiftAnchor(input: {
 /** 一行在轮容器模式下的显示决定（纯函数，单测在 test/unit/components/MessageListView-turns.test.ts）。 */
 export interface TurnRowDecision {
   turnId: string;
+  /** user / assistant（轮里的助手卡不画自己的头，头在 TurnHeader 上） */
+  role: "user" | "assistant";
   /** 整行不渲染（更早的轮折叠着 / 中间消息折在「过程」里） */
   hideRow: boolean;
   /** 这一行的上面画轮头部；null = 不画 */
@@ -456,6 +458,7 @@ export interface TurnRowDecision {
 const EMPTY_INDEX_SET: ReadonlySet<number> = new Set();
 
 const EMPTY_INDEXES: number[] = [];
+const EMPTY_IDS: string[] = [];
 
 export function decideTurnRow(input: {
   info: MessageTurnInfo;
@@ -469,16 +472,29 @@ export function decideTurnRow(input: {
   if (info.role === "standalone") return null;
   const older = isOlderTurn(info, turnCount);
   if (older && !olderTurnsOpen) {
-    return { turnId: info.turnId ?? "", hideRow: true, header: null, hiddenBlockIndexes: EMPTY_INDEX_SET };
+    return {
+      turnId: info.turnId ?? "",
+      role: info.role,
+      hideRow: true,
+      header: null,
+      hiddenBlockIndexes: EMPTY_INDEX_SET,
+    };
   }
   if (info.role === "user") {
-    return { turnId: info.turnId ?? "", hideRow: false, header: null, hiddenBlockIndexes: EMPTY_INDEX_SET };
+    return {
+      turnId: info.turnId ?? "",
+      role: "user",
+      hideRow: false,
+      header: null,
+      hiddenBlockIndexes: EMPTY_INDEX_SET,
+    };
   }
   const stepCount = turn?.stepCount ?? 0;
   const toolCount = turn?.toolCount ?? 0;
   if (info.isIntermediate) {
     return {
       turnId: info.turnId ?? "",
+      role: "assistant",
       hideRow: !processExpanded && !info.forceVisible,
       // 「过程」展开时头部跟到第一条中间消息上面；收起时头部在最终一条上
       header:
@@ -491,6 +507,7 @@ export function decideTurnRow(input: {
   const singleAssistant = (turn?.assistantMessageIds.length ?? 1) <= 1;
   return {
     turnId: info.turnId ?? "",
+    role: "assistant",
     hideRow: false,
     header:
       !processExpanded || singleAssistant
@@ -655,11 +672,14 @@ export const MessageListView = memo(function MessageListView({
     () => (pendingMethodsSignature ? pendingMethodsSignature.split(",") : []),
     [pendingMethodsSignature],
   );
+  const messageById = useMemo(
+    () => new Map(processedMessages.map((item) => [item.msg.id, item.msg] as const)),
+    [processedMessages],
+  );
   // 每一轮的状态标签（只有最后一轮会"在跑 / 等你处理"）
   const turnStatusById = useMemo(() => {
     const map = new Map<string, TurnStatus>();
     if (!turnGrouping) return map;
-    const messageById = new Map(processedMessages.map((item) => [item.msg.id, item.msg] as const));
     turnGrouping.turns.forEach((turn, index) => {
       const finalId = turn.assistantMessageIds[turn.assistantMessageIds.length - 1];
       map.set(
@@ -673,7 +693,7 @@ export const MessageListView = memo(function MessageListView({
       );
     });
     return map;
-  }, [turnGrouping, processedMessages, sessionStatus, pendingMethods]);
+  }, [turnGrouping, messageById, sessionStatus, pendingMethods]);
 
   // 侧栏 / 别的入口要定位到被折掉的消息：先把那一轮展开（更早的轮打开、过程展开），渲染后再通知对方去滚动
   useEffect(() => {
@@ -843,7 +863,14 @@ export const MessageListView = memo(function MessageListView({
           if (item.hide) return <div key={item.msg.id} style={{ height: 0 }} />;
           const meta = cardMeta.get(item.msg.id);
           const decision = decisions.size > 0 ? decisions.get(item.msg.id) : null;
+          const turnIdOfRow = decision?.turnId;
           if (decision?.hideRow) return <div key={item.msg.id} style={{ height: 0 }} />;
+          // 轮头部上的时间 / 模型 = 这一轮最终一条助手消息的（助手卡在轮容器模式下不画自己的头）
+          const turnIds = turnIdOfRow
+            ? (turnById.get(turnIdOfRow)?.assistantMessageIds ?? EMPTY_IDS)
+            : EMPTY_IDS;
+          const finalMsg = turnIds.length > 0 ? messageById.get(turnIds[turnIds.length - 1]) : undefined;
+          const assistantInTurn = decision?.role === "assistant";
           return (
             <div
               key={item.msg.id}
@@ -860,8 +887,10 @@ export const MessageListView = memo(function MessageListView({
                   onToggleProcess={() =>
                     useTurnContainerStore
                       .getState()
-                      .toggleProcess(activeSessionId ?? "", decision.turnId)
+                      .toggleProcess(activeSessionId ?? "", turnIdOfRow ?? "")
                   }
+                  timestamp={finalMsg?.timestamp}
+                  model={finalMsg?.model}
                 />
               )}
               <MessageCard
@@ -870,6 +899,7 @@ export const MessageListView = memo(function MessageListView({
                 prevBarColor={meta?.prevBarColor}
                 mergedResultData={item.mergedResultData}
                 hiddenBlockIndexes={decision?.hiddenBlockIndexes}
+                chrome={assistantInTurn ? "body" : "full"}
               />
             </div>
           );
