@@ -102,6 +102,18 @@ async function until(pred: () => boolean, label: string, ms = 60_000): Promise<v
   throw new Error(`timeout: ${label}`);
 }
 
+/** 轮询直到 mock 模型收到的请求里出现这段文字（慢机上 settled 事件和请求落账有先后差）。 */
+function promptSeenIn(texts: string[][]): boolean {
+  return texts.some((request) => request.some((t) => t.includes(AGENT_PROMPT)));
+}
+async function untilPromptSeen(
+  requests: () => string[][],
+  label: string,
+  ms = 90_000,
+): Promise<void> {
+  await until(() => promptSeenIn(requests()), label, ms);
+}
+
 const AGENT_PROMPT = "You are REVIEWER-AGENT-7f3a. Only review, never edit.";
 
 interface CreatedSession {
@@ -111,6 +123,7 @@ interface CreatedSession {
 }
 
 describe("session-first P0 · default space + session agent (real CLI + mock model)", () => {
+  // CI 全量跑时这个文件被拖到 30s+（冷起 CLI + 慢 runner），给足余量
   let server: TestServerResult;
   let mock: MockModel;
   let client: Client;
@@ -172,8 +185,6 @@ describe("session-first P0 · default space + session agent (real CLI + mock mod
   const lastNameSelected = (sessionId: string) =>
     (selectedEntries(sessionId).at(-1)?.data as { name?: string } | undefined)?.name;
   const requestsSince = (from: number) => mock.requests.slice(from);
-  const promptSeenIn = (texts: string[][]) =>
-    texts.some((request) => request.some((t) => t.includes(AGENT_PROMPT)));
 
   const createDefaultSession = () => client.result<CreatedSession>("session.create", {});
   const startSession = (created: CreatedSession, extra: Record<string, unknown> = {}) =>
@@ -197,6 +208,8 @@ describe("session-first P0 · default space + session agent (real CLI + mock mod
       agentConfig?: { tools?: string[] };
       timestamp: string;
     } | null>("agent.getLatestAgentChange", { sessionId });
+  const promptSeenIn = (texts: string[][]) =>
+    texts.some((request) => request.some((t) => t.includes(AGENT_PROMPT)));
 
   it("session.create without projectPath lands in the default space (date folder)", async () => {
     const created = await createDefaultSession();
@@ -237,7 +250,7 @@ describe("session-first P0 · default space + session agent (real CLI + mock mod
     // 真的生效：模型这轮请求的系统提示里就是该智能体的提示
     await client.result("agent.send", { sessionId: sid, content: "hello" });
     await until(() => client.eventCount(sid, "agent_settled") >= 1, "first run settled");
-    expect(promptSeenIn(requestsSince(0))).toBe(true);
+    await untilPromptSeen(() => requestsSince(0), "reviewer prompt reached the model");
     expect(selectedEntries(sid).length).toBeGreaterThanOrEqual(1);
     expect(lastNameSelected(sid)).toBe("reviewer");
 
@@ -249,7 +262,10 @@ describe("session-first P0 · default space + session agent (real CLI + mock mod
     const before = mock.requests.length;
     await client.result("agent.send", { sessionId: sid, content: "again" });
     await until(() => client.eventCount(sid, "agent_settled") >= 2, "second run settled");
-    expect(promptSeenIn(requestsSince(before))).toBe(true);
+    await untilPromptSeen(
+      () => requestsSince(before),
+      "reviewer prompt reached the model after reopen",
+    );
   });
 
   it("agent.switchAgent back to the default agent restores tools and drops the prompt", async () => {
@@ -273,6 +289,8 @@ describe("session-first P0 · default space + session agent (real CLI + mock mod
     const before = mock.requests.length;
     await client.result("agent.send", { sessionId: sid, content: "plain" });
     await until(() => client.eventCount(sid, "agent_settled") >= 1, "run settled");
+    // 回默认：给模型侧一点余量（这轮请求可能晚于 settled 落账），再断言提示没出现
+    await sleep(1_000);
     expect(promptSeenIn(requestsSince(before))).toBe(false);
     expect(lastNameSelected(sid)).toBe("build");
   });
