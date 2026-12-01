@@ -51,6 +51,9 @@ function App() {
   const activeSessionId = useSessionStore((s) => s.activeSessionId);
   const homeActive = useHomeStore((s) => s.active);
   const routerRef = useRef<SessionRouter | null>(null);
+  // subscribe 回调是注册时闭包，读不到最新的 restoring state——用 ref 同步
+  const restoringRef = useRef(restoring);
+  restoringRef.current = restoring;
   // 首页：没有任何项目 tab，或用户按了「+」在看新会话的输入框
   const showHome = homeActive || projectTabs.length === 0;
 
@@ -193,9 +196,12 @@ function App() {
     };
   }, [tHome]);
 
-  // 任何会话被激活 → 离开首页
+  // 任何会话被激活 → 离开首页。restore 期间不算（那时选中的是"恢复出来的会话"，不是
+  // 用户按「+」之后的动作；restore 完成后用户点「+」回首页，这之前 activeSessionId 不变，
+  // 这条订阅不会误伤）。
   useEffect(() => {
     return useSessionStore.subscribe((state, prev) => {
+      if (restoringRef.current) return;
       if (state.activeSessionId && state.activeSessionId !== prev.activeSessionId) {
         useHomeStore.getState().closeHome();
       }
