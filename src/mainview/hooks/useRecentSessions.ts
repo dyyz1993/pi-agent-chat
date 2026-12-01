@@ -9,13 +9,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMeta, SessionStatus } from "../../shared/modules/project";
 import { apiClient } from "../lib/api-client";
-import { setHomeDir } from "../lib/relative-time";
+import { ensureHomeDirLoaded } from "../lib/home-dir";
 import { useSessionStore } from "../stores/use-session-store";
 
-export const RECENT_SESSIONS_LIMIT = 50;
-
-/** 家目录只问一次 server（每次刷新都问就是白费一次 RPC）。 */
-let homeDirRequested = false;
+/** 侧栏一次拉多少条（服务端上限 200；"最近"本来就是一段，不是全量索引）。 */
+export const RECENT_SESSIONS_LIMIT = 200;
 
 interface RecentSessionsResult {
   sessions: SessionMeta[];
@@ -38,14 +36,7 @@ export function useRecentSessions(): {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      // 家目录只拉一次（shortenPath 在 renderer 没有 process.env，得由 server 给）
-      if (!homeDirRequested) {
-        homeDirRequested = true;
-        void apiClient
-          .call("project.getHomeDir", {})
-          .then((r) => setHomeDir((r as { dir: string }).dir))
-          .catch(() => {});
-      }
+      ensureHomeDirLoaded();
       const result = (await apiClient.call("project.scanRecentSessions", {
         limit: RECENT_SESSIONS_LIMIT,
       })) as RecentSessionsResult;
@@ -55,7 +46,12 @@ export function useRecentSessions(): {
       if (statuses.length > 0) {
         useSessionStore.setState((s) => {
           const next = { ...s.sessionStatusMap };
-          for (const entry of statuses) next[entry.sessionId] = entry.status;
+          for (const entry of statuses) {
+            // 扫描结果是某一刻的快照：实时推送说它在跑就别被快照改回空闲（否则未读判定会误记一笔）
+            const live = next[entry.sessionId];
+            if (live === "streaming" || live === "compacting" || live === "retrying") continue;
+            next[entry.sessionId] = entry.status;
+          }
           return { sessionStatusMap: next };
         });
       }
@@ -98,56 +94,31 @@ export function useRecentSessions(): {
     };
   }, [refresh]);
 
+  // 别处（CLI / MCP / 另一个浏览器）起的新会话：server 会推 agent.session_status_changed，
+  // 收到就（去抖后）重拉一次——不然要等 60 秒定时或窗口聚焦才出现在"最近"里
+  useEffect(() => {
+    let subId: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    void apiClient
+      .subscribe("agent.session_status_changed", () => {
+        if (timer) return;
+        timer = setTimeout(() => {
+          timer = null;
+          void refresh();
+        }, 400);
+      })
+      .then((id) => {
+        subId = id;
+      })
+      .catch(() => {});
+    return () => {
+      if (timer) clearTimeout(timer);
+      if (subId) apiClient.unsubscribe(subId);
+    };
+  }, [refresh]);
+
   return useMemo(
     () => ({ sessions, loading, truncated, refresh }),
     [sessions, loading, truncated, refresh],
   );
-}
-
-export type RecentSegment = "recent" | "groups" | "filters";
-
-/** 侧栏分段：最近（按时间）/ 分组（按项目）/ 筛选（运行中 · 置顶 · 今天）。 */
-export function filterRecentSessions(
-  sessions: SessionMeta[],
-  statuses: Record<string, SessionStatus>,
-  segment: RecentSegment,
-  filter: "all" | "running" | "pinned" | "today",
-  now: number,
-): SessionMeta[] {
-  if (segment === "filters") {
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-    switch (filter) {
-      case "running":
-        return sessions.filter((s) => {
-          const st = statuses[s.sessionId] ?? s.status;
-          return (
-            st === "streaming" || st === "compacting" || st === "permission" || st === "retrying"
-          );
-        });
-      case "pinned":
-        return sessions.filter((s) => s.pinned);
-      case "today":
-        return sessions.filter((s) => s.updatedAt >= startOfToday.getTime());
-      default:
-        return sessions;
-    }
-  }
-  return sessions;
-}
-
-/** 分组段：按项目目录分组，组按组内最新会话排序。 */
-export function groupRecentSessions(
-  sessions: SessionMeta[],
-  labelFor: (projectPath: string) => string,
-): Array<{ projectPath: string; label: string; sessions: SessionMeta[] }> {
-  const map = new Map<string, SessionMeta[]>();
-  for (const session of sessions) {
-    const list = map.get(session.projectPath);
-    if (list) list.push(session);
-    else map.set(session.projectPath, [session]);
-  }
-  return [...map.entries()]
-    .map(([projectPath, list]) => ({ projectPath, label: labelFor(projectPath), sessions: list }))
-    .sort((a, b) => (b.sessions[0]?.updatedAt ?? 0) - (a.sessions[0]?.updatedAt ?? 0));
 }

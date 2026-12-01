@@ -120,13 +120,20 @@ export async function openSessionByMeta(
   session: SessionMeta,
   defaultSpaceLabel?: DefaultSpaceLabel,
 ): Promise<void> {
-  openProjectTab(
-    session.projectPath,
-    tabNameForProjectPath(session.projectPath, defaultSpaceLabel),
-  );
+  const state = useSessionStore.getState();
+  const tab = state.projectTabs.find((t) => t.path === session.projectPath);
+  // 它所在项目的 tab 已经是当前 tab：只换会话（不重跑 setActiveProject，省掉一次列表 / git 刷新）
+  if (!tab || state.activeProjectId !== tab.id) {
+    openProjectTab(
+      session.projectPath,
+      tabNameForProjectPath(session.projectPath, defaultSpaceLabel),
+    );
+  }
   if (!useSessionStore.getState().sessionsByProject[session.projectPath]) {
     await useSessionStore.getState().loadSessionsForProject(session.projectPath);
   }
+  // "最近"列表里带来的 meta 先登记，setActiveSession 的 ensureSession 才找得到它
+  registerSessionMeta(session);
   useHomeStore.getState().closeHome();
   useSessionStore.getState().setActiveSession(session.sessionId, true);
 }

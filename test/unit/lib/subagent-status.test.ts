@@ -1,11 +1,11 @@
+/** 子任务行的状态 / 排序 / 激活判定（lib/subagent-status.ts，从老 SessionSidebar 搬出来的纯函数）。 */
 import { describe, expect, it } from "vitest";
 import {
-  getWorkspaceBadgeName,
+  formatDuration,
   getSubagentSidebarStatus,
+  isSubagentSidebarItemActive,
   sortSubagentsForSidebar,
-  WORKSPACE_BADGE_CLASS,
-  WORKSPACE_BADGE_LABEL_CLASS,
-} from "../../../src/mainview/components/session-sidebar/SessionSidebar";
+} from "../../../src/mainview/lib/subagent-status";
 import type { SubagentSessionInfo } from "../../../src/mainview/types";
 
 function makeSub(overrides: Partial<SubagentSessionInfo> = {}): SubagentSessionInfo {
@@ -68,24 +68,44 @@ describe("sortSubagentsForSidebar", () => {
 
     expect(sorted.map((sub) => sub.sessionId)).toEqual(["newer", "older"]);
   });
+
+  it("handles undefined input", () => {
+    expect(sortSubagentsForSidebar(undefined)).toEqual([]);
+  });
 });
 
-describe("WorkspaceBadge compact layout contract", () => {
-  it("uses branch name for non-main worktrees", () => {
+describe("isSubagentSidebarItemActive", () => {
+  it("matches either the active subsession or the active session", () => {
     expect(
-      getWorkspaceBadgeName({
-        path: "/tmp/project/.worktrees/verify-delegate-readonly-v2",
-        branch: "verify-delegate-readonly-v2",
-        isMain: false,
+      isSubagentSidebarItemActive({
+        activeSessionId: "p",
+        activeSubsessionId: "s",
+        subSessionId: "s",
       }),
-    ).toBe("verify-delegate-readonly-v2");
+    ).toBe(true);
+    expect(
+      isSubagentSidebarItemActive({
+        activeSessionId: "s",
+        activeSubsessionId: null,
+        subSessionId: "s",
+      }),
+    ).toBe(true);
+    expect(
+      isSubagentSidebarItemActive({
+        activeSessionId: "p",
+        activeSubsessionId: null,
+        subSessionId: "s",
+      }),
+    ).toBe(false);
   });
+});
 
-  it("keeps the branch badge single-line and truncatable in narrow sidebars", () => {
-    expect(WORKSPACE_BADGE_CLASS).toContain("whitespace-nowrap");
-    expect(WORKSPACE_BADGE_CLASS).toContain("overflow-hidden");
-    expect(WORKSPACE_BADGE_CLASS).toContain("max-w-");
-    expect(WORKSPACE_BADGE_CLASS).toContain("min-w-");
-    expect(WORKSPACE_BADGE_LABEL_CLASS).toContain("truncate");
+describe("formatDuration", () => {
+  it("formats ms / s / m", () => {
+    expect(formatDuration(0, 400)).toBe("400ms");
+    expect(formatDuration(0, 12_000)).toBe("12s");
+    expect(formatDuration(0, 125_000)).toBe("2m5s");
+    expect(formatDuration(0, 120_000)).toBe("2m");
+    expect(formatDuration(10, 0)).toBe("0s");
   });
 });

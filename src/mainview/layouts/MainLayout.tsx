@@ -3,7 +3,9 @@ import { useLayoutStore } from "./use-layout-store";
 import type { Breakpoint } from "./types";
 import { TabBar } from "../components/tab-bar/TabBar";
 import { ChatPanel } from "../components/chat/ChatPanel";
-import { LeftSidebar } from "../components/left-sidebar/LeftSidebar";
+import { SessionFirstSidebar } from "../components/session-first/SessionFirstSidebar";
+import { SessionRail } from "../components/session-first/SessionRail";
+import { SidebarBottomControls } from "../components/left-sidebar/SidebarBottomControls";
 import { RightSidebar } from "../components/right-sidebar/RightSidebar";
 import { DiffOverlay } from "../components/diff/DiffOverlay";
 import { CodeExpandOverlay } from "../components/chat/primitives/CodeExpandOverlay";
@@ -11,6 +13,9 @@ import { MarkdownExpandOverlay } from "../components/chat/MarkdownExpandOverlay"
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { useGitStore } from "../stores/use-git-store";
 import { useChatOverlayStore } from "../stores/use-chat-overlay-store";
+import { useUnreadStore } from "../stores/use-unread-store";
+import { useStatusStore } from "../stores/use-status-store";
+import { useRecentSessions } from "../hooks/useRecentSessions";
 
 interface MainLayoutProps {
   onAddProject: () => void;
@@ -18,6 +23,13 @@ interface MainLayoutProps {
 
 export function MainLayout({ onAddProject }: MainLayoutProps) {
   const breakpoint = useLayoutStore((s) => s.breakpoint);
+  // 跨项目"最近"：侧栏和折叠后的图标栏共用这一份数据
+  const {
+    sessions: recentSessions,
+    loading: recentLoading,
+    truncated: recentTruncated,
+  } = useRecentSessions();
+  const isUnread = useUnreadStore((s) => s.isUnread);
   const setBreakpoint = useLayoutStore((s) => s.setBreakpoint);
   const contentWidth = useLayoutStore((s) => s.contentWidth);
   const setContentWidth = useLayoutStore((s) => s.setContentWidth);
@@ -156,14 +168,26 @@ export function MainLayout({ onAddProject }: MainLayoutProps) {
           />
         )}
 
-        {/* ---- COL 1: Left Sidebar ---- */}
+        {/* ---- COL 1: 会话优先侧栏（折叠成 56px 图标栏；手机上是抽屉） ---- */}
+        {sessionPanel !== "hidden" && sessionCollapsed && !isMobile && (
+          <SessionRail sessions={recentSessions} unread={isUnread} />
+        )}
         {sessionPanel !== "hidden" &&
           !sessionCollapsed &&
           (!isMobile || sessionPanel === "visible") && (
-            <LeftSidebar
-              width={isMobile ? Math.min(360, Math.round(contentWidth * 0.85)) : sessionWidth}
+            <SessionFirstSidebar
+              width={isMobile ? Math.min(320, Math.round(contentWidth * 0.85)) : sessionWidth}
               overlay={sessionPanel === "visible"}
               className={isMobile ? "animate-in slide-in-from-left duration-200" : undefined}
+              sessions={recentSessions}
+              loading={recentLoading}
+              truncated={recentTruncated}
+              bottomSlot={<SidebarBottomControls />}
+              onCreateAutomation={() => {
+                // 新建自动化仍在状态面板的 Loop 段：把它展开、把面板打开
+                useStatusStore.getState().expandSection("loop");
+                useLayoutStore.getState().openStatusPanel("status");
+              }}
             />
           )}
 
@@ -214,14 +238,10 @@ export function MainLayout({ onAddProject }: MainLayoutProps) {
         {statusPanel !== "hidden" && (!isMobile || statusPanel === "visible") && (
           <RightSidebar
             width={
-              isMobile || isTablet
-                ? Math.min(360, Math.round(contentWidth * 0.85))
-                : statusWidth
+              isMobile || isTablet ? Math.min(360, Math.round(contentWidth * 0.85)) : statusWidth
             }
             overlay={statusPanel === "visible"}
-            className={
-              isMobile ? "animate-in slide-in-from-right duration-200" : undefined
-            }
+            className={isMobile ? "animate-in slide-in-from-right duration-200" : undefined}
           />
         )}
       </div>

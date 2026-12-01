@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { apiClient } from "../lib/api-client";
 import { createLogger } from "../../shared/lib/logger";
+import { getHomeDir } from "../lib/home-dir";
 import { useSessionStore } from "./use-session-store";
 import { useNotificationStore } from "./use-notification-store";
 import { getEffectiveSessionId } from "../lib/effective-session";
@@ -96,7 +97,7 @@ export interface MCPServerInfo {
 }
 
 export function derivePluginScope(filePath: string): PluginScope {
-  const home = typeof process !== "undefined" && process.env?.HOME ? process.env.HOME : "";
+  const home = getHomeDir();
   if (!home) return "project";
   const globalPatterns = [
     `${home}/.agents`,
@@ -109,7 +110,7 @@ export function derivePluginScope(filePath: string): PluginScope {
 }
 
 export function deriveSkillScope(filePath: string): SkillScope {
-  const home = typeof process !== "undefined" && process.env?.HOME ? process.env.HOME : "";
+  const home = getHomeDir();
   if (!home) return "project";
   const globalPatterns = [
     `${home}/.agents/skills`,

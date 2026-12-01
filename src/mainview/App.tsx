@@ -25,6 +25,8 @@ import { createStartupTrace } from "./lib/startup-monitor";
 import { runRestoreFlow } from "./lib/restore-flow";
 import { createSessionRouter, type SessionRouter } from "./lib/session-route";
 import { openSessionById } from "./lib/session-first-actions";
+import { ensureHomeDirLoaded } from "./lib/home-dir";
+import { setupUnreadTracking } from "./stores/use-unread-store";
 import { useHomeStore } from "./stores/use-home-store";
 import { HomeLayout } from "./components/home/HomeLayout";
 import { SettingsPanel } from "./components/settings/SettingsPanel";
@@ -117,6 +119,7 @@ function App() {
     if (!hasToken) return;
 
     let cancelled = false;
+    let stopUnreadTracking: (() => void) | null = null;
 
     const doInit = async () => {
       if (cancelled) return;
@@ -125,12 +128,19 @@ function App() {
         setupProjectStatusSubscription(),
         setupSessionRenamedSubscription(),
       ]);
+      if (cancelled) return;
+      // 连上就问一次家目录（侧栏把路径缩成 ~/…、技能/插件的 global/project 归属都要它）
+      ensureHomeDirLoaded();
+      // 未读：按会话状态迁移记账（随连接生命周期装一次）
+      stopUnreadTracking = setupUnreadTracking();
     };
 
     doInit();
 
     return () => {
       cancelled = true;
+      stopUnreadTracking?.();
+      stopUnreadTracking = null;
     };
   }, [initializeConnection, hasToken]);
 

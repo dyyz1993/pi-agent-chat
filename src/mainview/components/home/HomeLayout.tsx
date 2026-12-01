@@ -1,17 +1,19 @@
 /**
- * 会话优先首页的布局（第 1 期）：左栏（跨项目会话列表）+ 主区（输入框 + 胶囊）。
- * 桌面左栏固定 244px；手机 / 平板上是抽屉（85% 宽、上限 320px），主区左上角有按钮打开它。
- * 没有项目 tab 栏——首页只认会话；进入某个会话后回到 MainLayout（那里有 tab）。
+ * 会话优先首页的布局（第 1 期）：左栏（和聊天视图同一个会话优先侧栏）+ 主区（输入框 + 胶囊）。
+ * 桌面左栏 244px、可折叠成 56px 图标栏；手机 / 平板上是抽屉（85% 宽、上限 320px），
+ * 主区左上角有按钮打开它。没有项目 tab 栏——首页只认会话；进入某个会话后回到 MainLayout。
  */
 import { PanelLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { SessionMeta } from "../../../shared/modules/project";
 import { useNotificationStore } from "../../stores/use-notification-store";
 import { useSessionStore } from "../../stores/use-session-store";
+import { useUnreadStore } from "../../stores/use-unread-store";
 import { useLayoutStore } from "../../layouts/use-layout-store";
 import { openSessionByMeta } from "../../lib/session-first-actions";
 import { useRecentSessions } from "../../hooks/useRecentSessions";
-import { HomeSidebar, HOME_SIDEBAR_WIDTH } from "./HomeSidebar";
+import { SessionFirstSidebar, SIDEBAR_WIDTH } from "../session-first/SessionFirstSidebar";
+import { SessionRail } from "../session-first/SessionRail";
 import { HomeView } from "./HomeView";
 
 interface HomeLayoutProps {
@@ -28,6 +30,7 @@ export function HomeLayout({ onOpenProjectPicker, onOpenSettings }: HomeLayoutPr
   const showSession = useLayoutStore((s) => s.showSession);
   const hideSession = useLayoutStore((s) => s.hideSession);
   const push = useNotificationStore((s) => s.push);
+  const isUnread = useUnreadStore((s) => s.isUnread);
   const { sessions, loading, truncated } = useRecentSessions();
   const statuses = useSessionStore((s) => s.sessionStatusMap);
 
@@ -36,6 +39,7 @@ export function HomeLayout({ onOpenProjectPicker, onOpenSettings }: HomeLayoutPr
   const drawerOverlay = (isMobile || isTablet) && sessionPanel === "visible";
   const sidebarVisible =
     sessionPanel !== "hidden" && !sessionCollapsed && (!isMobile || sessionPanel === "visible");
+  const railVisible = sessionPanel !== "hidden" && sessionCollapsed && !isMobile && !isTablet;
 
   const openRecent = (session: SessionMeta) => {
     void openSessionByMeta(session, (date) => t("tab.defaultSpace", { date })).catch(
@@ -54,12 +58,13 @@ export function HomeLayout({ onOpenProjectPicker, onOpenSettings }: HomeLayoutPr
             onClick={hideSession}
           />
         )}
+        {railVisible && <SessionRail sessions={sessions} unread={isUnread} />}
         {sidebarVisible && (
-          <HomeSidebar
+          <SessionFirstSidebar
             width={
               isMobile || drawerOverlay
                 ? Math.min(320, Math.round(contentWidth * 0.85))
-                : HOME_SIDEBAR_WIDTH
+                : SIDEBAR_WIDTH
             }
             overlay={drawerOverlay}
             className={drawerOverlay ? "animate-slide-in-left" : undefined}
@@ -70,14 +75,14 @@ export function HomeLayout({ onOpenProjectPicker, onOpenSettings }: HomeLayoutPr
           />
         )}
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
-          {!sidebarVisible && (
+          {!sidebarVisible && !railVisible && (
             <button
               type="button"
               onClick={showSession}
               className="absolute left-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-lg text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary"
               title={t("sidebar.openSessionList")}
               aria-label={t("sidebar.openSessionList")}
-              data-testid="home-open-sidebar"
+              data-testid="sidebar-open"
             >
               <PanelLeft className="h-4 w-4" />
             </button>

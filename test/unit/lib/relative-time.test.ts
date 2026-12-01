@@ -1,10 +1,10 @@
 /** 时间 / 路径的展示小函数（lib/relative-time.ts）。 */
 import { describe, expect, it } from "vitest";
 
+import { setHomeDir } from "../../../src/mainview/lib/home-dir";
 import {
   formatAbsoluteTime,
   formatRelativeTime,
-  setHomeDir,
   shortenPath,
   type RelativeTimeStrings,
 } from "../../../src/mainview/lib/relative-time";

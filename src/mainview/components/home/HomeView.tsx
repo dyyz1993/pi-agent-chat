@@ -35,7 +35,7 @@ import { findSessionProjectPath, useSessionStore } from "../../stores/use-sessio
 import { useTierStore } from "../../stores/use-tier-store";
 import { InputBar } from "../chat/InputBar";
 import { HomeChip } from "./HomeChip";
-import { projectLabel, sessionRowTitle } from "./SessionRow";
+import { projectLabel, sessionRowTitle } from "../session-first/SessionRow";
 
 const SPACE_INHERIT = "inherit";
 const SPACE_DEFAULT = "default";
