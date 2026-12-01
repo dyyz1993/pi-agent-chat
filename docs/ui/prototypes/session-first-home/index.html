@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>会话优先首页 · 原型 v6 · pi-agent-chat</title>
+<title>会话优先首页 · 原型 v7 · pi-agent-chat</title>
 <style>
   /* ===== pi-agent-chat 设计 token（复制自 src/mainview/index.css）；可调值都在 :root ===== */
   :root {
@@ -431,7 +431,7 @@
 </head>
 <body>
   <div class="note-bar">
-    <strong>原型 v6 · 会话优先首页</strong>
+    <strong>原型 v7 · 会话优先首页</strong>
     <span class="desc">假数据，随便点。窄窗口自动收起侧栏（左上角菜单）和说明。</span>
     <span class="spacer"></span>
     <button id="t-demo">30 秒看演示</button>
@@ -1054,7 +1054,7 @@ function settingsContent() {
     <div class="set-card"><span class="tt">工具<small>sessions_list · session_create · messages · status · send · steer · abort · compact · models · set_model · resume · respond_ui · review_pending · review_approve · review_reject · snapshot_rollback</small></span></div>
     <div class="set-h2">CLI</div><div class="set-card"><span class="tt mono">node cli/pi-chat.mjs -p "任务" --json<small>一次性 / REPL；PI_CHAT_URL、PI_CHAT_TOKEN 只经环境变量</small></span></div>
     <div class="set-h2">能不能"改配置"</div><div class="set-card"><span class="tt">现在不能<small>16 个工具都是"用"会话；没有 settings_get / settings_set / tier_set / mcp_add。handler 都在，加几个薄封装就行</small></span><button class="btn sm">${I('plus', 'sm')}待建：配置工具面</button></div>`; }
-  return `<h3 class="set-h">关于</h3><p class="set-sub">原型 v4 · 假数据</p><div class="set-card"><span class="tt">pi-agent-chat 1.1.5<small>运行时 上游 pi 1.7.0 · 25 个扩展</small></span></div>`;
+  return `<h3 class="set-h">关于</h3><p class="set-sub">原型 v7 · 假数据</p><div class="set-card"><span class="tt">pi-agent-chat 1.1.5<small>运行时 上游 pi 1.7.0 · 25 个扩展</small></span></div>`;
 }
 function renderSettings() {
   if (!state.settings) return '';
