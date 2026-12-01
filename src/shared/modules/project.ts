@@ -486,6 +486,15 @@ export interface ProjectMethods {
     params: { dir: string };
     result: { ok: boolean };
   };
+  /** 默认空间根目录（没选项目时新会话落的地方，按日期分目录）；null = 用缺省 ~/pi-space */
+  "project.getDefaultSpaceDir": {
+    params: {};
+    result: { dir: string | null; resolved: string };
+  };
+  "project.setDefaultSpaceDir": {
+    params: { dir: string };
+    result: { ok: boolean; resolved: string };
+  };
 }
 
 export interface RecentProject {

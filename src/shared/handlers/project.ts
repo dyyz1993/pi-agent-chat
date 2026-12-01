@@ -34,7 +34,10 @@ import {
   listRemoteProjects,
   getDefaultProjectDir,
   setDefaultProjectDir,
+  getDefaultSpaceDir,
+  setDefaultSpaceDir,
 } from "../lib/project-config";
+import { resolveDefaultSpaceDir } from "../lib/default-space";
 import {
   scanSessionsForProject,
   scanAllProjects,
@@ -1116,6 +1119,17 @@ export function register(server: RPCServer, options: HandlerOptions): void {
   r("project.setDefaultProjectDir", async (params) => {
     await setDefaultProjectDir(params.dir);
     return { ok: true };
+  });
+
+  /** 默认空间根目录 + 今天实际会用的目录（会话优先首页第 0 期）。 */
+  r("project.getDefaultSpaceDir", async () => {
+    const dir = await getDefaultSpaceDir();
+    return { dir, resolved: resolveDefaultSpaceDir(dir) };
+  });
+
+  r("project.setDefaultSpaceDir", async (params) => {
+    await setDefaultSpaceDir(params.dir);
+    return { ok: true, resolved: resolveDefaultSpaceDir(await getDefaultSpaceDir()) };
   });
 
   /**

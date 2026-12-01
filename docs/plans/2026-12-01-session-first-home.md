@@ -1,0 +1,60 @@
+# 会话优先首页 · 实施计划（2026-12-01）
+
+设计稿：`docs/ui/prototypes/session-first-home/index.html`（v7，artifact 同一地址）；逐项现状：`INVENTORY.md`。本文件只写**怎么分期落地到真代码**，每期写清"你要验收什么"。规矩来自 `AGENTS.md` 和记忆里的铁律：一问一答、右上角只留「+」、页签可关可恢复、列表一行看清状态、会话地址可直达、移动端 SideNav 不砍、消息窗口有上限、图标只用 Lucide。
+
+## 已定的事实（开工前查清）
+
+- **选智能体**：上游 RPC 没有 switch / 选 agent。**第 0 期已在 `extensions/_host/agent-select.ts` 做出来**：`agent.switchAgent` → `__host set_session_agent`，`before_agent_start` 换系统提示、`api.setActiveTools` 按 `tools` 收窄、写 `agent_selected` 条目；重开按最后一条恢复。
+- **默认空间**：`~/pi-space/YYYY-MM-DD/`（`config.json` 新键 `defaultSpaceDir`，可改）；`session.create` 不传 `projectPath` 时落这里（目录由它建）。**第 0 期已做。**
+- **自动化** = 现有 loop-scheduler（`extensions/loop-scheduler`，`use-loop-store`），只是没有独立入口。
+- **会话索引**：现在只有 `recentProjects` / `openTabs` 和按项目的 `project.scanSessions`。先做"最近"= 扫最近 N 个项目按最近活动合并（不动持久化结构），全量索引放第 1 期。
+- **预览域名**：shanbox 502 → 不可用；CF / frp 没接。
+
+## 分期
+
+每期 = 分支 → PR → CI 六项绿 → 合并；验收默认我自己自动化做掉再报（Playwright `e2e/acceptance/` + 集成测试），你只看结果和截图。
+
+### 第 0 期 · 底座：默认空间 + 会话级智能体（✅ 已合并，2026-12-01）
+
+- `session.create` 的 `projectPath` 可省（→ 默认空间 `<defaultSpaceDir>/<日期>/`，目录由 `session.create` 建）；`project.getDefaultSpaceDir` / `project.setDefaultSpaceDir` 读写根目录。
+- `agent.switchAgent`（复用原有 RPC，界面 Agent 面板本来就在调）→ `__host set_session_agent`；`agent.start` 新增可选 `agent`，建会话时选。
+- 顺手修的：`project-config.ts` 的 `parseConfig` 白名单漏读新键（写得进去、读不回来，还不报错）；智能体 frontmatter 的 `tools` 容忍逗号写法。
+- 测试：单测 `agent-select`（7）、`agents-frontmatter`（3）、`default-space`（3）；集成 `default-space-agent-live`（4，真 CLI + 假模型：默认空间落位 / 提示进了系统提示 + 工具收窄 / 重开恢复 / 回默认 / 未知名字）。
+- 没做、挪到第 1 期（界面要用的时候一起做）：`isolated` / `permissionMode` / `thinkingLevel` / `model` 四个建会话参数、`#/s/<id>` 深链接、首页去掉"先开项目"的门。
+
+### 第 1 期 · 打开就能聊：首页 + 参数胶囊 + 新侧栏（2~3 个 PR）
+
+- 首页 = 输入框 + 胶囊（机器 · 空间 · 隔离 · 智能体 · 模型 · 更多：权限 / 思考），悬停说明；新会话沿用当前会话参数；没选中 → 默认空间。
+- 建会话参数落到后端：`session.create` 新增 `isolated`（建 worktree）、`permissionMode`、`thinkingLevel`、`model`；`thinkingLevel` 走现有 `set_thinking_level`，权限走现有档位，模型走现有切模型 RPC。
+- 路由：`#/s/<id>` 进会话并滚到最新；没有 hash = 首页。`App.tsx` 的 `hasToken` 门之后不再要求先开项目。
+- 侧栏 244px、可折叠成图标栏；四段：最近 / 分组 / 筛选 / 自动化；每行 = 状态图标 + 未读点 + 距今 + 项目 · 分支 / 目录 · 隔离 · 机器 + 悬停详情；"最近"跨项目合并。
+- 会话头部：图标胶囊 + 链接按钮 + 置顶；右上角只留「+」。
+- 测试：Playwright `e2e/acceptance/session-first-home.spec.ts`（三条入口、继承、胶囊、深链接、窄窗口）、单测（行渲染、分组筛选、索引合并）。
+- **你验收**：打开 app 不用选项目就能聊；胶囊能选齐 7 样；左栏窄了能收；点一个会话地址栏变、刷新回来还在。
+
+### 第 2 期 · 一问一答 + 折叠 + 页签（2~3 个 PR）
+
+- 消息列表改成"一轮 = 用户 + 一个助手容器"：中间步骤折进「过程」（可全部展开），只露最后一步；运行中 / 待审批 / 待选择 / 可继续 / 出错 的容器头部标签；审批卡徽标；页签栏「待处理 N」。
+- 工具调用成组折叠、行尾「输出 ▸」、长输出按需加载；早期轮次折叠；只渲染最近一段（沿用 virtua + 300 条封顶）。
+- 页签栏：「对话」+「+」加 文件 / 审查 / 审批 / Bash / Git / 自动化 / 插件 / 状态；面板占满内容区；关了从「+」恢复。文件面板接现有 `ExplorerSidebar` + `FileOverlay`，审查接 `ChangeReviewPanel` / `DiffOverlay`，Bash 接 `BashPanel`，Git 接现有 git 面板。
+- 测试：单测（分轮、折叠状态、状态标签、页签增删）+ Playwright（一问一答只有头像 ×1、过程展开、待审批标识、页签开关恢复）。
+- **你验收**：你截图那个会话只剩一个 π；点「过程」→ 组 → 行 → 输出都能展开；右上角只剩「+」；加 5 种页签能开关能恢复；审批有黄标。
+
+### 第 3 期 · 自动化面板 + 设置面（1~2 个 PR）
+
+- 自动化面板（接 `use-loop-store`）：周期 / 下次 / 上次 / 智能体，暂停 / 启用 / 打开会话。
+- 设置面分区补齐：档位、MCP、机器、默认空间、通知（Drel 开关 + Bark 说明）、配置层级、插件、预览域名、外部 Agent（MCP / CLI 配置片段）。
+- **你验收**：左栏「自动化」能看到在跑的任务；设置里能找到档位 / MCP / 预览域名 / 外部 Agent 的入口和说明。
+
+### 第 4 期 · 缺口能力（各 1 个 PR，按价值排序）
+
+1. **插件 UI 插槽**：扩展声明 `ui.panels` → app 在「+」里列出、沙箱 iframe 承载、postMessage 接回 channel；配套 `pi-extension-authoring` Skill + `extensions/_template`。
+2. **配置工具面**：MCP 工具加 `settings_get / settings_set / tier_set`；推送链接换成会话地址。
+3. **预览域名提供商化**：`PROXY_PROVIDER` = shanbox | cloudflare-quick | cloudflare | frp | none；先在你机器上实测 cloudflared 到 CF 边缘通不通（装一个二进制、跑一条命令，可撤回）再决定默认值。
+4. **CLI / MCP 同步**：`session.create` 新参数透出；`sessions_list` 按最近活动跨项目。
+
+## 风险
+
+- 第 2 期动消息列表是最大的改动：现有 tool-renderers、memory 卡、审批卡都挂在 `ContentBlockRenderer` 上，改容器层不能动这些渲染器（只改它们的外层归组）。先在不改渲染器的前提下做"归组 + 折叠"，再调样式。
+- 第 0 期的 agent-select 依赖 `before_agent_start`（上游 1.7.0 有）；升级运行时时要复核。
+- 移动端：侧栏 / 页签 / 面板在 390px 下都要能用手够到（44px），每期的 Playwright 都跑手机宽度。

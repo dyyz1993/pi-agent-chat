@@ -13,10 +13,7 @@ import type {
   ResourceFile,
   RuntimeClientAPI,
 } from "./runtime-client-api";
-import {
-  classifyContextFilePath,
-  type ContextFileScope,
-} from "./context-file-scope";
+import { classifyContextFilePath, type ContextFileScope } from "./context-file-scope";
 import { mergePendingUiRequests } from "./upstream-backend/upstream-ui";
 import { getPiAgentDir } from "../lib/pi-agent-paths";
 

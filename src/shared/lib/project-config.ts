@@ -106,7 +106,11 @@ interface ProjectConfig {
   /** 默认项目目录（快速创建项目时使用） */
   defaultProjectDir?: string;
   /** 推送通知偏好（缺省视为开启） */
-  notificationSettings?: { agentEndPushEnabled?: boolean; immersiveOpen?: boolean; presenceSuppress?: boolean };
+  notificationSettings?: {
+    agentEndPushEnabled?: boolean;
+    immersiveOpen?: boolean;
+    presenceSuppress?: boolean;
+  };
   /**
    * Fast/Pro/Max 全局默认档位映射（upstream 后端的档位真相在 app 层，见
    * src/shared/agent/tier-model-store.ts）。键缺省 = 尚未初始化，
@@ -115,6 +119,8 @@ interface ProjectConfig {
   tierModels?: TierModelMapping;
   /** 按会话的档位覆盖与选中档位，只有用户真正改过档位的会话才有条目 */
   sessionTierConfigs?: Record<string, SessionTierConfigEntry>;
+  /** 默认空间的根目录（没选项目时新会话落的地方，按日期分目录）；缺省 ~/pi-space */
+  defaultSpaceDir?: string;
 }
 
 function emptyConfig(): ProjectConfig {
@@ -172,6 +178,8 @@ function parseConfig(raw: string): ProjectConfig {
     remoteProjects: parsed.remoteProjects ?? [],
     defaultProjectDir:
       typeof parsed.defaultProjectDir === "string" ? parsed.defaultProjectDir : undefined,
+    defaultSpaceDir:
+      typeof parsed.defaultSpaceDir === "string" ? parsed.defaultSpaceDir : undefined,
     tierModels: parseTierModelMapping(parsed.tierModels),
     sessionTierConfigs: parsed.sessionTierConfigs ?? {},
   };
@@ -190,6 +198,7 @@ function hasUserData(config: ProjectConfig): boolean {
     config.modelFavorites.length > 0 ||
     config.agentFavorites.length > 0 ||
     typeof config.localProxyEnabled === "boolean" ||
+    typeof config.defaultSpaceDir === "string" ||
     config.disabledSkills.length > 0 ||
     (config.disabledPlugins && Object.keys(config.disabledPlugins).length > 0) ||
     config.sshProfiles.length > 0 ||
@@ -890,6 +899,22 @@ export async function setDefaultProjectDir(dir: string): Promise<boolean> {
   return loadAndSave((config) => {
     const trimmed = dir?.trim() ?? "";
     config.defaultProjectDir = trimmed.length > 0 ? trimmed : undefined;
+    return true;
+  });
+}
+
+/** 默认空间根目录（空 = 用 ~/pi-space）。只存字符串，解析在 lib/default-space.ts。 */
+export async function getDefaultSpaceDir(): Promise<string | null> {
+  const config = await load();
+  const dir = config.defaultSpaceDir?.trim();
+  return dir && dir.length > 0 ? dir : null;
+}
+
+/** 持久化默认空间根目录；空字符串视为回到缺省。 */
+export async function setDefaultSpaceDir(dir: string): Promise<boolean> {
+  return loadAndSave((config) => {
+    const trimmed = dir?.trim() ?? "";
+    config.defaultSpaceDir = trimmed.length > 0 ? trimmed : undefined;
     return true;
   });
 }

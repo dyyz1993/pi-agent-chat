@@ -7,7 +7,13 @@ import { existsSync, createReadStream, openSync, writeSync, closeSync, fsyncSync
 import * as readline from "readline";
 import { join } from "path";
 import { randomUUID } from "crypto";
-import { pinSession, unpinSession, listPinnedSessionIds } from "../lib/project-config";
+import {
+  pinSession,
+  unpinSession,
+  listPinnedSessionIds,
+  getDefaultSpaceDir,
+} from "../lib/project-config";
+import { resolveDefaultSpaceDir } from "../lib/default-space";
 import { createLogger } from "../lib/logger";
 import { getProjectSessionDir, getSessionsRoot } from "../lib/pi-agent-paths";
 import { setSessionOwner, addUserProjectRoot } from "../agent/session-ownership";
@@ -90,7 +96,13 @@ export function register(server: RPCServer, options: HandlerOptions): void {
   });
 
   r("session.create", async (params) => {
-    const { projectPath } = params;
+    // 没传 projectPath = 默认空间（~/pi-space/<日期>，根目录可在设置里改）：
+    // 打开就能聊，不用先选项目（会话优先首页第 0 期）
+    const explicitProjectPath =
+      params.projectPath && params.projectPath.trim() ? params.projectPath : null;
+    const projectPath = explicitProjectPath ?? resolveDefaultSpaceDir(await getDefaultSpaceDir());
+    // 默认空间的目录由我们建（当天第一次用）；用户指定的项目目录必须本来就在，不替他建
+    if (!explicitProjectPath) await mkdir(projectPath, { recursive: true });
     const sessionId = randomUUID();
     const sessionDir = getProjectSessionDir(projectPath);
     const sessionPath = join(sessionDir, `${sessionId}.jsonl`);
@@ -122,7 +134,7 @@ export function register(server: RPCServer, options: HandlerOptions): void {
       closeSync(fd);
     }
 
-    return { sessionId, sessionPath };
+    return { sessionId, sessionPath, projectPath };
   });
 
   r("session.rename", async (params) => {

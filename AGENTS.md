@@ -14,7 +14,7 @@ Agent runtime 是**上游原装 npm 依赖** `@earendil-works/pi-coding-agent`�
 
 ### Session Context / Compaction Flow
 
-- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时。**当前事实（2026-11-29 核对）**：上游 1.7.0 自带 `session_before_compact` / `session_compact` / `context` / `turn_end` / `after_provider_response` 事件，`_multi-compaction` 已按它迁好（钩子对账见该扩展的 `MIGRATION.md`）；`fork` / `compact` / `navigateTree` / `getTree` 在上游后端已实现（`upstream-backend/upstream-rpc-client.ts`）。仍缺的只有上游确实做不到的那几条——`setCwd` / `switchAgent` / `deleteEntries` / `summarizeEntries` / 单条队列操作 / `toggleMcpServer` / `restartMcpServer` / `sendRemoteToolResult`，调用即抛 `not implemented`，原因写在 `upstream-rpc-client.ts` 的"明确保持 not implemented"注释处；界面上对应入口由能力表隐藏，别伪造假成功。（`continue` 自 2026-11-30 起由 `extensions/run-resume` 提供，见下方「中断后续跑」。）
+- 正常聊天、手动 `/compact`、自动压缩、multi-compaction extension、memory/rules 注入、rollback/delete/leaf pointer 相关改动，先读 `docs/architecture/session-context-and-compaction-flow.md`。注意：该文档描述的 `materializeSessionContextEntries()` / `buildSessionContext()` 语义属于已移除的 fork 运行时。**当前事实（2026-11-29 核对）**：上游 1.7.0 自带 `session_before_compact` / `session_compact` / `context` / `turn_end` / `after_provider_response` 事件，`_multi-compaction` 已按它迁好（钩子对账见该扩展的 `MIGRATION.md`）；`fork` / `compact` / `navigateTree` / `getTree` 在上游后端已实现（`upstream-backend/upstream-rpc-client.ts`）。仍缺的只有上游确实做不到的那几条——`setCwd` / `deleteEntries` / `summarizeEntries` / 单条队列操作 / `toggleMcpServer` / `restartMcpServer` / `sendRemoteToolResult`，调用即抛 `not implemented`，原因写在 `upstream-rpc-client.ts` 的"明确保持 not implemented"注释处；界面上对应入口由能力表隐藏，别伪造假成功。（`continue` 自 2026-11-30 起由 `extensions/run-resume` 提供，见下方「中断后续跑」；`switchAgent` 自 2026-12-01 起由 `extensions/_host` 提供，见下方「会话优先首页」。）
 - `session_before_compact` 扩展要优先使用 `preparation` 里的有效历史；`branchEntries` 只作为审计/诊断/raw 数据使用，除非扩展明确重新应用同样的 materialization 规则。（fork-era 规则，随扩展迁移恢复生效。）
 - 改到压缩准备、历史投影、provider payload 转换或 context diagnostics 时，必须同步更新该文档和对应测试。
 
@@ -496,17 +496,18 @@ App Server (handler)
 
 Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目。上游 CLI 写标准 v3 会话文件；下表含 fork 时代 core / extension 写入的历史条目类型（历史会话中仍存在；`leaf_pointer` / `step-snapshot` 由 fork core 写入，上游 core 不再产生）：
 
-| 条目类型     | `type` 字段                                                              | 用途                                                                                                                                              | 写入方                |
-| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| 消息         | `"message"`                                                              | 用户/助手消息                                                                                                                                     | CLI Agent             |
-| 叶子指针     | `"leaf_pointer"`                                                         | 分支末端标记（fork-era core；上游用 fork 模型导航，历史文件中的旧指针只作兼容读取，切换到上游前用 `scripts/migrate-sessions.mjs` 处理）           | fork CLI Agent        |
-| 步骤快照     | `"step-snapshot"`                                                        | 每轮操作的文件树快照 hash（fork-era core）                                                                                                        | fork CLI Agent        |
-| 模型切换     | `"model_change"`                                                         | 模型切换记录（`previousProvider/previousModelId` 记来源模型；`source` 为 `set`/`cycle`/`init`，`init` 是新会话初始模型记录，UI 不渲染为切换通知） | CLI Agent             |
-| 文件变更记录 | `"custom"` + `customType: "file-review-turn"`                            | 一轮操作改了哪些文件                                                                                                                              | file-review extension |
-| 审批记录     | `"custom"` + `customType: "file-approval"`                               | 文件审批/驳回记录                                                                                                                                 | file-review extension |
-| 续跑标记     | `"custom"` + `customType: "run_resume"`                                  | 界面上的「已继续」胶囊（data = trigger / kind / toolCalls）；给模型看的同名 `custom_message` 另有一条，不投影给界面                               | run-resume extension  |
-| 续跑簿记     | `"custom"` + `customType: "run_resume_started"` / `"run_resume_settled"` | 每轮开始 / 收尾的正证，判定上一轮怎么结束用；界面不显示                                                                                           | run-resume extension  |
-| 通道数据     | `"channel_data"`                                                         | App Server ↔ CLI 通信（fork-era；上游后端走 fd 3 桥，不落这种条目）                                                                               | fork CLI              |
+| 条目类型     | `type` 字段                                                              | 用途                                                                                                                                                        | 写入方                |
+| ------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 消息         | `"message"`                                                              | 用户/助手消息                                                                                                                                               | CLI Agent             |
+| 叶子指针     | `"leaf_pointer"`                                                         | 分支末端标记（fork-era core；上游用 fork 模型导航，历史文件中的旧指针只作兼容读取，切换到上游前用 `scripts/migrate-sessions.mjs` 处理）                     | fork CLI Agent        |
+| 步骤快照     | `"step-snapshot"`                                                        | 每轮操作的文件树快照 hash（fork-era core）                                                                                                                  | fork CLI Agent        |
+| 模型切换     | `"model_change"`                                                         | 模型切换记录（`previousProvider/previousModelId` 记来源模型；`source` 为 `set`/`cycle`/`init`，`init` 是新会话初始模型记录，UI 不渲染为切换通知）           | CLI Agent             |
+| 文件变更记录 | `"custom"` + `customType: "file-review-turn"`                            | 一轮操作改了哪些文件                                                                                                                                        | file-review extension |
+| 审批记录     | `"custom"` + `customType: "file-approval"`                               | 文件审批/驳回记录                                                                                                                                           | file-review extension |
+| 续跑标记     | `"custom"` + `customType: "run_resume"`                                  | 界面上的「已继续」胶囊（data = trigger / kind / toolCalls）；给模型看的同名 `custom_message` 另有一条，不投影给界面                                         | run-resume extension  |
+| 续跑簿记     | `"custom"` + `customType: "run_resume_started"` / `"run_resume_settled"` | 每轮开始 / 收尾的正证，判定上一轮怎么结束用；界面不显示                                                                                                     | run-resume extension  |
+| 智能体选择   | `"custom"` + `customType: "agent_selected"`                              | 这个会话用的是哪个智能体（`data` = name / tools? / at；回默认也记一条）。重开时 `session_start` 按最后一条恢复系统提示和工具；`getLatestAgentChange` 也读它 | `_host` extension     |
+| 通道数据     | `"channel_data"`                                                         | App Server ↔ CLI 通信（fork-era；上游后端走 fd 3 桥，不落这种条目）                                                                                         | fork CLI              |
 
 **JSONL 读取工具**：
 
@@ -590,6 +591,20 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 - **cwd 不存在时不能交给 spawn**：bun 的 `spawn` 在这种情况下抛的是"抓不住"的异常——不进调用方的 `try/catch`、请求永远不回包（`spawn node ENOENT` 这条文案分不清"可执行文件找不到"和"工作目录不存在"）。会话目录被删后重开 app 就会走到这里：web server 有 `uncaughtException` 兜底，只是那个请求挂死；桌面主进程没有兜底，整个 app 直接退出。所以 `UpstreamRpcClient.start()` 在本地分支先校验目录存在，按普通错误拒绝；并给子进程挂了 `error` 监听（Node 下 spawn 失败是异步事件，没监听器就是未捕获异常）。回归：`test/integration/agent/start-missing-project-dir.test.ts`（隔离的真实 server：回错误 + 进程还在）。
 - **桌面主进程现在也有进程级兜底**（`src/bun/desktop-main.ts`，与 `server.ts` 一致）：未捕获异常 / 未处理的 rejection 只记日志，不退出。
 
+### 会话优先首页（session-first，2026-12-01 起）
+
+方向（用户定）：打开就能聊、不用先选项目；按会话组织而不是按项目；一问一答；右上角只留「+」。设计稿 `docs/ui/prototypes/session-first-home/index.html`（artifact 同一地址，当前 v7），逐项现状 `INVENTORY.md`，分期计划 `docs/plans/2026-12-01-session-first-home.md`。进度：**第 0 期（底座）已合并**；第 1~4 期未开始。
+
+- **默认空间**：没选项目时新会话落在 `<defaultSpaceDir>/<YYYY-MM-DD>/`（缺省 `~/pi-space`），`session.create` **负责建这个目录**（`mkdir -p`；用户显式传的 `projectPath` 必须本来就在，不替他建）。根目录在 `config.json` 的 `defaultSpaceDir`（`project.getDefaultSpaceDir` / `project.setDefaultSpaceDir` 读写，`src/shared/lib/default-space.ts` 只做纯计算）。**坑**：`project-config.ts` 的 `parseConfig()` 是字段白名单——新加的键只写进 `ProjectConfig` 接口和 setter 不够，没加进 `parseConfig` 就是"写得进去、读不回来"，而且不报错（2026-12-01 集成测试抓到的）。新键要三处都加：接口、`parseConfig`、`hasUserData`（否则主文件只有这个键时会被当成空配置、从 `.bak` 恢复旧的）。
+- **会话级智能体**（上游没有 switch_agent / 选 agent 的 RPC，app 在 `extensions/_host/agent-select.ts` 自己做的）：
+  - `agent.switchAgent`（界面 Agent 面板、`ForkDialog`、会话打开时的恢复用的同一个 RPC）→ `__host set_session_agent`：记下当前智能体；定义里有 `tools` 就 `api.setActiveTools()` 收窄激活工具（记住收窄前的，回默认时还原）；每选一次（回默认也算）`pi.appendEntry("agent_selected", { name, tools?, at })`。名字缺省 / `"build"` = 回默认；定义不存在抛 `Agent "<name>" not found`，不伪造成功。
+  - 真正生效靠上游的 `before_agent_start`：每轮开始前把 `systemPromptOptions.customPrompt` 换成智能体定义的正文（工具说明 / 上下文文件 / cwd 这些段照旧）。集成测试里核对的是**假模型收到的系统提示里真的有这段文字**，不是只看名字。
+  - 重开 / 切会话：`session_start` 里从 `ctx.sessionManager.getEntries()` 的最后一条 `agent_selected` 恢复（定义被删了就回默认）；`getLatestAgentChange` 也读它（fork 时代的 `agent_change` 条目照样认，哪个新用哪个）。"这个会话用的是谁"只记在会话文件里，不落旁路状态。
+  - `agent.start` 新增可选参数 `agent`：启动后立刻 `switchAgent`，建会话时选智能体用。
+  - 与 fork 的差异：没有 `agent_change` 条目类型；tier / thinkingLevel 不随智能体切换（各自走自己的 RPC）；结果里 `tools` 是定义里的白名单（默认智能体为 `[]`）。
+  - **坑**：① 上游 `appendCustomEntry` 写的条目是 `{ type:"custom", customType, data:{…} }`——数据在 `data` 下，单测夹具别写成平铺的（写错了单测照样绿，真 CLI 一跑就露馅）；② 智能体 frontmatter 的 `tools` 是列表字段，YAML 列表和逗号分隔一行都认（`_host/agents.ts` 的 `coerceStringArray`），只写字符串不分割就不会收窄；③ `before_agent_start` 是上游 1.7.0 的事件，升级运行时时要复核。
+- **测试**：单测 `test/unit/extensions/host/agent-select.test.ts`（选 / 回默认 / 从条目恢复 / 往返）、`agents-frontmatter.test.ts`（`tools` 三种写法）、`test/unit/lib/default-space.test.ts`；集成 `test/integration/acceptance/default-space-agent-live.test.ts`（隔离真 server + 真 CLI + 假模型：默认空间落位与建目录、智能体提示进了系统提示、工具收窄与还原、`forceNewProcess` 重开仍生效、`switchAgent` 回默认、未知名字报错）。改这条链路时同步更新这些测试和本节。
+
 ## 数据持久化
 
 ### 前端持久化：`~/.pi/chat/config.json`
@@ -608,7 +623,8 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
     "/path/to/project-a": ["/plugins/x/index.ts"],
     "/path/to/project-b": ["/plugins/y/index.ts"]
   },
-  "modelFavorites": [...]         // 收藏的模型
+  "modelFavorites": [...],        // 收藏的模型
+  "defaultSpaceDir": "~/pi-space" // 默认空间根目录（没选项目时新会话落 <它>/<YYYY-MM-DD>/；省略 = ~/pi-space；改了要经 getDefaultSpaceDir 读，parseConfig 是白名单）
 }
 ```
 
@@ -896,7 +912,7 @@ branch   = permission-runtime
 - **默认后端是上游原装 pi 后端**（`@earendil-works/pi-coding-agent`，锁精确版本 1.7.0，核心零补丁；产品功能全部来自仓库根 `extensions/`）；`PI_BACKEND` 联合只有 `"upstream" | "ion"`，非法值（包括历史值 `"pi"`）启动即抛错，只有 `PI_BACKEND=ion` 才走 ion。fork 运行时（`@dyyz1993/pi-*`）已卸载、`.yalc` 已删除；ESLint `no-restricted-imports` 与 `test/unit/utils/no-fork-dependency.test.ts` 双护栏防止 fork 依赖回归。
 - CLI 路径：`PI_CLI_PATH` 优先，默认 app 根 `node_modules/@earendil-works/pi-coding-agent/dist/cli.js`（`server-config.resolvePiCliPath`，不再回退 PATH 查找）；spawn `node <cli> --mode rpc [--no-mcp] [--approve|--no-approve] -e <path>...`（**不传 `-ne`**：上游的扩展发现和内置扩展保持打开；`--no-mcp` 只给子代理；`--approve` / `--no-approve` 是 app 的项目信任决定；唯一实现在 `agent-runtime-config.ts` 的 `upstreamExtensionArgs`），`stdio` 多开第 4 根管道（子进程 fd 3）承载 app↔扩展的桥；扩展入口经 `UpstreamRpcClientOptions.extraArgs`（扩展发现唯一实现在 `agent-runtime-config.ts`：用户目录 `~/.pi/agent/extensions` + app 自带 `<app 根>/extensions`，存在才扫；下划线目录只有 `BUILTIN_INTERNAL_EXTENSION_NAMES` 里的两个放行）。缺失路径在 `UpstreamRpcClient.start` 显式报错。
 - 代码：`src/shared/agent/upstream-backend/`（`upstream-rpc-client` 传输：`\n` 切帧、按 id 关联响应、`get_state` 就绪探测（上游无 `ready`）；`upstream-bridge` fd 3 桥的 app 侧；`upstream-ui` fork 私有 UI 请求（askUserQuestion / respondUI）走桥，上游原生 select/confirm/notify 走 stdout；`bridge-channels` 保留 channel 名的唯一来源；`upstream-event-map` 事件归一化：上游 `message_update` 只发增量，这里维护累积 AssistantMessage 发 fork 形状、丢弃 system 消息事件、`tool_execution_*` 补 timestamp；`upstream-commands` 纯函数形状适配：嵌套 `get_tree` → 平铺 entries+leafId、`get_entries` → get_full_messages 形状、`get_session_stats.contextUsage` → getContextUsage；`upstream-capability` 能力表：以扩展经桥 hello 通告的"已注册集合"为准，有则 available、无则不可用）。
-- 边界定则（与 ion 同构）：**只做传输适配 + 声明式映射，不做业务 shim**。上游没有的 fork-only RPC（设置、面板资源、工具启停、树导航/回滚、快照 diff、队列、系统事件、Agent 发现……共 27 个）由 `extensions/_host` 经保留 channel `__host` 重新提供，返回形状与 fork 一致；上游确实做不到的保持显式 `not implemented`（清单见下方 WebSocket RPC 一节的注意事项）。历史读取走 app 直读 JSONL（`SessionMessageReader`，上游写标准 v3 会话文件，app `session.create` 的 `--session` 路径直接挂载）；client 侧 `getFullMessages`/`getMessageNavPage`/`getFullMessagesAround` 基于 `get_entries`+`get_tree` 的映射仅作备用（近似点：排除上游 system 条目、无 fork 的 segment_summary 注入）。契约依据：`test/fixtures/pi-contract/`（fork 与上游各一份 summary + diff 报告，全部在隔离 HOME 下录制；迁移批次的只读 channel 对账目标是 `fork-realnames.summary.json`，fork 20/20 回复）。
+- 边界定则（与 ion 同构）：**只做传输适配 + 声明式映射，不做业务 shim**。上游没有的 fork-only RPC（设置、面板资源、工具启停、树导航/回滚、快照 diff、队列、系统事件、Agent 发现与会话级选智能体……共 29 个）由 `extensions/_host` 经保留 channel `__host` 重新提供，返回形状与 fork 一致；上游确实做不到的保持显式 `not implemented`（清单见下方 WebSocket RPC 一节的注意事项）。历史读取走 app 直读 JSONL（`SessionMessageReader`，上游写标准 v3 会话文件，app `session.create` 的 `--session` 路径直接挂载）；client 侧 `getFullMessages`/`getMessageNavPage`/`getFullMessagesAround` 基于 `get_entries`+`get_tree` 的映射仅作备用（近似点：排除上游 system 条目、无 fork 的 segment_summary 注入）。契约依据：`test/fixtures/pi-contract/`（fork 与上游各一份 summary + diff 报告，全部在隔离 HOME 下录制；迁移批次的只读 channel 对账目标是 `fork-realnames.summary.json`，fork 20/20 回复）。
 - 进会话速度（2026-11-29 实测，负载 15–35）：冷启动（新 CLI 进程 + 加载全部扩展）0.8–2.5 s，机器换页时到过 13 s；**预热池命中后 `agent.start` 0.23–0.46 s**，其中上游 `switch_session` 本身约 20 ms（`node scripts/pi-contract/e2e-app-upstream.mjs --warm-pool` 可复测）。**预热池在 App Server 启动时就给上次活跃的本地项目预起一个待命进程**（`preforkWarmPoolAtBoot()`，`src/shared/handlers/agent.ts`；从 `restoreOpenTabs()` 取活跃标签页，远程项目不预热），所以当天第一次打开会话也走热路径；之后每次收养再后台补一个。fork 时代靠核心补丁做到过 13–66 ms，这里不做核心补丁。
 - **热路径的坑：别在 `session_start` 钩子里做重活**。上游在 `switch_session` 应答前会等所有 `session_start` 处理器，预热池命中后的 0.9 s 曾全部花在 `file-snapshot` 拍会话开始基线上（扫整个工作区 + 同步写对象）。现在基线是后台拍的（`FileSnapshotManager.startInitializeAsync()`），依赖基线的操作在 `ensureInitializedAsync()` 里等它，`file-snapshot` 扩展另在首个 `tool_call` 前等它（保证基线不会把首轮改动扫进去）；`writeObject` 对已存在的对象不再改写元数据（`accessedAt` 没有读取方，以前每个对象每次扫描都要读一次 + 写一次元数据）；`writeTreeAsync()` 分批让出事件循环。给扩展加 `session_start` 钩子前先想清楚它会不会挡住进会话。
 - 接缝类型由编译器把关：`UpstreamRpcClient implements RuntimeClientAPI`，不做强转；漏实现接口方法或返回形状不符会在 `tsc` 报错。`rawSend` 是原始命令出口（返回完整响应，未知命令返回 `success:false`），`waitForIdle` / `collectEvents` / `promptAndWait` 是测试辅助。CLI 固定用 PATH 上的 `node` 启动、环境原样继承（与 fork 的 RpcClient 一致；app server 本身可能跑在 bun 上）。

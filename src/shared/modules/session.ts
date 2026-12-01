@@ -15,8 +15,9 @@ export interface SessionMethods {
     result: { entries: SessionEntry[]; nextCursor: string | null; hasMore: boolean };
   };
   "session.create": {
-    params: { projectPath: string };
-    result: { sessionId: string; sessionPath: string };
+    /** projectPath 可省：落到默认空间（~/pi-space/<日期>，可在设置里改目录） */
+    params: { projectPath?: string };
+    result: { sessionId: string; sessionPath: string; projectPath: string };
   };
   "session.rename": {
     params: { sessionId: string; sessionPath: string; newName: string };
