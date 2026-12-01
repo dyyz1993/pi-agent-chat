@@ -108,6 +108,37 @@
     "paused": "已暂停",
     "runningNow": "执行中",
     "runs": "跑过 {{count}} 次",
+    "edit": "编辑",
+    "openSession": "打开会话（任务在这里跑）",
+    "status": {
+      "live": "正在跑",
+      "ok": "正常",
+      "fail": "上次失败",
+      "off": "已暂停"
+    },
+    "deliver": {
+      "followUp": "排队",
+      "steer": "插话"
+    },
+    "deliverHint": {
+      "followUp": "等这一轮跑完再投递",
+      "steer": "正在跑时也立刻插进去"
+    },
+    "form": {
+      "newTitle": "新建自动化",
+      "editTitle": "编辑自动化",
+      "name": "名称",
+      "namePlaceholder": "比如：每天早上看一眼日志",
+      "schedule": "什么时候跑",
+      "prompt": "到点发给智能体的提示词",
+      "promptPlaceholder": "检查今天的构建日志，有失败就总结原因",
+      "deliver": "怎么投递",
+      "save": "保存",
+      "cancel": "取消",
+      "nameRequired": "先起个名字",
+      "cronRequired": "周期不能为空",
+      "promptRequired": "提示词不能为空"
+    },
     "nextRun": "下次 {{time}}",
     "lastRun": "上次 {{time}}",
     "pause": "暂停",
