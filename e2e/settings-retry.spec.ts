@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test.describe("Retry Config Panel", () => {
   const openSettings = async (page: import("@playwright/test").Page) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]');
+    await page.waitForSelector('[data-testid="session-header"]');
     await page.click('[data-testid="settings-open-btn"]');
     await expect(page.locator('[data-testid="settings-panel"]')).toBeVisible();
   };

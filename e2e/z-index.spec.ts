@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test.describe("Z-Index Layering", () => {
   test("connection banner should be rendered with high z-index", async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     await page.evaluate(() => {
       const store =
@@ -28,7 +28,7 @@ test.describe("Z-Index Layering", () => {
 
   test("notification panel should have z-index above content", async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const bell = page.locator('[data-testid="notification-bell"]');
     await bell.click();
@@ -45,7 +45,7 @@ test.describe("Z-Index Layering", () => {
 
   test("notification center should close on Escape", async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const bell = page.locator('[data-testid="notification-bell"]');
     await expect(bell).toBeVisible();
@@ -63,7 +63,7 @@ test.describe("Z-Index Layering", () => {
   test("left sidebar overlay should have high z-index", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const activityBtn = page.locator('[data-testid^="activity-"]').first();
     if (await activityBtn.isVisible()) {
@@ -88,7 +88,7 @@ test.describe("Z-Index Layering", () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const activityBtn = page.locator('[data-testid^="activity-"]').first();
     if (await activityBtn.isVisible()) {

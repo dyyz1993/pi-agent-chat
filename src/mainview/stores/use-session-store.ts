@@ -221,6 +221,37 @@ export function insertAfterPinned(sessions: SessionMeta[], newSession: SessionMe
   ];
 }
 
+/** 项目 tab 的软上限（第 4 期 PR-I 起没有关 tab 的界面了）：超出就淘汰最旧的、空闲的、非当前的 */
+export const MAX_PROJECT_TABS = 12;
+
+/**
+ * 项目 tab 封顶：从最旧的开始淘汰，条件是这个项目下没有在跑的会话、也不含当前会话、也不是刚加的那个。
+ * 全都不满足就原样返回（宁可超一点，也不把正在跑的项目踢掉）。纯函数，单测直接喂。
+ */
+export function capProjectTabs<T extends { id: string; path: string }>(
+  tabs: T[],
+  state: {
+    sessionsByProject: Record<string, SessionMeta[]>;
+    sessionStatusMap: Record<string, string>;
+    activeSessionId: string | null;
+  },
+  keepId: string,
+): T[] {
+  if (tabs.length <= MAX_PROJECT_TABS) return tabs;
+  const result = [...tabs];
+  for (const tab of tabs) {
+    if (result.length <= MAX_PROJECT_TABS) break;
+    if (tab.id === keepId) continue;
+    const sessions = state.sessionsByProject[tab.path] ?? [];
+    const busy = sessions.some(
+      (sess) => sess.sessionId === state.activeSessionId || state.sessionStatusMap[sess.sessionId] === "streaming",
+    );
+    if (busy) continue;
+    result.splice(result.indexOf(tab), 1);
+  }
+  return result;
+}
+
 interface SessionState {
   sessionsByProject: Record<string, SessionMeta[]>;
   activeSessionId: string | null;
@@ -373,10 +404,12 @@ export const useSessionStore = create<SessionState>()(
             syncTabsToBackend(next, exists.id);
             return { projectTabs: next, activeProjectId: exists.id };
           }
-          const next = [...s.projectTabs, tab];
-          syncTabsToBackend(next, tab.id);
+          // 项目 tab 不再有界面（第 4 期 PR-I：顶部是会话头），没人手动关了——进很多项目后只会越积越多。
+          // 封顶：超出时淘汰最旧的、会话都在空闲且没有当前会话的 tab（有在跑的 / 当前的永不淘汰，宁可超一点）。
+          const capped = capProjectTabs([...s.projectTabs, tab], s, tab.id);
+          syncTabsToBackend(capped, tab.id);
           return {
-            projectTabs: next,
+            projectTabs: capped,
             activeProjectId: tab.id,
           };
         }),

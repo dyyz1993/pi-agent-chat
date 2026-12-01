@@ -173,7 +173,7 @@ async function dumpBoundaryError(page: Page, label: string): Promise<string> {
 }
 
 const homeView = (page: Page) => page.locator('[data-testid="home-view"]');
-const tabBar = (page: Page) => page.locator('[data-testid="tab-bar"]');
+const tabBar = (page: Page) => page.locator('[data-testid="session-header"]');
 const chatInput = (page: Page) => page.locator('[data-testid="chat-input"]');
 
 async function sendFromHome(page: Page, text: string): Promise<void> {

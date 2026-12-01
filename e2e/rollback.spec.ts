@@ -30,7 +30,7 @@ test.describe("Rollback", () => {
 
   async function gotoSession(page) {
     await page.goto(`/?token=${TOKEN}&session=${SESSION_ID}`);
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 }).catch(() => {});
     await page.waitForSelector("[data-msg-card-id]", { timeout: 20000 });
     await page.waitForTimeout(2000);
     // Wait for message count to stabilize (async loading)

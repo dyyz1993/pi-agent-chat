@@ -11,7 +11,7 @@ test.describe("T26 Mobile Features — ui-tester Guided", () => {
 
     test("QuickActionToolbar appears on mobile input focus", async ({ page }) => {
       await page.goto(E2E_PAGE_URL);
-      await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+      await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
       // Tap on the chat input
       const input = page.locator('textarea, [contenteditable="true"]').first();
@@ -31,7 +31,7 @@ test.describe("T26 Mobile Features — ui-tester Guided", () => {
 
     test("@ popup shows Agents/Files/Memory tabs", async ({ page }) => {
       await page.goto(E2E_PAGE_URL);
-      await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+      await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
       const toolbar = page.locator('[data-testid="quick-action-toolbar"]');
       if (await toolbar.isVisible()) {
@@ -51,7 +51,7 @@ test.describe("T26 Mobile Features — ui-tester Guided", () => {
 
     test("/ popup shows Commands/Skills tabs", async ({ page }) => {
       await page.goto(E2E_PAGE_URL);
-      await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+      await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
       const toolbar = page.locator('[data-testid="quick-action-toolbar"]');
       if (await toolbar.isVisible()) {
@@ -70,7 +70,7 @@ test.describe("T26 Mobile Features — ui-tester Guided", () => {
 
     test("Sidebar becomes overlay on mobile", async ({ page }) => {
       await page.goto(E2E_PAGE_URL);
-      await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+      await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
       // Toggle sidebar
       const sidebarToggle = page
@@ -96,9 +96,9 @@ test.describe("T26 Mobile Features — ui-tester Guided", () => {
 
     test("Tab close button always visible on mobile", async ({ page }) => {
       await page.goto(E2E_PAGE_URL);
-      await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+      await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
-      const tabBar = page.locator('[data-testid="tab-bar"]');
+      const tabBar = page.locator('[data-testid="session-header"]');
       // Close buttons should be visible without hover
       const closeButtons = tabBar.locator('button[aria-label="Close tab"], button[title="Close"]');
       const count = await closeButtons.count();
@@ -113,7 +113,7 @@ test.describe("T26 Mobile Features — ui-tester Guided", () => {
 
     test("Diff viewer forces unified view on mobile", async ({ page }) => {
       await page.goto(E2E_PAGE_URL);
-      await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+      await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
       // This test requires the diff panel to be open,
       // which requires git state - skipped in basic smoke
       // Verified via ui-tester with real repo data

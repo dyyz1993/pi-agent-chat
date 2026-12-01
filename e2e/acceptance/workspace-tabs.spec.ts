@@ -60,10 +60,12 @@ test.describe("工作区页签 · 右上角只留 +", () => {
     await expect(page.getByTestId("chat-input")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(FINAL_TEXT).first()).toBeVisible({ timeout: 60_000 });
 
-    // 右上角只剩「+」；设置在侧栏表头
-    await expect(page.getByTestId("tab-add-project")).toBeVisible();
+    // 顶部是会话头、没有项目页签（第 4 期 PR-I）；设置在侧栏表头
+    await expect(page.getByTestId("session-header")).toBeVisible();
+    await expect(page.getByTestId("tab-add-project")).toHaveCount(0);
+    await expect(page.locator('[data-testid^="tab-close-"]')).toHaveCount(0);
     await expect(page.getByTestId("settings-open-btn")).toBeVisible();
-    await expect(page.locator('[data-testid="tab-bar"] [data-testid="settings-open-btn"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="session-header"] [data-testid="settings-open-btn"]')).toHaveCount(0);
     // 右栏缺省不再常驻
     await expect(page.getByTestId("right-sidebar")).toHaveCount(0);
 

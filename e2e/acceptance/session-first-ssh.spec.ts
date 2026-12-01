@@ -174,7 +174,7 @@ test.describe("session-first home · 机器胶囊 → SSH 机器（真机）", (
   }
 
   const homeView = (page: Page) => page.locator('[data-testid="home-view"]');
-  const tabBar = (page: Page) => page.locator('[data-testid="tab-bar"]');
+  const tabBar = (page: Page) => page.locator('[data-testid="session-header"]');
   const machineMenu = (page: Page) =>
     page.locator('[data-testid="home-chip-machine-menu"] [role="option"]');
   const spaceMenu = (page: Page) =>
@@ -331,7 +331,7 @@ test.describe("session-first home · 机器胶囊 → SSH 机器（真机）", (
 
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
     // openSshProject 把远程项目记进了最近项目 → 有保存的 tab 就回聊天视图；按侧栏「+」回首页
-    await expect(page.locator('[data-testid="tab-bar"], [data-testid="home-view"]').first()).toBeVisible({
+    await expect(page.locator('[data-testid="session-header"], [data-testid="home-view"]').first()).toBeVisible({
       timeout: 60_000,
     });
     if (!(await homeView(page).isVisible().catch(() => false))) {

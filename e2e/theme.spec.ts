@@ -9,7 +9,7 @@ test.describe("Theme", () => {
 
   test("should open theme menu and switch to light", async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const themeMenuToggle = page.locator('[data-testid="theme-menu-toggle"]');
     await themeMenuToggle.click();
@@ -25,7 +25,7 @@ test.describe("Theme", () => {
 
   test("should show theme and language options in menu", async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const themeMenuToggle = page.locator('[data-testid="theme-menu-toggle"]');
     await themeMenuToggle.click();
@@ -39,7 +39,7 @@ test.describe("Theme", () => {
 
   test("should switch language via theme menu", async ({ page }) => {
     await page.goto("/?token=test-ci-token");
-    await page.waitForSelector('[data-testid="tab-bar"]', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="session-header"]', { timeout: 15000 });
 
     const themeMenuToggle = page.locator('[data-testid="theme-menu-toggle"]');
     await themeMenuToggle.click();
