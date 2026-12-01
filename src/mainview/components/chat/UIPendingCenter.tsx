@@ -219,7 +219,7 @@ function buildSubtaskSessionIds(
   return ids;
 }
 
-function collectDescendantSessionIds(
+export function collectDescendantSessionIds(
   activeSessionId: string | null,
   sessionsByProject: Record<string, SessionNameSource[]>,
   subsessionsByParent: Record<string, SubsessionNameSource[]>,
@@ -256,7 +256,7 @@ function collectDescendantSessionIds(
   return ids;
 }
 
-function requestBelongsToActiveSessionTree(
+export function requestBelongsToActiveSessionTree(
   req: UIPendingRequest,
   activeSessionId: string | null,
   activeTreeSessionIds: Set<string>,

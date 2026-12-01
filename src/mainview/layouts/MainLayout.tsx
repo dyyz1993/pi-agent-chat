@@ -16,13 +16,36 @@ import { useChatOverlayStore } from "../stores/use-chat-overlay-store";
 import { useUnreadStore } from "../stores/use-unread-store";
 import { useStatusStore } from "../stores/use-status-store";
 import { useRecentSessions } from "../hooks/useRecentSessions";
+import { useSessionStore } from "../stores/use-session-store";
+import { useWorkspaceTabsStore } from "../stores/use-workspace-tabs-store";
+import { WorkspaceTabs } from "../components/workspace/WorkspaceTabs";
+import { WorkspacePanel } from "../components/workspace/WorkspacePanel";
 
 interface MainLayoutProps {
   onAddProject: () => void;
+  /** 设置面板的入口在侧栏表头（右上角只留「+」） */
+  onOpenSettings?: () => void;
 }
 
-export function MainLayout({ onAddProject }: MainLayoutProps) {
+export function MainLayout({ onAddProject, onOpenSettings }: MainLayoutProps) {
   const breakpoint = useLayoutStore((s) => s.breakpoint);
+  // 工作区页签（对话 / 面板）：按当前会话记
+  const activeSessionId = useSessionStore((s) => s.activeSessionId);
+  const activePanel = useWorkspaceTabsStore((s) =>
+    activeSessionId ? s.activeBySession[activeSessionId] : undefined,
+  );
+  const panelRequest = useWorkspaceTabsStore((s) => s.panelRequest);
+
+  // 聊天视图挂着 = 有地方画面板：openStatusPanel(tab) 这类老入口改成落到工作区页签上
+  useEffect(() => {
+    const store = useWorkspaceTabsStore.getState();
+    store.setHostMounted(true);
+    return () => useWorkspaceTabsStore.getState().setHostMounted(false);
+  }, []);
+  useEffect(() => {
+    if (!panelRequest || !activeSessionId) return;
+    useWorkspaceTabsStore.getState().openPanel(activeSessionId, panelRequest.panel);
+  }, [panelRequest, activeSessionId]);
   // 跨项目"最近"：侧栏和折叠后的图标栏共用这一份数据
   const {
     sessions: recentSessions,
@@ -183,6 +206,7 @@ export function MainLayout({ onAddProject }: MainLayoutProps) {
               loading={recentLoading}
               truncated={recentTruncated}
               bottomSlot={<SidebarBottomControls />}
+              onOpenSettings={onOpenSettings}
               onCreateAutomation={() => {
                 // 新建自动化仍在状态面板的 Loop 段：把它展开、把面板打开
                 useStatusStore.getState().expandSection("loop");
@@ -208,7 +232,26 @@ export function MainLayout({ onAddProject }: MainLayoutProps) {
           className="flex-1 min-h-0 flex flex-col overflow-hidden relative min-w-[240px]"
           onClick={handleChatAreaClick}
         >
-          <ChatPanel />
+          {/* 工作区页签条：「对话」+ 面板页签 + 「+」+ 「待处理 N」 */}
+          <WorkspaceTabs sessionId={activeSessionId} />
+          <div className="relative min-h-0 flex-1">
+            {/* 聊天区一直挂着（换到面板页签时只是被盖住：滚动位置、流式、草稿都不丢） */}
+            <div
+              className="absolute inset-0"
+              aria-hidden={activePanel !== undefined && activePanel !== "chat" ? true : undefined}
+              {...(activePanel !== undefined && activePanel !== "chat" ? { inert: "" } : {})}
+            >
+              <ChatPanel />
+            </div>
+            {activePanel !== undefined && activePanel !== "chat" && (
+              <div
+                className="absolute inset-0 z-10"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <WorkspacePanel panel={activePanel} />
+              </div>
+            )}
+          </div>
           {overlay === "diff" && currentDiff && (
             <div onClick={(e) => e.stopPropagation()}>
               <DiffOverlay />

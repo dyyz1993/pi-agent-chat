@@ -445,9 +445,13 @@ function App() {
             onOpenSshDialog={() => setSshPickerOpen(true)}
           />
         ) : (
-          <MainLayout onAddProject={() => setPickerOpen(true)} />
+          <MainLayout
+            onAddProject={() => setPickerOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
         )}
-        {showHome && settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+        {/* 设置面板两个视图共用一份状态（入口在侧栏表头；顶栏右上角只留「+」） */}
+        {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
         <ProjectPickerDialog
           open={pickerOpen}
           onClose={() => setPickerOpen(false)}

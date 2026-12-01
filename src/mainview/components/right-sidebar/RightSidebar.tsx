@@ -1,35 +1,8 @@
-import {
-  PanelRight,
-  PanelRightClose,
-  GitBranch,
-  FolderTree,
-  Terminal,
-  Brain,
-  Shield,
-  Camera,
-  Bot,
-  ListChecks,
-  ClipboardCheck,
-  KeyRound,
-  Target,
-  BookOpen,
-} from "lucide-react";
+import { PanelRight, PanelRightClose } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLayoutStore } from "../../layouts/use-layout-store";
 import { PANEL_TABS, type PanelTabId } from "../../layouts/types";
-import { StatusPanel } from "../status-panel/StatusPanel";
-import { GoalPanel } from "../goal-panel/GoalPanel";
-import { ExplorerSidebar } from "../explorer/ExplorerSidebar";
-import { GitPanel } from "../git/GitPanel";
-import { RpcPanel } from "../rpc-panel/RpcPanel";
-import { LearningPanel } from "../learning-panel/LearningPanel";
-import { RulesPanel } from "../rules-panel/RulesPanel";
-import { PermissionsPanel } from "../permissions-panel/PermissionsPanel";
-import { HooksPanel } from "../hooks-panel/HooksPanel";
-import { SnapshotPanel } from "../snapshot-panel/SnapshotPanel";
-import { AgentPanel } from "../agent-panel/AgentPanel";
-import { ResourcePanel } from "../resources-panel/ResourcePanel";
-import { ChangeReviewPanel } from "../change-review/ChangeReviewPanel";
+import { PanelContent, PANEL_TAB_ICONS } from "./PanelContent";
 import { useProjectPendingCount } from "../chat/UIPendingCenter";
 import { PanelPinButton } from "../primitives/PanelPinButton";
 import { useChangeReviewStore } from "../../stores/use-change-review-store";
@@ -40,22 +13,6 @@ import { useEffectiveSessionResourceSync } from "../../hooks/use-effective-sessi
 import { useCapabilityStore } from "../../stores/use-capability-store";
 import { PANEL_TAB_CHANNEL } from "../../../shared/agent/ion-backend/capability";
 import { useEffect, useRef } from "react";
-
-const TAB_ICONS: Record<PanelTabId, React.ComponentType<{ className?: string }>> = {
-  git: GitBranch,
-  files: FolderTree,
-  status: Target,
-  goal: Target,
-  agent: Bot,
-  resources: BookOpen,
-  rpc: Terminal,
-  learning: Brain,
-  rules: Shield,
-  permissions: KeyRound,
-  hooks: ListChecks,
-  snapshot: Camera,
-  changeReview: ClipboardCheck,
-};
 
 interface RightSidebarProps {
   width: number;
@@ -73,19 +30,6 @@ export function RightSidebar({ width, overlay, className }: RightSidebarProps) {
   const listRootDir = useExplorerStore((s) => s.listRootDir);
 
   const currentPath = useExplorerStore((s) => s.currentPath);
-
-  const treeNodes = useExplorerStore((s) => s.treeNodes);
-  const selectedPath = useExplorerStore((s) => s.selectedPath);
-  const editingNode = useExplorerStore((s) => s.editingNode);
-  const toggleNode = useExplorerStore((s) => s.toggleNode);
-  const openFile = useExplorerStore((s) => s.openFile);
-  const createFile = useExplorerStore((s) => s.createFile);
-  const createDir = useExplorerStore((s) => s.createDir);
-  const renameNode = useExplorerStore((s) => s.renameNode);
-  const deleteNode = useExplorerStore((s) => s.deleteNode);
-  const startEditing = useExplorerStore((s) => s.startEditing);
-  const cancelEditing = useExplorerStore((s) => s.cancelEditing);
-  const importFiles = useExplorerStore((s) => s.importFiles);
 
   const isPinned = statusPanel === "pinned";
   const pendingChanges = useChangeReviewStore((s) => s.changes);
@@ -137,57 +81,6 @@ export function RightSidebar({ width, overlay, className }: RightSidebarProps) {
     prevPanelVisible.current = isVisible;
   }, [statusPanel, activePanelTab, currentPath, listRootDir]);
 
-  function renderContent() {
-    switch (activePanelTab) {
-      case "git":
-        return <GitPanel hideOuterShell />;
-      case "files":
-        return (
-          <ExplorerSidebar
-            treeNodes={treeNodes}
-            currentPath={currentPath}
-            selectedPath={selectedPath}
-            editingNode={editingNode}
-            onRefresh={listRootDir}
-            onToggle={toggleNode}
-            onOpenFile={openFile}
-            onCreateFile={createFile}
-            onCreateDir={createDir}
-            onRenameNode={renameNode}
-            onDeleteNode={deleteNode}
-            onStartEditing={startEditing}
-            onCancelEditing={cancelEditing}
-            onImportFiles={importFiles}
-            hideOuterShell
-          />
-        );
-      case "status":
-        return <StatusPanel />;
-      case "goal":
-        return <GoalPanel />;
-      case "agent":
-        return <AgentPanel />;
-      case "resources":
-        return <ResourcePanel />;
-      case "rpc":
-        return <RpcPanel />;
-      case "learning":
-        return <LearningPanel />;
-      case "rules":
-        return <RulesPanel />;
-      case "permissions":
-        return <PermissionsPanel />;
-      case "hooks":
-        return <HooksPanel />;
-      case "snapshot":
-        return <SnapshotPanel />;
-      case "changeReview":
-        return <ChangeReviewPanel />;
-      default:
-        return null;
-    }
-  }
-
   const isIconBar = width <= 48;
 
   if (isIconBar) {
@@ -199,7 +92,7 @@ export function RightSidebar({ width, overlay, className }: RightSidebarProps) {
         onClick={(e) => e.stopPropagation()}
       >
         {visiblePanelTabs.map((tab: { id: PanelTabId; label: string }) => {
-          const Icon = TAB_ICONS[tab.id];
+          const Icon = PANEL_TAB_ICONS[tab.id];
           return (
             <button
               key={tab.id}
@@ -298,7 +191,9 @@ export function RightSidebar({ width, overlay, className }: RightSidebarProps) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden">{renderContent()}</div>
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
+        <PanelContent tab={activePanelTab} />
+      </div>
     </div>
   );
 }
