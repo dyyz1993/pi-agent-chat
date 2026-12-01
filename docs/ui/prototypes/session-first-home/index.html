@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>会话优先首页 · 原型 v3 · pi-agent-chat</title>
+<title>会话优先首页 · 原型 v4 · pi-agent-chat</title>
 <style>
   /* ===== pi-agent-chat 设计 token（复制自 src/mainview/index.css）；可调值都在 :root ===== */
   :root {
@@ -199,6 +199,66 @@
   .dock { padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); }
   .dock .composer { max-width: 860px; margin: 0 auto; box-shadow: none; border-radius: 14px; }
   .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 30; }
+  /* 轮次折叠：更早的轮次默认折成一条 */
+  .turnfold { align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border-radius: var(--radius-full); border: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); color: var(--color-text-secondary); font-size: 13px; }
+  .turnfold:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+  .turnbar { display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); color: var(--color-text-tertiary); padding-left: 38px; }
+  .turnbar button { color: var(--color-text-secondary); display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: var(--radius-full); font-size: var(--fs-small); }
+  .turnbar button:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+  /* 图文插槽：助手消息里的图片 / HTML 制品 / 网页卡 */
+  .media { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .mcard { border: 1px solid var(--color-border-primary); border-radius: 12px; overflow: hidden; background: var(--color-bg-secondary); display: flex; flex-direction: column; min-width: 0; }
+  .mcard .mh { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; font-size: var(--fs-small); color: var(--color-text-secondary); }
+  .mcard .mh .acts { margin-left: auto; display: flex; gap: 2px; flex: none; }
+  .mcard .mh .mt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcard .mh .acts button { white-space: nowrap; }
+  .mcard .mh .acts button { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 8px; border-radius: var(--radius-full); color: var(--color-text-secondary); font-size: var(--fs-small); }
+  .mcard .mh .acts button:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+  .mcard .body { padding: 0 8px 8px; }
+  .mcard iframe { width: 100%; height: 150px; border: 0; border-radius: 8px; background: #fff; }
+  .mcard .ph-img { width: 100%; height: 150px; display: block; border-radius: 8px; cursor: zoom-in; background: var(--color-bg-tertiary); }
+  .mcard.url .body { display: flex; align-items: center; gap: 10px; padding: 10px; }
+  .mcard.url .fav { width: 32px; height: 32px; border-radius: 8px; background: var(--color-bg-tertiary); display: flex; align-items: center; justify-content: center; flex: none; color: var(--color-text-secondary); }
+  .mcard.url .u { min-width: 0; } .mcard.url .u .t { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mcard.url .u .d { display: block; color: var(--color-text-tertiary); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .viewer { position: fixed; inset: 0; z-index: 65; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .viewer .ph-img { max-width: 92vw; max-height: 84vh; width: auto; height: auto; border-radius: 12px; cursor: default; }
+  .viewer .close { position: absolute; top: 12px; right: 12px; background: var(--color-bg-elevated); }
+  /* 会话右侧面板：文件 / 审查 / 插件 */
+  .side { width: 300px; flex: none; border-left: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); display: flex; flex-direction: column; min-height: 0; }
+  .side .tabs { display: flex; padding: 6px; gap: 2px; border-bottom: 1px solid var(--color-border-primary); }
+  .side .tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; border-radius: var(--radius-md); color: var(--color-text-secondary); font-size: 13px; }
+  .side .tabs button.on { background: var(--color-bg-tertiary); color: var(--color-text-primary); font-weight: 500; }
+  .side .tabs .x { flex: none; width: 34px; }
+  .side .body { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+  .side .note { font-size: var(--fs-small); color: var(--color-text-tertiary); padding: 4px 6px 8px; }
+  .tree { font-size: 13px; }
+  .tree .dir { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px; border-radius: 6px; color: var(--color-text-secondary); }
+  .tree .dir .n { color: var(--color-text-tertiary); margin-left: auto; font-size: var(--fs-small); }
+  .tree .file { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px 0 22px; border-radius: 6px; color: var(--color-text-primary); width: 100%; text-align: left; }
+  .tree .file:hover { background: var(--color-bg-tertiary); } .tree .file.on { background: var(--color-accent-muted); }
+  .tree .file .chg { margin-left: auto; font-size: var(--fs-small); color: var(--color-success); }
+  .plug { border: 1px solid var(--color-border-primary); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: var(--color-bg-elevated); font-size: 13px; }
+  .plug .ph { display: flex; align-items: center; gap: 8px; } .plug .ph .tt { flex: 1; min-width: 0; } .plug .ph .tt small { display: block; color: var(--color-text-tertiary); font-size: var(--fs-small); }
+  .plug iframe { width: 100%; height: 170px; border: 1px solid var(--color-border-primary); border-radius: 8px; margin-top: 8px; background: #fff; }
+  /* 内容面（聊天内预览，输入框留着）与工作区全屏面（盖住侧栏和输入框） */
+  .surface { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .surface .sh { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); min-height: 44px; font-size: 13px; }
+  .surface .sh .path { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
+  .surface pre.code { flex: 1; margin: 0; overflow: auto; padding: 12px 14px; background: var(--surface-code); font-size: 12.5px; line-height: 1.6; color: var(--color-text-secondary); }
+  .surface pre.code .ln { display: inline-block; width: 2.6em; color: var(--color-text-tertiary); user-select: none; }
+  .diff { flex: 1; min-height: 0; overflow: auto; font-size: 12.5px; line-height: 1.6; background: var(--surface-code); }
+  .diff .files { padding: 6px 14px; display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--color-border-primary); background: var(--color-bg-secondary); }
+  .diff .files button { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; padding: 0 10px; border-radius: var(--radius-full); border: 1px solid var(--color-border-primary); color: var(--color-text-secondary); font-size: var(--fs-small); }
+  .diff .files button.on { border-color: var(--color-accent); color: var(--color-text-primary); }
+  .diff .l { padding: 0 14px; white-space: pre-wrap; } .diff .l.add { background: color-mix(in srgb, var(--color-success) 18%, transparent); } .diff .l.del { background: color-mix(in srgb, var(--color-error) 18%, transparent); }
+  .workspace { position: absolute; inset: 0; z-index: 45; background: var(--color-bg-primary); display: flex; }
+  .workspace .side { width: 260px; }
+  .narrow .side { position: absolute; right: 0; top: 0; bottom: 0; z-index: 32; width: 88%; box-shadow: var(--shadow-md); }
+  .narrow .media, .row:has(.side) .media { grid-template-columns: 1fr; }
+  .narrow .workspace .side { display: none; }
+  .narrow .mcard iframe { height: 180px; }
+  .row { flex: 1; min-height: 0; display: flex; position: relative; }
+  .col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
   /* 设置：整窗覆盖，左侧两级导航（沿用 SettingsPanel 的形态） */
   .settings { position: absolute; inset: 0; z-index: 40; background: var(--color-bg-primary); display: flex; }
@@ -236,6 +296,8 @@
   .narrow .sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 31; transform: translateX(-100%); transition: transform .2s; width: 85%; box-shadow: var(--shadow-md); }
   .narrow .sidebar.open { transform: none; }
   .narrow .top .chips .chip:nth-child(n+3) { display: none; }
+  .narrow .wide-only { display: none !important; }
+  .narrow .top .title { display: none; }
   .narrow .home { padding-top: 56px; justify-content: flex-start; }
   .narrow .settings { flex-direction: column; }
   .narrow .settings nav { width: auto; border-right: 0; border-bottom: 1px solid var(--color-border-primary); flex-direction: row; overflow-x: auto; padding: 8px; }
@@ -282,7 +344,7 @@
 </head>
 <body>
   <div class="note-bar">
-    <strong>原型 v3 · 会话优先首页</strong>
+    <strong>原型 v4 · 会话优先首页</strong>
     <span class="desc">假数据，随便点。窄窗口自动收起侧栏（左上角菜单）和说明。</span>
     <span class="spacer"></span>
     <button id="t-demo">30 秒看演示</button>
@@ -332,6 +394,11 @@ const ICONS = {
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  'file-diff': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 11h-4"/><path d="M14 15h-4"/><path d="M10 19h-4"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  'external-link': '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
 };
 const I = (n, cls = '') => `<svg class="lucide ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -412,6 +479,62 @@ DEMO_THREADS.s6 = (() => {
   return m;
 })();
 const WINDOW = 24;   // 长会话只渲染最近这么多条（真实现用 virtua 虚拟列表；这里用窗口示意）
+// 多轮对话示例（6 轮）：更早的轮次默认折起；最后一轮带图文插槽（图片 / HTML 制品 / 网页）
+const U = (text) => ({ role: 'user', text }), A = (text) => ({ role: 'ai', text });
+const IMG_DEMO = `<svg class="ph-img" viewBox="0 0 320 150" role="img" aria-label="示例图片：录像页的进度条和时间气泡（演示占位图）" data-act="view-image"><rect width="320" height="150" rx="8" fill="#1e293b"/><rect x="16" y="16" width="288" height="86" rx="6" fill="#0f172a"/><rect x="16" y="112" width="288" height="6" rx="3" fill="#334155"/><rect x="16" y="112" width="176" height="6" rx="3" fill="#746cff"/><circle cx="192" cy="115" r="7" fill="#f2f6fb"/><rect x="166" y="86" width="52" height="20" rx="6" fill="#f2f6fb"/><text x="192" y="100" text-anchor="middle" font-size="11" fill="#0b111a" font-family="Menlo, monospace">01:12:04</text><text x="192" y="136" text-anchor="middle" font-size="10" fill="#8a96a8" font-family="-apple-system, sans-serif">录像页 · 拖动进度条时显示时间气泡</text></svg>`;
+const HTML_DEMO = '<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:-apple-system,sans-serif;margin:16px;color:#111}input[type=range]{width:100%}.bar{position:relative;height:6px;background:#e5e7eb;border-radius:3px;margin:12px 0}.fill{height:100%;background:#5b47d4;border-radius:3px}.tip{position:absolute;top:-26px;transform:translateX(-50%);background:#111;color:#fff;padding:2px 6px;border-radius:4px;font-size:11px}</style></head><body><b>交互原型 · 进度条拖动</b><div class="bar"><div class="fill" id="f" style="width:55%"></div><div class="tip" id="t" style="left:55%">01:12:04</div></div><input type="range" id="r" min="0" max="100" value="55"><p id="p" style="font-size:12px;color:#555">拖到 55%</p><script>r.oninput=()=>{f.style.width=r.value+"%";t.style.left=r.value+"%";t.textContent=["00","01","02","03","04","05"][Math.floor(r.value/17)]+":"+String(r.value%60).padStart(2,"0")+":07";p.textContent="拖到 "+r.value+"%"}<\/script></body></html>';
+const PLUGIN_DEMO = '<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:-apple-system,sans-serif;margin:12px;color:#111;font-size:13px}label{display:block;margin:6px 0 2px;color:#555}input{width:100%;padding:4px;border:1px solid #ccc;border-radius:6px}.r{margin-top:8px;padding:8px;border-radius:8px;background:#f3f4f6}</style></head><body><b>对比度检查</b>（示例插件面板，运行在沙箱 iframe 里）<label>前景色</label><input id="a" value="#8a96a8"><label>背景色</label><input id="b" value="#111827"><div class="r" id="o"></div><script>const L=h=>{const c=h.replace("#","");const v=[0,2,4].map(i=>parseInt(c.substr(i,2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};const run=()=>{const x=L(a.value),y=L(b.value),r=((Math.max(x,y)+.05)/(Math.min(x,y)+.05)).toFixed(2);o.innerHTML="对比度 <b>"+r+"</b> · "+(r>=4.5?"正文可用":"正文不够（需 4.5）")};a.oninput=b.oninput=run;run()<\/script></body></html>';
+DEMO_THREADS.s5 = [
+  U('给录像页加进度条拖动'), A('先看一下录像页现在的结构。'), T('read', 'src/pages/RecordPage.tsx', 'done', '0.1s'), T('bash', 'rg -n "progress|seek|currentTime" src/pages src/components', 'done', '0.3s'),
+  U('用 pointer 事件，不要用 mouse，手机上也要能拖'), A('好，改成 pointer events，并加 touch-action。'), T('edit', 'src/components/ProgressBar.tsx', 'done', '0.1s'), T('edit', 'src/pages/RecordPage.tsx', 'done', '0.1s'),
+  U('拖动的时候显示一个时间气泡'), A('加了一个跟随指针的时间气泡。'), T('edit', 'src/components/ProgressBar.tsx', 'done', '0.1s'), T('bash', 'bunx vitest run src/components', 'done', '3.2s', 'Tests 12 passed'),
+  U('气泡在两边会被裁掉，修一下'), A('改成 clamp 到容器内，左右各留 26px。'), T('edit', 'src/components/ProgressBar.tsx', 'done', '0.1s'),
+  U('截个图我看看效果，顺便给我一个能点的原型'), A('截图和交互原型都在下面；原型可以拖，也可以全屏或新窗口打开。'), T('bash', 'node scripts/shot.ts --page record --state dragging', 'done', '1.9s', 'shot.png 320x150'), { media: true },
+  U('可以，提交吧'), A('已提交 main：a1b2c3d「Add draggable progress bar to the recording page」。'),
+];
+// 会话目录的文件（演示：按项目给几棵小树；chg = 这一轮改过的）
+const FILES = {
+  'pi-agent-chat': [['src/mainview/components/chat/MessageCard.tsx', 1], ['src/mainview/components/chat/ToolExecutionCard.tsx', 1], ['src/mainview/lib/agent-event-handler.ts', 0], ['src/mainview/components/chat/MessageBubble.tsx', 0], ['src/mainview/stores/use-chat-store.ts', 0], ['package.json', 0]],
+  'drel': [['src/components/ProgressBar.tsx', 1], ['src/pages/RecordPage.tsx', 1], ['src/hooks/useDrag.ts', 0], ['package.json', 0]],
+  'quite-note': [['Sources/QuiteNote/NoteView.swift', 0], ['Package.swift', 0]],
+  'hypercast-core': [['src/h2/frame.rs', 1], ['Cargo.toml', 0]],
+};
+const filesOf = (s) => FILES[s.project] || [['README.md', 0], ['notes.md', 0]];
+const CODE = {
+  'src/mainview/components/chat/MessageCard.tsx': ['export const MessageCard = memo(function MessageCard({ message }: MessageCardProps) {', '  const renderRole = message.role === "error" && isRecoverable(message.stopReason)', '    ? "assistant"', '    : message.role;', '  const hasCustomContent = message.content.some((b) => b.type === "custom");', '  // 新增可渲染的 customType 时三处白名单一起加（MessageListView / MessageCard / ContentBlockRenderer）', '  if (hasCustomContent && isRunResumeType(customBlock.customType)) {', '    return <RunResumeCard data={customBlock.data} />;', '  }'],
+  'src/mainview/components/chat/ToolExecutionCard.tsx': ['const [collapsed, setCollapsed] = useState(() => !isRunning && collapseToolCards);', '', 'return (', '  <div className="tool-execution-card">', '    <ToolCardHeader', '      block={block}', '      collapsed={collapsed}', '      onToggle={() => setCollapsed((c) => !c)}', '    />', '    {!collapsed && <ToolCardBody block={block} />}', '  </div>', ');'],
+  'src/components/ProgressBar.tsx': ['export function ProgressBar({ duration, value, onChange }: Props) {', '  const ref = useRef<HTMLDivElement>(null);', '  const [dragging, setDragging] = useState(false);', '', '  const clamp = (x: number) => Math.min(1, Math.max(0, x));', '  const move = (e: PointerEvent) => {', '    const rect = ref.current!.getBoundingClientRect();', '    onChange(clamp((e.clientX - rect.left - 26) / (rect.width - 52)));', '  };'],
+};
+const codeOf = (path) => CODE[path] || [`// ${path}`, '// （演示：真实环境里这里是文件内容，虚拟滚动渲染，支持双指缩放）', '', 'export const demo = true;'];
+const DIFF = {
+  'src/mainview/components/chat/ToolExecutionCard.tsx': [[' ', 'const [collapsed, setCollapsed] = useState(() => !isRunning && collapseToolCards);'], ['-', '  const grouped = block.toolCalls.map((c) => renderOne(c));'], ['+', '  // 同一轮里连续的工具调用折成一组：默认收起，点开才渲染每次调用和输出'], ['+', '  const groups = groupConsecutiveToolCalls(block.toolCalls);'], [' ', '  return ('], ['-', '    {grouped}'], ['+', '    {groups.map((g) => <ToolGroup key={g.key} group={g} />)}'], [' ', '  );']],
+  'src/mainview/lib/agent-event-handler.ts': [[' ', 'function handleAgentEvent(sessionId: string, event: AgentEvent) {'], ['+', '  if (event.type === "entry_appended" && event.entry.type === "custom") {'], ['+', '    event = normalizeCustomEntry(event.entry);'], ['+', '  }'], [' ', '  if (shouldDropInactiveSessionRenderEvent(sessionId, event)) return;']],
+};
+DIFF['src/components/ProgressBar.tsx'] = [[' ', 'export function ProgressBar({ duration, value, onChange }: Props) {'], ['+', '  const [dragging, setDragging] = useState(false);'], ['+', '  const tipRef = useRef<HTMLDivElement>(null);'], [' ', '  const clamp = (x: number) => Math.min(1, Math.max(0, x));'], ['-', '  const move = (e: MouseEvent) => {'], ['+', '  const move = (e: PointerEvent) => {'], ['+', '    setPointerCapture(e.pointerId);'], [' ', '    const rect = ref.current!.getBoundingClientRect();'], ['-', '    onChange((e.clientX - rect.left) / rect.width);'], ['+', '    // 气泡在两边会被裁掉：clamp 到容器内，左右各留 26px'], ['+', '    onChange(clamp((e.clientX - rect.left - 26) / (rect.width - 52)));'], [' ', '  };'], ['-', '  onmousedown={down}'], ['+', '  onpointerdown={down} style={{ touchAction: "none" }}']];
+DIFF['src/pages/RecordPage.tsx'] = [[' ', '<video ref={video} src={recording.url} />'], ['-', '<input type="range" onChange={seek} />'], ['+', '<ProgressBar duration={recording.duration} value={pos} onChange={seek} />']];
+const diffOf = (path) => DIFF[path] || [[' ', `（演示：${path} 没有改动）`]];
+const PLUGINS = [
+  { id: 'image-toolbox', name: '图片工具箱', by: '你安装的 · 示例', on: true, panel: true, desc: '压缩 / 裁剪 / 去背景；占用一个面板位' },
+  { id: 'file-review', name: 'file-review', by: '自带', on: true, panel: false, desc: '记录每轮改动，审查 / 批准' },
+  { id: 'run-resume', name: 'run-resume', by: '自带', on: true, panel: false, desc: '中断后继续' },
+  { id: 'bash-ext', name: 'bash-ext', by: '自带', on: true, panel: false, desc: 'bash 工具、后台进程' },
+  { id: 'goal-vendor', name: 'goal-vendor', by: '自带', on: true, panel: false, desc: '目标契约' },
+];
+const CONFIG_LEVELS = [
+  ['默认模型 / 档位', 'settings.json › tierModels', '—', 'sessionTierConfigs', '—'],
+  ['权限规则', 'settings.json › permissions', '.pi/settings.json › permissions.rules', '本次会话的权限档位', '—'],
+  ['上下文文件（AGENTS.md）', '~/AGENTS.md', '项目及上级目录的 AGENTS.md', '—', '—'],
+  ['扩展 / 技能 / MCP', '~/.pi/agent/{extensions,skills,mcp.json}', '.pi/{extensions,skills,mcp.json}', '—', '—'],
+  ['最近项目 / 偏好', '—', '—', '—', '~/.pi/chat/config.json'],
+  ['端口 / 鉴权 / 代理', '—', '—', '—', '.env：PORT、AUTH_TOKEN、PROXY_*'],
+];
+const PREVIEW_PROVIDERS = [
+  ['shanbox', '局域网 NAS 的 nginx 反代', 'ssh shanbox "/root/scripts/manage-route.sh register <host:port> [name]"', '现在 502（10-20 起）', '已接（PROXY_API_URL=/__api__/register）'],
+  ['cloudflare-quick', 'Cloudflare Quick Tunnel，免账号', 'cloudflared tunnel --url http://localhost:PORT', '临时地址、不保证可用、国内连通要实测', '没接'],
+  ['cloudflare', 'Cloudflare 命名 Tunnel，固定域名', 'cloudflared tunnel route dns <tunnel> <host>', '要 CF 账号 + 自己的域名', '没接'],
+  ['frp', 'frp（Apache-2.0）自建', 'frpc http -s vps:7000 -l 8080', '要一台公网 VPS', '没接'],
+  ['none', '不开公网，只在局域网用', '—', '—', '—'],
+];
 
 /* ---------- 状态 ---------- */
 const state = {
@@ -420,7 +543,7 @@ const state = {
   openGroups: {}, filters: { project: [], machine: [], status: [], time: [] },
   ctx: { machine: 'local', space: 'space', model: TIERS.pro, from: null }, lastMachine: 'local',
   pop: null, sidebarOpen: false, demo: false, settings: null, modelTab: 'pro',
-  openTools: {}, expanded: {}, prefs: { 'space.date': true, 'space.autotitle': true, 'space.recent': true, 'notify.push': true, 'notify.approve': true },
+  openTools: {}, expanded: {}, side: null, preview: null, full: false, viewer: false, turnsOpen: {}, turnFold: {}, diffFile: null, prefs: { 'space.date': true, 'space.autotitle': true, 'space.recent': true, 'notify.push': true, 'notify.approve': true, 'notify.immersive': false, 'preview.auto': true, 'preview.prune': true, 'preview.provider': 'shanbox' },
   sessions: SESSIONS.map((s) => ({ ...s, msgs: DEMO_THREADS[s.id] ? DEMO_THREADS[s.id].map((m) => ({ ...m })) : [] })),
 };
 const $ = (sel) => document.querySelector(sel);
@@ -580,24 +703,86 @@ function toolGroup(s, items) {
   }).join('');
   return `<div class="tgroup"><button class="gh" data-act="group" data-key="${key}" aria-expanded="${open}">${I(open ? 'chevron-down' : 'chevron-right', 'sm')}${stIcon}<span class="sum">${items.length} 个工具调用 · ${esc(summary)}</span><span class="dur">${total}</span></button>${open ? `<div class="rows">${rows}</div>` : ''}</div>`;
 }
+function renderItems(s, t) {
+  const out = [];
+  let i = 0;
+  while (i < t.length) {
+    const { m, index } = t[i];
+    if (m.tool) { let j = i; while (j < t.length && t[j].m.tool) j++; out.push(`<div class="msg"><span class="av ai">π</span>${toolGroup(s, t.slice(i, j))}</div>`); i = j; continue; }
+    if (m.role === 'user') out.push(`<div class="msg user"><span class="av">你</span><div class="bubble">${esc(m.text)}</div></div>`);
+    else if (m.role === 'ai') out.push(`<div class="msg"><span class="av ai">π</span><div class="bubble">${esc(m.text)}</div></div>`);
+    else if (m.ask) out.push(`<div class="msg"><span class="av ai">π</span><div class="ask"><div class="th">${I('alert-circle')}需要你确认<span class="st">等审批</span></div><pre>${esc(m.ask)}</pre><div class="acts"><button class="btn pri" data-act="approve" data-id="${s.id}">${I('check')}允许一次</button><button class="btn" data-act="deny" data-id="${s.id}">${I('x')}拒绝</button><button class="btn">${I('settings')}本次会话都允许</button></div></div></div>`);
+    else if (m.resume) out.push(`<div class="pill">${I('rotate-ccw', 'sm')}${esc(m.resume)}</div>`);
+    else if (m.media) out.push(mediaHTML());
+    i++;
+  }
+  return out.join('');
+}
+// 图文插槽：一条助手消息里的 图片 / HTML 制品（沙箱 iframe）/ 网页卡
+function mediaHTML() {
+  return `<div class="msg"><span class="av ai">π</span><div style="min-width:0">
+    <div class="media">
+      <div class="mcard"><div class="mh">${I('image', 'sm')}<span class="mt">示例图片 · shot.png</span><span class="acts"><button data-act="view-image">${I('maximize', 'sm')}全屏</button></span></div><div class="body">${IMG_DEMO}</div></div>
+      <div class="mcard"><div class="mh">${I('globe', 'sm')}<span class="mt">交互原型 · progress-bar.html</span><span class="acts"><button data-act="full-html">${I('maximize', 'sm')}全屏</button><button data-act="new-window">${I('external-link', 'sm')}新窗口</button></span></div><div class="body"><iframe title="交互原型" sandbox="allow-scripts" srcdoc="${esc(HTML_DEMO)}"></iframe></div></div>
+    </div>
+    <div class="media" style="grid-template-columns:1fr"><div class="mcard url"><div class="mh">${I('globe', 'sm')}网页<span class="acts"><button data-act="new-window">${I('external-link', 'sm')}打开</button></span></div><div class="body"><span class="fav">${I('play', 'sm')}</span><span class="u"><span class="t">录像页预览 · http://localhost:5173/record</span><span class="d">经预览代理：/__proxy__/localhost:5173/record</span></span></div></div></div>
+  </div></div>`;
+}
+// 消息按轮分组：更早的轮次默认折成一条；每轮可单独折叠；长会话只渲染最近 WINDOW 条
 function renderMessages(s) {
   const items = s.msgs.map((m, index) => ({ m, index }));
   const start = state.expanded[s.id] ? 0 : Math.max(0, items.length - WINDOW);
   const out = [];
   if (start > 0) out.push(`<button class="btn sm loadmore" data-act="load-older" data-id="${s.id}">${I('chevron-down', 'sm')}加载更早的 ${start} 条（为省内存只渲染最近 ${items.length - start} 条）</button>`);
-  let i = start;
-  while (i < items.length) {
-    const { m, index } = items[i];
-    if (m.tool) { let j = i; while (j < items.length && items[j].m.tool) j++; out.push(`<div class="msg"><span class="av ai">π</span>${toolGroup(s, items.slice(i, j))}</div>`); i = j; continue; }
-    if (m.role === 'user') out.push(`<div class="msg user"><span class="av">你</span><div class="bubble">${esc(m.text)}</div></div>`);
-    else if (m.role === 'ai') out.push(`<div class="msg"><span class="av ai">π</span><div class="bubble">${esc(m.text)}</div></div>`);
-    else if (m.ask) out.push(`<div class="msg"><span class="av ai">π</span><div class="ask"><div class="th">${I('alert-circle')}需要你确认<span class="st">等审批</span></div><pre>${esc(m.ask)}</pre><div class="acts"><button class="btn pri" data-act="approve" data-id="${s.id}">${I('check')}允许一次</button><button class="btn" data-act="deny" data-id="${s.id}">${I('x')}拒绝</button><button class="btn">${I('settings')}本次会话都允许</button></div></div></div>`);
-    else if (m.resume) out.push(`<div class="pill">${I('rotate-ccw', 'sm')}${esc(m.resume)}</div>`);
-    i++;
-  }
+  const turns = [];
+  for (let i = start; i < items.length; i++) { const it = items[i]; if (it.m.role === 'user' || !turns.length) turns.push([]); turns[turns.length - 1].push(it); }
+  const keep = Math.min(2, turns.length), older = turns.length - keep;
+  const olderCount = turns.slice(0, older).reduce((a, t) => a + t.length, 0);
+  if (older > 0 && !state.turnsOpen[s.id]) out.push(`<button class="turnfold" data-act="turns-open" data-id="${s.id}">${I('chevron-right', 'sm')}前 ${older} 轮对话 · ${olderCount} 条 · 点开</button>`);
+  turns.forEach((t, ti) => {
+    const n = ti + 1, isOlder = ti < older;
+    const folded = isOlder ? !state.turnsOpen[s.id] || !!state.turnFold[`${s.id}:${n}`] : !!state.turnFold[`${s.id}:${n}`];
+    if (folded) { if (!(isOlder && !state.turnsOpen[s.id])) out.push(`<button class="turnfold" data-act="turn-unfold" data-id="${s.id}" data-n="${n}">${I('chevron-right', 'sm')}第 ${n} 轮 · ${t.length} 条</button>`); return; }
+    out.push(renderItems(s, t));
+    out.push(`<div class="turnbar">第 ${n} 轮 · ${t.length} 条 <button data-act="turn-fold" data-id="${s.id}" data-n="${n}">${I('chevron-up', 'sm')}折叠这一轮</button>${isOlder && older > 1 ? `<button data-act="turns-close" data-id="${s.id}">把更早的 ${older} 轮都折起</button>` : ''}</div>`);
+  });
   if (!s.msgs.length) out.push(`<div class="msg user"><span class="av">你</span><div class="bubble">${esc(s.title)}</div></div><div class="msg"><span class="av ai">π</span><div class="bubble">${I('loader', 'spin')} 正在思考…</div></div>`);
   return out.join('');
 }
+function treeHTML(s, files) {
+  let out = '', lastDir = null;
+  for (const [path, chg] of files) {
+    const parts = path.split('/'), dir = parts.slice(0, -1).join('/');
+    if (dir !== lastDir) { if (dir) out += `<div class="dir">${I('folder', 'sm')}${esc(dir)}</div>`; lastDir = dir; }
+    out += `<button class="file ${state.preview?.kind === 'code' && state.preview.path === path ? 'on' : ''}" data-act="preview" data-path="${esc(path)}">${I('file', 'sm')}${esc(parts[parts.length - 1])}${chg ? '<span class="chg">改过</span>' : ''}</button>`;
+  }
+  return `<div class="tree">${out}</div>`;
+}
+function diffHTML(s, withFiles) {
+  const files = filesOf(s); const changed = files.filter((f) => f[1]).map((f) => f[0]);
+  const cur = state.diffFile && changed.includes(state.diffFile) ? state.diffFile : changed[0];
+  return `<div class="diff"><div class="files">${withFiles ? '' : ''}${changed.map((f) => `<button class="${f === cur ? 'on' : ''}" data-act="diff-file" data-path="${esc(f)}">${I('file-diff', 'sm')}${esc(f.split('/').pop())}</button>`).join('')}</div><div style="flex:1;min-height:0;overflow:auto">${diffOf(cur).map(([k, t]) => `<div class="l ${k === '+' ? 'add' : k === '-' ? 'del' : ''}">${k === ' ' ? ' ' : k} ${esc(t)}</div>`).join('')}</div></div>`;
+}
+function surfaceHTML(s, full) {
+  const p = state.preview;
+  const close = `<button class="btn sm" data-act="preview-close">${I('x', 'sm')}${full ? '关闭' : '关闭'}</button>`;
+  const fsBtn = full ? `<button class="btn sm" data-act="unfull">${I('minimize', 'sm')}退出全屏</button>` : `<button class="btn sm" data-act="full">${I('maximize', 'sm')}全屏</button>`;
+  if (p.kind === 'review') return `<div class="surface"><div class="sh">${I('file-diff', 'sm')}<span class="path">本轮改动 · ${filesOf(s).filter((f) => f[1]).length} 个文件 · ${esc(s.project)}</span>${fsBtn}${close}</div>${diffHTML(s)}</div>`;
+  if (p.kind === 'html') return `<div class="surface"><div class="sh">${I('globe', 'sm')}<span class="path">交互原型 · progress-bar.html</span><button class="btn sm" data-act="new-window">${I('external-link', 'sm')}新窗口</button>${close}</div><iframe title="交互原型（全屏）" sandbox="allow-scripts" srcdoc="${esc(HTML_DEMO)}" style="flex:1;border:0;background:#fff;min-height:0"></iframe></div>`;
+  return `<div class="surface"><div class="sh">${I('file', 'sm')}<span class="path mono">${esc(p.path)}</span>${fsBtn}${close}</div><pre class="code mono">${codeOf(p.path).map((l, i) => `<span class="ln">${String(i + 1).padStart(2, ' ')}</span>${esc(l)}`).join('\n')}</pre></div>`;
+}
+function sidePanel(s) {
+  const tab = state.side; let body = '';
+  if (tab === 'files') body = treeHTML(s, filesOf(s)) + `<div class="note">会话在哪个目录，这里就列哪里的文件（SSH 会话经 gateway 读）。改过的文件标绿。点文件在聊天区看代码，「全屏」切成工作区全屏。</div>`;
+  if (tab === 'review') body = `<div class="note">本轮（file-review-turn）改了 ${filesOf(s).filter((f) => f[1]).length} 个文件，点一个看 diff。</div><div class="tree">` + filesOf(s).filter((f) => f[1]).map(([f]) => `<button class="file ${state.diffFile === f ? 'on' : ''}" data-act="diff-file" data-path="${esc(f)}" style="min-height:36px;padding-left:6px">${I('file-diff', 'sm')}${esc(f.split('/').pop())}</button>`).join('') + '</div>';
+  if (tab === 'plugins') body = PLUGINS.map((x) => `<div class="plug"><div class="ph">${I(x.panel ? 'boxes' : 'plug', 'sm')}<span class="tt">${esc(x.name)}<small>${esc(x.desc)} · ${esc(x.by)}</small></span><button class="sw ${x.on ? 'on' : ''}" data-act="plug-toggle" data-id="${x.id}" role="switch" aria-checked="${x.on}" aria-label="${esc(x.name)}"></button></div>${x.id === 'image-toolbox' && x.on ? `<iframe title="图片工具箱面板（示例插件）" sandbox="allow-scripts" srcdoc="${esc(PLUGIN_DEMO)}"></iframe>` : ''}</div>`).join('') + `<div class="note">面板位是设计中的能力：现在插件拿不到 UI 插槽（上游的 ctx.ui.setWidget 只在终端里有效）。</div>`;
+  return `<aside class="side" aria-label="会话侧面板"><div class="tabs">${[['files', '文件', 'folder-open'], ['review', '审查', 'file-diff'], ['plugins', '插件', 'plug']].map(([k, l, ic]) => `<button class="${tab === k ? 'on' : ''}" data-act="side" data-tab="${k}">${I(ic, 'sm')}${l}</button>`).join('')}<button class="x icon-btn narrow-only" data-act="side-close" aria-label="关闭侧面板">${I('x')}</button></div><div class="body">${body}</div></aside>`;
+}
+function renderWorkspace(s) {
+  if (!state.full || !state.preview) return '';
+  return `<div class="workspace" role="dialog" aria-label="工作区全屏"><aside class="side"><div class="tabs"><span style="flex:1;padding:6px 8px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px">${I('folder-open', 'sm')}${esc(s.project)}</span></div><div class="body">${treeHTML(s, filesOf(s))}</div></aside><div class="col">${surfaceHTML(s, true)}</div></div>`;
+}
+function renderViewer() { return state.viewer ? `<div class="viewer" role="dialog" aria-label="图片查看" data-act="viewer-close"><button class="icon-btn close" aria-label="关闭">${I('x')}</button><svg class="ph-img" viewBox="0 0 320 150" role="img" aria-label="示例图片（演示占位图）"><rect width="320" height="150" rx="8" fill="#1e293b"/><rect x="16" y="16" width="288" height="86" rx="6" fill="#0f172a"/><rect x="16" y="112" width="288" height="6" rx="3" fill="#334155"/><rect x="16" y="112" width="176" height="6" rx="3" fill="#746cff"/><circle cx="192" cy="115" r="7" fill="#f2f6fb"/><rect x="166" y="86" width="52" height="20" rx="6" fill="#f2f6fb"/><text x="192" y="100" text-anchor="middle" font-size="11" fill="#0b111a" font-family="Menlo, monospace">01:12:04</text><text x="192" y="136" text-anchor="middle" font-size="10" fill="#8a96a8" font-family="-apple-system, sans-serif">录像页 · 拖动进度条时显示时间气泡</text></svg></div>` : ''; }
 function renderSession(s) {
   return `<main class="main">
     <div class="top">
@@ -605,12 +790,14 @@ function renderSession(s) {
       <button class="icon-btn" data-act="new" title="新会话" aria-label="新会话">${I('plus')}</button>
       <span class="title">${esc(s.title)}</span>
       <span class="chips">${ctxChips(s)}</span>
+      <button class="icon-btn wide" data-act="files" title="文件：浏览这个会话目录里的文件（在哪台机器就列哪里的）" style="${state.side === 'files' ? 'color:var(--color-text-primary)' : ''}">${I('folder-open', 'sm')}<span class="wide-only">文件</span></button>
+      <button class="icon-btn wide" data-act="review" title="审查：这一轮改了哪些文件（diff）" style="${state.side === 'review' ? 'color:var(--color-text-primary)' : ''}">${I('file-diff', 'sm')}<span class="wide-only">审查</span></button>
+      <button class="icon-btn wide" data-act="plugins" title="插件：已装的扩展和它们的面板" style="${state.side === 'plugins' ? 'color:var(--color-text-primary)' : ''}">${I('plug', 'sm')}<span class="wide-only">插件</span></button>
       <button class="icon-btn" data-act="copy-link" data-id="${s.id}" title="复制会话链接：打开就定位到这条会话的最新消息" aria-label="复制会话链接">${I('link')}</button>
       <button class="icon-btn" data-act="pin" data-id="${s.id}" title="置顶" aria-label="置顶" style="${s.pinned ? 'color:var(--color-text-primary)' : ''}">${I('pin')}</button>
       <button class="icon-btn" title="更多" aria-label="更多">${I('more')}</button>
     </div>
-    <div class="msgs" id="msgs">${renderMessages(s)}</div>
-    <div class="dock">${composer('sess-ta', '继续问，或直接输入补充…', s)}</div>
+    <div class="row"><div class="col">${state.preview ? surfaceHTML(s, false) : `<div class="msgs" id="msgs">${renderMessages(s)}</div>`}${state.preview ? '' : `<div class="dock">${composer('sess-ta', '继续问，或直接输入补充…', s)}</div>`}</div>${state.side ? sidePanel(s) : ''}</div>
   </main>`;
 }
 
@@ -642,15 +829,42 @@ function settingsContent() {
     ${sw('space.date', '按日期分目录', '每天一个文件夹（2026-12-01），因为这些会话没有项目名')}
     ${sw('space.autotitle', '自动起标题', '用第一句话生成标题')}
     ${sw('space.recent', '进"最近"', '默认空间的会话也出现在侧栏"最近"里，带"默认"标签')}`;
-  if (sec === 'notify') return `<h3 class="set-h">通知</h3><p class="set-sub">推到手机（Drel）。链接就是这个会话的地址，点开直接定位到最新消息。</p>
-    ${sw('notify.push', '一轮跑完推一条', '含会话链接')}
-    ${sw('notify.approve', '需要审批时推一条', '含会话链接，点开就能批')}
+  if (sec === 'notify') return `<h3 class="set-h">通知</h3><p class="set-sub">推到手机。链接就是这个会话的地址，点开直接定位到最新消息。</p>
+    <div class="set-h2">Drel（现在的实现）</div>
+    ${sw('notify.push', '一轮跑完推一条', 'notification.setAgentEndPushEnabled')}
+    ${sw('notify.approve', '需要审批时推一条', '点开链接就能批')}
+    ${sw('notify.immersive', '沉浸模式（在 Drel 里直接回）', 'notification.setAgentEndPushImmersive')}
+    <div class="set-card"><span class="tt">设备 key 不在这里配<small>device key 是 secret、不落盘：在 Bridge / Drel skill 那边配（~/.agents/docs/drel-push.md）</small></span><span class="chip">已配</span></div>
+    <div class="set-h2">Bark</div>
+    <div class="set-card"><span class="tt">走 Bridge server 的 Bark 渠道<small>app 的 message-bridge 扩展只做渠道无关转发；app 里没有 Bark 的配置界面</small></span></div>
     <div class="set-h2">链接长什么样</div><div class="set-card"><span class="tt mono">${esc(sessionURL(state.active || 's3'))}<small>任何会话都能用地址直接打开：标题栏的链接按钮可以复制</small></span><button class="btn sm" data-act="copy-link" data-id="${state.active || 's3'}">${I('link', 'sm')}复制</button></div>`;
-  return `<h3 class="set-h">关于</h3><p class="set-sub">原型 v3 · 假数据</p><div class="set-card"><span class="tt">pi-agent-chat 1.1.5<small>运行时 上游 pi 1.7.0 · 25 个扩展</small></span></div>`;
+  if (sec === 'config') return `<h3 class="set-h">配置层级</h3><p class="set-sub">每个配置项在哪一层、被谁覆盖：会话 &gt; 项目 &gt; 全局 &gt; 上级目录；应用自己的状态和环境变量单列。</p>
+    <table class="tbl"><thead><tr><th>配置项</th><th>全局（~/.pi/agent）</th><th>项目（.pi/）</th><th>会话</th><th>应用 / 环境</th></tr></thead><tbody>${CONFIG_LEVELS.map((r) => `<tr>${r.map((c, i) => `<td${i === 0 ? ' style="font-weight:500"' : ''}>${c === '—' ? '<span style="color:var(--color-text-tertiary)">—</span>' : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="set-h2">规矩</div><div class="set-card"><span class="tt">档位只有两层：全局默认 + 会话覆盖<small>没有项目级档位；项目配置要先信任项目才写</small></span></div>`;
+  if (sec === 'plugins') return `<h3 class="set-h">插件（扩展）</h3><p class="set-sub">已装的扩展。会话里点标题栏「插件」能看到带面板的插件。</p>
+    ${PLUGINS.map((x) => `<div class="set-card"><span class="tt">${esc(x.name)}<small>${esc(x.desc)} · ${esc(x.by)}</small></span><button class="sw ${x.on ? 'on' : ''}" data-act="plug-toggle" data-id="${x.id}" role="switch" aria-checked="${x.on}" aria-label="${esc(x.name)}"></button></div>`).join('')}
+    <div class="set-h2">怎么写一个插件</div>
+    <div class="set-card"><span class="tt">资料<small>extensions/_compat/README.md（桥协议、__ui 提问机制、createCompatApi、测试工具包）· 每个扩展目录的 MIGRATION.md · 上游 API：pi-coding-agent dist/core/extensions/types.d.ts（registerTool / registerCommand / registerToolRenderer）</small></span></div>
+    <div class="set-card"><span class="tt">Skill：现在没有专门的<small>已有的只覆盖 Agent / hooks / rule / goal 怎么写；缺一份「从零写扩展：工具 + channel + UI 插槽」的 Skill 和模板</small></span><button class="btn sm">${I('plus', 'sm')}待建：pi-extension-authoring</button></div>
+    <div class="set-h2">插件怎么占 UI</div>
+    <div class="set-card"><span class="tt">设计中的能力（现在没有）<small>扩展声明 ui.panels / ui.slots → app 给右侧栏面板位或消息内插槽，沙箱 iframe 承载（和 HTML 卡同一套沙箱），postMessage 接回 channel；手机上面板变整屏</small></span></div>`;
+  if (sec === 'preview') { const pv = PREVIEW_PROVIDERS.find((x) => x[0] === state.prefs['preview.provider']) || PREVIEW_PROVIDERS[0]; return `<h3 class="set-h">预览域名</h3><p class="set-sub">会话里起的本地服务（vite、预览端口）怎么给一个能打开的地址。</p>
+    <div class="set-card"><span class="tt">提供商<small>决定"注册"按钮背后调谁</small></span><select data-act="pref-select" data-key="preview.provider" aria-label="预览域名提供商">${PREVIEW_PROVIDERS.map(([k, l]) => `<option value="${k}" ${pv[0] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="set-h2">服务器怎么写</div><div class="set-card"><span class="tt mono">${esc(pv[2])}<small>前提：${esc(pv[3])} · 状态：${esc(pv[4])}</small></span><button class="btn sm" data-act="copy-text" data-text="${esc(pv[2])}">${I('link', 'sm')}复制</button></div>
+    ${sw('preview.auto', '起预览端口时自动注册域名', '注册后 302 到 /__proxy__/…，前端只改写地址')}
+    ${sw('preview.prune', '会话结束时自动回收域名', 'shanbox：manage-route.sh prune；其它提供商各自的清理命令')}
+    <div class="set-h2">没有 CF 的话</div><div class="set-card"><span class="tt">frp（Apache-2.0）/ rathole（MIT）要一台公网 VPS；bore（MIT）极简；Tailscale Funnel 免 VPS 但地址是 *.ts.net<small>你现在的公网出口只有家宽（shanbox 的 8443），没有 VPS → 只有 CF 或 Tailscale 这两条免服务器的路；国内到 CF 边缘的连通性要先实测</small></span></div>`; }
+  if (sec === 'external') { const cfg = '{"mcpServers":{"pi-agent-chat":{"command":"node","args":["/…/cli/mcp-server.mjs"],"env":{"PI_CHAT_URL":"ws://127.0.0.1:3100","PI_CHAT_TOKEN":"…"}}}}'; return `<h3 class="set-h">外部 Agent（MCP / CLI）</h3><p class="set-sub">让另一个 Agent（Claude Code / Codex / Cursor）把 pi 当工具用：走 app server 的同一套 RPC。</p>
+    <div class="set-h2">MCP（stdio，16 个工具）</div>
+    <div class="set-card"><span class="tt mono" style="white-space:pre-wrap;font-size:12px">${esc(cfg)}</span><button class="btn sm" data-act="copy-text" data-text="${esc(cfg)}">${I('link', 'sm')}复制</button></div>
+    <div class="set-card"><span class="tt">工具<small>sessions_list · session_create · messages · status · send · steer · abort · compact · models · set_model · resume · respond_ui · review_pending · review_approve · review_reject · snapshot_rollback</small></span></div>
+    <div class="set-h2">CLI</div><div class="set-card"><span class="tt mono">node cli/pi-chat.mjs -p "任务" --json<small>一次性 / REPL；PI_CHAT_URL、PI_CHAT_TOKEN 只经环境变量</small></span></div>
+    <div class="set-h2">能不能"改配置"</div><div class="set-card"><span class="tt">现在不能<small>16 个工具都是"用"会话；没有 settings_get / settings_set / tier_set / mcp_add。handler 都在，加几个薄封装就行</small></span><button class="btn sm">${I('plus', 'sm')}待建：配置工具面</button></div>`; }
+  return `<h3 class="set-h">关于</h3><p class="set-sub">原型 v4 · 假数据</p><div class="set-card"><span class="tt">pi-agent-chat 1.1.5<small>运行时 上游 pi 1.7.0 · 25 个扩展</small></span></div>`;
 }
 function renderSettings() {
   if (!state.settings) return '';
-  const nav = [['models', '模型', 'zap'], ['tiers', '档位 Fast / Pro / Max', 'layers'], ['mcp', 'MCP', 'plug'], ['machines', '机器', 'server'], ['space', '默认空间', 'folder'], ['notify', '通知', 'bell'], ['about', '关于', 'info']];
+  const nav = [['models', '模型', 'zap'], ['tiers', '档位 Fast / Pro / Max', 'layers'], ['mcp', 'MCP', 'plug'], ['machines', '机器', 'server'], ['space', '默认空间', 'folder'], ['notify', '通知', 'bell'], ['config', '配置层级', 'layers'], ['plugins', '插件', 'plug'], ['preview', '预览域名', 'globe'], ['external', '外部 Agent', 'terminal'], ['about', '关于', 'info']];
   return `<div class="settings" role="dialog" aria-label="设置">
     <nav><div class="nh">${I('settings')}设置</div>${nav.map(([k, l, ic]) => `<button class="${state.settings === k ? 'on' : ''}" data-act="settings" data-sec="${k}">${I(ic, 'sm')}${l}</button>`).join('')}</nav>
     <div class="content"><div class="inner"><button class="btn sm" data-act="settings-close" style="float:right;margin-left:12px">${I('x', 'sm')}关闭</button>${settingsContent()}</div></div>
@@ -695,7 +909,7 @@ function renderPop() {
 let scrollBottom = false;
 function render() {
   const active = state.sessions.find((s) => s.id === state.active);
-  $('#app').innerHTML = (isNarrow() && state.sidebarOpen ? '<div class="backdrop" data-act="sidebar"></div>' : '') + renderSidebar() + (active ? renderSession(active) : renderHome()) + renderSettings();
+  $('#app').innerHTML = (isNarrow() && state.sidebarOpen ? '<div class="backdrop" data-act="sidebar"></div>' : '') + renderSidebar() + (active ? renderSession(active) : renderHome()) + renderSettings() + (active ? renderWorkspace(active) : '') + renderViewer();
   renderPop(); renderPanel();
   const ta = document.querySelector('.composer textarea');
   if (ta) { ta.style.height = 'auto'; ta.style.height = Math.min(220, ta.scrollHeight + 4) + 'px'; }
@@ -719,8 +933,10 @@ function renderPanel() {
   <ul><li><b>设置</b>：侧栏左下角"设置"（齿轮）。里面有：模型、档位 Fast / Pro / Max、MCP、机器、默认空间、通知。</li><li><b>模型</b>：输入框下面的"模型"胶囊、会话标题栏的模型胶囊 → 按档位过滤选；底部"档位设置"直达。</li><li><b>档位</b>：首页"档位 glm-5.4"胶囊，或 设置 › 档位。</li><li><b>MCP</b>：首页"MCP"胶囊，或 设置 › MCP。</li></ul>
   <h2>会话地址（这一轮新加）</h2>
   <ul><li>每个会话有固定地址 <span class="mono">#/s/&lt;会话 id&gt;</span>；点开一个会话地址就变，刷新、分享、从推送点开都能回到同一个会话，并直接定位到最新一条。</li><li>标题栏的链接按钮复制地址。推送（设置 › 通知）里带的链接就是它。</li></ul>
-  <h2>工具调用折叠 + 加载性能（这一轮新加）</h2>
-  <ul><li>工具调用默认折成一行（几个调用 · 哪些工具 · 总耗时），连续的成一组；点开才列出每次调用，再点才渲染输出——像 ZCode。</li><li>长会话只渲染最近 ${WINDOW} 条，顶部"加载更早的"按需展开；工具输出不展开就不进 DOM。打开 s6「重构 file-review 的审批流」看效果（50 多条）。真实现里列表用 virtua 虚拟滚动。</li></ul>
+  <h2>这一轮（v4）加的</h2>
+  <ul><li><b>多轮 + 折叠</b>：打开「给录像页加进度条拖动」，前 4 轮折成一条。</li><li><b>文件 / 审查 / 全屏</b>：标题栏右侧三个按钮。</li><li><b>图文插槽</b>：示例图片、HTML 原型、网页卡。</li><li><b>插件占 UI</b>：「插件」里的沙箱面板（设计中）。</li><li><b>设置</b>：配置层级、插件、预览域名、外部 Agent、Drel / Bark。</li><li>逐项"有没有 / 在哪 / 缺什么"：<span class="mono">INVENTORY.md</span>。</li></ul>
+  <details><summary>工具调用折叠 + 加载性能（v3）</summary>
+  <ul><li>工具调用默认折成一行（几个调用 · 哪些工具 · 总耗时），连续的成一组；点开才列出每次调用，再点才渲染输出——像 ZCode。</li><li>长会话只渲染最近 ${WINDOW} 条，顶部"加载更早的"按需展开；工具输出不展开就不进 DOM。打开「重构 file-review 的审批流」看效果（50 多条）。真实现里列表用 virtua 虚拟滚动。</li></ul></details>
   <details><summary>新会话落在哪（已定）</summary>
   <ul><li><b>选中了会话</b>：点"新会话"沿用它的空间和机器。 <b>没选中</b>：落到"默认"。</li><li><b>默认空间按日期分目录</b>：<span class="mono">${esc(DEFAULT_SPACE.path)}/</span>，位置可改。</li><li><b>会话建好后不能换目录 / 换机器</b>：它干活的地方就是那个目录。</li></ul></details>
   <details><summary>我自己定的两条（可改）</summary>
@@ -744,9 +960,9 @@ function startSession(text) {
 }
 function openSession(id) {
   const s = state.sessions.find((x) => x.id === id); if (!s) return false;
-  s.unread = 0; state.active = id; state.sidebarOpen = false; state.pop = null; state.tab = 'recent'; scrollBottom = true; setHash(id); render(); return true;
+  s.unread = 0; state.active = id; state.sidebarOpen = false; state.pop = null; state.tab = 'recent'; state.side = null; state.preview = null; state.full = false; state.viewer = false; scrollBottom = true; setHash(id); render(); return true;
 }
-function goHome() { const from = state.active; state.active = null; state.sidebarOpen = false; state.pop = null; state.ctx = contextForNew(from); setHash(null); render(); document.querySelector('.composer textarea')?.focus(); }
+function goHome() { const from = state.active; state.active = null; state.sidebarOpen = false; state.pop = null; state.side = null; state.preview = null; state.full = false; state.viewer = false; state.ctx = contextForNew(from); setHash(null); render(); document.querySelector('.composer textarea')?.focus(); }
 async function copyLink(id) {
   const url = sessionURL(id);
   try { await navigator.clipboard.writeText(url); toast('已复制会话链接：' + url, 4000); } catch { toast('会话链接（请从地址栏复制）：' + url, 5000); }
@@ -815,6 +1031,24 @@ document.addEventListener('click', (e) => {
   else if (act === 'tool' || act === 'group') { const k = el.dataset.key; state.openTools[k] = !state.openTools[k]; render(); const again = document.querySelector(`[data-key="${k}"]`); if (again) again.scrollIntoView({ block: 'nearest' }); }
   else if (act === 'load-older') { state.expanded[id] = true; render(); }
   else if (act === 'copy-link') copyLink(id);
+  else if (act === 'files' || act === 'review' || act === 'plugins') { state.side = act; if (act === 'review') { state.preview = { kind: 'review' }; state.diffFile = null; } else if (state.preview?.kind === 'review') state.preview = null; render(); }
+  else if (act === 'side') { state.side = state.side === el.dataset.tab ? null : el.dataset.tab; if (state.side === 'review') state.preview = { kind: 'review' }; else if (state.preview?.kind === 'review') state.preview = null; render(); }
+  else if (act === 'side-close') { state.side = null; render(); }
+  else if (act === 'preview') { state.preview = { kind: 'code', path: el.dataset.path }; render(); }
+  else if (act === 'preview-close') { state.preview = null; state.full = false; render(); }
+  else if (act === 'full') { state.full = true; render(); }
+  else if (act === 'unfull') { state.full = false; render(); }
+  else if (act === 'diff-file') { state.diffFile = el.dataset.path; render(); }
+  else if (act === 'view-image') { state.viewer = true; render(); }
+  else if (act === 'viewer-close') { state.viewer = false; render(); }
+  else if (act === 'full-html') { state.preview = { kind: 'html' }; state.full = false; render(); }
+  else if (act === 'new-window') { toast('演示：桌面走 new-window-open 交给系统浏览器；网页走 /__proxy__/ 地址'); }
+  else if (act === 'plug-toggle') { const x = PLUGINS.find((q) => q.id === id); x.on = !x.on; render(); }
+  else if (act === 'turns-open') { state.turnsOpen[id] = true; render(); }
+  else if (act === 'turns-close') { state.turnsOpen[id] = false; render(); }
+  else if (act === 'turn-fold') { state.turnFold[id + ':' + el.dataset.n] = true; render(); }
+  else if (act === 'turn-unfold') { state.turnFold[id + ':' + el.dataset.n] = false; render(); }
+  else if (act === 'copy-text') { const t = el.dataset.text; (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast('已复制'), () => toast('复制失败，请手动选中')); }
   else if (act === 'sidebar') { state.sidebarOpen = !state.sidebarOpen; render(); }
   else if (act === 'panel') { state.panel = !state.panel; state.panelTouched = true; $('#t-help').classList.toggle('on', state.panel); render(); }
   else if (act === 'settings') { state.settings = el.dataset.sec || 'models'; state.pop = null; state.sidebarOpen = false; render(); }
@@ -825,6 +1059,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'try-c') { state.panel = false; state.panelTouched = true; $('#t-help').classList.remove('on'); state.active = null; state.ctx = { machine: 'local', space: 'space', model: TIERS.pro, from: null }; setHash(null); render(); state.pop = 'machine'; renderPop(); }
 });
 document.addEventListener('change', (e) => {
+  const sel = e.target.closest('select[data-act="pref-select"]'); if (sel) { state.prefs[sel.dataset.key] = sel.value; render(); return; }
   const el = e.target.closest('select[data-act="tier"]'); if (!el) return;
   TIERS[el.dataset.tier] = el.value; toast(el.dataset.tier.toUpperCase() + ' 档 → ' + el.value + '（只改全局默认，已有会话不变）'); render();
 });
@@ -850,7 +1085,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && e.target.matches('.composer textarea')) { e.preventDefault(); document.querySelector('.send')?.click(); }
-  if (e.key === 'Escape') { if (state.pop) { state.pop = null; renderPop(); } else if (state.settings) { state.settings = null; render(); } else if (state.sidebarOpen) { state.sidebarOpen = false; render(); } }
+  if (e.key === 'Escape') { if (state.pop) { state.pop = null; renderPop(); } else if (state.viewer) { state.viewer = false; render(); } else if (state.full) { state.full = false; render(); } else if (state.settings) { state.settings = null; render(); } else if (state.preview) { state.preview = null; render(); } else if (state.side) { state.side = null; render(); } else if (state.sidebarOpen) { state.sidebarOpen = false; render(); } }
 });
 // 地址栏：前进 / 后退 / 直接打开 #/s/<id>
 function fromAddress() {
