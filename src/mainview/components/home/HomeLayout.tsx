@@ -19,9 +19,15 @@ import { HomeView } from "./HomeView";
 interface HomeLayoutProps {
   onOpenProjectPicker: () => void;
   onOpenSettings: () => void;
+  /** 机器胶囊里的「其它机器…」/ 远程项目的「浏览目录…」：打开 SSH 机器向导 */
+  onOpenSshDialog?: () => void;
 }
 
-export function HomeLayout({ onOpenProjectPicker, onOpenSettings }: HomeLayoutProps) {
+export function HomeLayout({
+  onOpenProjectPicker,
+  onOpenSettings,
+  onOpenSshDialog,
+}: HomeLayoutProps) {
   const { t } = useTranslation("home");
   const breakpoint = useLayoutStore((s) => s.breakpoint);
   const contentWidth = useLayoutStore((s) => s.contentWidth);
@@ -92,6 +98,7 @@ export function HomeLayout({ onOpenProjectPicker, onOpenSettings }: HomeLayoutPr
             statuses={statuses}
             onOpenSession={openRecent}
             onOpenProjectPicker={onOpenProjectPicker}
+            onOpenSshDialog={onOpenSshDialog}
           />
         </div>
       </div>

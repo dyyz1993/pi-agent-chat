@@ -20,7 +20,16 @@
   "machine": {
     "label": "Machine",
     "local": "This Mac",
-    "localHint": "Runs on this computer. SSH machines come in a later version."
+    "localHint": "Runs on this computer.",
+    "other": "Other machine…",
+    "browse": "Browse remote directory…",
+    "pickProject": "Pick a project on that machine first (space chip → browse remote directory)."
+  },
+  "isolated": {
+    "on": "Isolated",
+    "off": "Shared folder",
+    "hint": "Run in a new git worktree of the project; the main folder stays untouched. Click to toggle.",
+    "unavailable": "Isolation needs a git project on this Mac (not the default space, not an SSH machine)."
   },
   "agent": {
     "label": "Agent",
@@ -138,6 +147,7 @@
     "daysAgo": "{{count}}d ago"
   },
   "tab": {
-    "defaultSpace": "Default · {{date}}"
+    "defaultSpace": "Default · {{date}}",
+    "isolated": "{{repo}} · Isolated"
   }
 }

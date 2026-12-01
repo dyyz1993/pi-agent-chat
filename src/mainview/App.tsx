@@ -349,6 +349,22 @@ function App() {
 
   const handleRemoteProjectOpened = useCallback(
     (tab: ProjectTab) => {
+      // 首页上选的 SSH 机器 / 远程目录：只把机器和空间写回首页参数（会话还没建），不切到聊天视图
+      if (useHomeStore.getState().active && tab.remote) {
+        useHomeStore.getState().setParams({
+          machine: { kind: "ssh", host: tab.remote.host, name: tab.name },
+          space: {
+            kind: "project",
+            path: tab.path,
+            name: tab.name,
+            runtime: tab.runtime ?? "ssh",
+            remote: tab.remote,
+          },
+          isolated: false,
+        });
+        addLog(`Remote project picked for the home box: ${tab.name}`);
+        return;
+      }
       activateProjectTab(tab);
       addLog(`Loaded remote project: ${tab.name}`);
     },
@@ -426,6 +442,7 @@ function App() {
           <HomeLayout
             onOpenProjectPicker={() => setPickerOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSshDialog={() => setSshPickerOpen(true)}
           />
         ) : (
           <MainLayout onAddProject={() => setPickerOpen(true)} />

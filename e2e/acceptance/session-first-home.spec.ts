@@ -13,9 +13,9 @@
  * 设了 PI_ACCEPTANCE_EVIDENCE_DIR 就把关键画面截进去；CI 不设。
  */
 import { test, expect, type Page } from "@playwright/test";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { WebSocket } from "ws";
@@ -627,5 +627,68 @@ test.describe("session-first home · 打开就能聊", () => {
     await row.click();
     await expect(page.locator('[data-testid="chat-input"]')).toBeVisible({ timeout: 60_000 });
     await expect(row.locator('[data-testid="unread-dot"]')).toHaveCount(0, { timeout: 30_000 });
+  });
+
+  // ───────── 第 1 期 PR-C：机器 / 隔离环境 ─────────
+
+  test("10 · 隔离环境：选一个 git 项目 + 点「隔离」→ 会话落在新 worktree 里，主目录不动", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const repo = path.join(api.tmpDir, "repo-isolated");
+    mkdirSync(repo, { recursive: true });
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@test.local", ...args], {
+        cwd: repo,
+        stdio: "pipe",
+      });
+    git("init", "-q");
+    writeFileSync(path.join(repo, "README.md"), "# main\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "init");
+    await rpcCall("project.open", { path: repo });
+
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await enterAnyView(page);
+    // 回首页（在首页就本来在）
+    if (
+      !(await homeView(page)
+        .isVisible()
+        .catch(() => false))
+    ) {
+      await page.locator('[data-testid="new-session-button"]').first().click();
+    }
+    await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+    // 选项目胶囊（「或者选个项目再聊」里）
+    await page.locator(`[data-testid="home-project-${repo}"]`).click();
+    await expect(page.locator('[data-testid="home-chip-space"]')).toContainText("repo-isolated");
+    // 隔离胶囊变成可点：点之前是「共用目录」，点一下变「隔离环境」
+    const isolatedChip = page.locator('[data-testid="home-chip-isolated"]');
+    await expect(isolatedChip).toHaveText(/共用目录|Shared folder/);
+    await isolatedChip.click();
+    await expect(isolatedChip).toHaveText(/隔离环境|Isolated/);
+
+    const before = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    await sendFromHome(page, "isolated please");
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+    const fresh = after.sessions.find(
+      (s) => !before.sessions.some((b) => b.sessionId === s.sessionId),
+    );
+    // 会话在 server 进程的 ~/.pi/worktrees/<仓库>-<分支>/ 里（测试 server 的 HOME 是隔离的临时目录）
+    expect(fresh?.projectPath).toMatch(/\/home\/\.pi\/worktrees\/repo-isolated-chat-\d{8}-\d{6}$/);
+    expect(existsSync(fresh?.projectPath ?? "")).toBe(true);
+    expect(existsSync(path.join(fresh?.projectPath ?? "", "README.md"))).toBe(true);
+    // 主目录没有多出任何东西（worktree 不在仓库里）
+    expect(existsSync(path.join(repo, ".worktrees"))).toBe(false);
+    // tab 名：「仓库 · 隔离」（不是「仓库 · chat-时间戳」——那个 32 字就被 tab 栏截断成 repo-iso***191459）；分支在侧栏行上
+    await expect(tabBar(page).getByText(/repo-isolated · (isolated|隔离)/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page.locator(`[data-testid="recent-session-${fresh?.sessionId}"] [data-testid="session-branch"]`),
+    ).toContainText(/chat-\d{8}-\d{6}/, { timeout: 15_000 });
+    await screenshot(page, "home-10-isolated.png");
   });
 });
