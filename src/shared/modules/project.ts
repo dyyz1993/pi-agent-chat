@@ -492,6 +492,11 @@ export interface ProjectMethods {
     params: {};
     result: { dir: string | null };
   };
+  /** 家目录（首页把路径缩成 ~/xxx 用；renderer 没有 process.env）。 */
+  "project.getHomeDir": {
+    params: {};
+    result: { dir: string };
+  };
   "project.setDefaultProjectDir": {
     params: { dir: string };
     result: { ok: boolean };

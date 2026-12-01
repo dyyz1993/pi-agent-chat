@@ -2,6 +2,7 @@ import type { RPCServer } from "@dyyz1993/rpc-core";
 import type { HandlerOptions } from "../rpc-schema";
 import { createRegister } from "../rpc-schema";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { homedir } from "os";
 import { execFile, spawn } from "child_process";
 import { basename, join } from "path";
 import { promisify } from "util";
@@ -1133,6 +1134,9 @@ export function register(server: RPCServer, options: HandlerOptions): void {
     const dir = await getDefaultProjectDir();
     return { dir };
   });
+
+  // 家目录（首页把路径缩成 ~/xxx 用；renderer 没有 process.env）
+  r("project.getHomeDir", async () => ({ dir: homedir() }));
 
   /**
    * 持久化默认项目目录（写入 ~/.pi/chat/config.json）。

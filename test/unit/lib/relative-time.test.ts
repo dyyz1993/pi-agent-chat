@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatAbsoluteTime,
   formatRelativeTime,
+  setHomeDir,
   shortenPath,
   type RelativeTimeStrings,
 } from "../../../src/mainview/lib/relative-time";
@@ -38,11 +39,16 @@ describe("formatAbsoluteTime", () => {
 
 describe("shortenPath", () => {
   it("uses ~ for the home directory and keeps the last two segments when long", () => {
-    const home = process.env.HOME ?? "";
-    expect(shortenPath(`${home}/pi-space/2026-12-01`)).toBe("~/pi-space/2026-12-01");
-    expect(shortenPath(`${home}/a/b/c`)).toBe("~/b/c");
+    setHomeDir("/Users/x");
+    expect(shortenPath("/Users/x/pi-space/2026-12-01")).toBe("~/pi-space/2026-12-01");
+    expect(shortenPath("/Users/x/a/b/c")).toBe("~/b/c");
+    expect(shortenPath("/Users/x/some/deep/proj")).toBe("~/deep/proj");
+    expect(shortenPath("/srv/app")).toBe("/srv/app");
+    expect(shortenPath("/Users/x")).toBe("~");
+    // 没设置家目录（renderer 没初始化时）不做 ~ 替换，也不崩
+    setHomeDir("");
     expect(shortenPath("/Users/x/some/deep/proj")).toBe("…/deep/proj");
     expect(shortenPath("/srv/app")).toBe("/srv/app");
-    expect(shortenPath(home)).toBe("~");
+    setHomeDir("/Users/x");
   });
 });

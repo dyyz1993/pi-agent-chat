@@ -159,6 +159,19 @@ async function screenshot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(dir, name), fullPage: false });
 }
 
+/** 点开 ErrorBoundary 的「Error details」并把错误文本吐出来（渲染崩了的时候排查用）。 */
+async function dumpBoundaryError(page: Page, label: string): Promise<string> {
+  const details = page.locator("text=Error details").first();
+  if (await details.isVisible().catch(() => false)) {
+    await details.click();
+    const pre = page.locator("pre").first();
+    const message = (await pre.textContent().catch(() => "")) ?? "";
+    console.log(`[boundary] ${label}: ${message.slice(0, 800)}`);
+    return message;
+  }
+  return "";
+}
+
 const homeView = (page: Page) => page.locator('[data-testid="home-view"]');
 const tabBar = (page: Page) => page.locator('[data-testid="tab-bar"]');
 const chatInput = (page: Page) => page.locator('[data-testid="chat-input"]');
@@ -280,12 +293,18 @@ test.describe("session-first home · 打开就能聊", () => {
       .catch(() => {});
     // 回首页：左栏「+」
     await page.locator('[data-testid="new-session-button"]').first().click();
-    await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
-
+    const appeared = await homeView(page)
+      .waitFor({ timeout: 30_000 })
+      .then(() => true)
+      .catch(async () => {
+        await dumpBoundaryError(page, "scenario 2");
+        return false;
+      });
+    expect(appeared, "home view should appear after clicking +").toBe(true);
     const row = page.locator(`[data-testid="recent-session-${seeded.sessionId}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
-    // 一行能看清：标题（首条消息）、项目、本机
-    await expect(row).toContainText("seeded in project b");
+    // 一行能看清：标题（模型回答进了会话名，firstMessage）、项目、本机
+    await expect(row).toContainText(HELLO_TEXT);
     await expect(row).toContainText("project-b");
     await screenshot(page, "home-03-recent-list.png");
 
@@ -307,7 +326,7 @@ test.describe("session-first home · 打开就能聊", () => {
     await row.click();
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
     await expect(tabBar(page).getByText("project-b")).toBeVisible();
-    await expect(page.getByText("seeded in project b").first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 60_000 });
     expect(await page.evaluate(() => window.location.hash)).toBe(`#/s/${seeded.sessionId}`);
   });
 
@@ -319,7 +338,7 @@ test.describe("session-first home · 打开就能聊", () => {
 
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}#/s/${seeded.sessionId}`);
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("seeded in project c").first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 60_000 });
 
     await page.locator('[data-testid="new-session-button"]').first().click();
     await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
