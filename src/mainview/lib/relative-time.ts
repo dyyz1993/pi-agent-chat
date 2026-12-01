@@ -3,6 +3,7 @@
  * （home:time.* 键），这样单测不用起 i18n。
  */
 import type { TFunction } from "i18next";
+import { getHomeDir } from "./home-dir";
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -47,15 +48,9 @@ export function formatAbsoluteTime(timestamp: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** 家目录（renderer 里没有 process；HomeLayout 把它传进来，Node 侧测试自己给）。 */
-export function setHomeDir(home: string): void {
-  homeDir = home.length > 0 ? home : null;
-}
-let homeDir: string | null = null;
-
 /** 路径缩短：家目录 → `~`，太长就只留最后两段（`~/pi-space/2026-12-01`、`…/pi-agent-chat`）。 */
 export function shortenPath(p: string, maxSegments = 2): string {
-  const home = homeDir ?? "";
+  const home = getHomeDir();
   const s =
     home.length > 0 && (p === home || p.startsWith(home + "/")) ? `~${p.slice(home.length)}` : p;
   const isHome = s === "~" || s.startsWith("~/");

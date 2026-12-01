@@ -244,7 +244,7 @@ test.describe("session-first home · 打开就能聊", () => {
     test.setTimeout(180_000);
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
     await expect(homeView(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('[data-testid="home-sidebar"]')).toBeVisible();
+    await expect(page.locator('[data-testid="session-sidebar"]')).toBeVisible();
     await expect(page.locator('[data-testid="home-chips"]')).toBeVisible();
     await screenshot(page, "home-01-open.png");
 
@@ -309,20 +309,20 @@ test.describe("session-first home · 打开就能聊", () => {
     await screenshot(page, "home-03-recent-list.png");
 
     // 分组段：至少两个项目组
-    await page.locator('[data-testid="home-segment-groups"]').click();
-    await expect(page.locator('[data-testid="home-session-group"]')).toHaveCount(2, {
+    await page.locator('[data-testid="sidebar-segment-groups"]').click();
+    await expect(page.locator('[data-testid="sidebar-session-group"]')).toHaveCount(2, {
       timeout: 10_000,
     });
     await expect(
-      page.locator('[data-testid="home-session-group"]').filter({ hasText: "project-b" }),
+      page.locator('[data-testid="sidebar-session-group"]').filter({ hasText: "project-b" }),
     ).toBeVisible();
     // 筛选段：置顶 / 今天 / 运行中 都能点，不崩
-    await page.locator('[data-testid="home-segment-filters"]').click();
-    await page.locator('[data-testid="home-filter-chips"] button').nth(2).click();
-    await expect(page.locator('[data-testid="home-session-list"]')).toBeVisible();
+    await page.locator('[data-testid="sidebar-segment-filters"]').click();
+    await page.locator('[data-testid="sidebar-filter-chips"] button').nth(2).click();
+    await expect(page.locator('[data-testid="session-list"]')).toBeVisible();
 
     // 点一行 → 打开那个会话（聊天视图，tab 里有 project-b，地址栏跟着变）
-    await page.locator('[data-testid="home-segment-recent"]').click();
+    await page.locator('[data-testid="sidebar-segment-recent"]').click();
     await row.click();
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
     await expect(tabBar(page).getByText("project-b")).toBeVisible();
@@ -414,12 +414,12 @@ test.describe("session-first home · 打开就能聊", () => {
     await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
 
     // 从聊天视图带着打开的抽屉过来：点遮罩收起来 → 首页左上角出现打开按钮
-    const sidebar = page.locator('[data-testid="home-sidebar"]');
+    const sidebar = page.locator('[data-testid="session-sidebar"]');
     if (await sidebar.isVisible().catch(() => false)) {
       await page.mouse.click(385, 420);
       await expect(sidebar).toHaveCount(0);
     }
-    const openButton = page.locator('[data-testid="home-open-sidebar"]');
+    const openButton = page.locator('[data-testid="sidebar-open"]');
     await expect(openButton).toBeVisible();
     await openButton.click();
     await expect(sidebar).toBeVisible();
@@ -430,5 +430,153 @@ test.describe("session-first home · 打开就能聊", () => {
     await sendFromHome(page, "hello from a phone");
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+  });
+
+  // ───────── 第 1 期 PR-B：聊天视图的左栏也是这个侧栏 ─────────
+
+  async function startSessionViaRpc(projectPath: string, text: string): Promise<SessionMetaLike> {
+    const created = await rpcCall<{ sessionId: string; sessionPath: string }>("session.create", {
+      projectPath,
+    });
+    await rpcCall("agent.start", {
+      sessionId: created.sessionId,
+      projectPath,
+      sessionPath: created.sessionPath,
+    });
+    await rpcCall("agent.send", { sessionId: created.sessionId, content: text });
+    return { ...created, projectPath, name: "", firstMessage: text, messageCount: 1 };
+  }
+
+  test("6 · 聊天视图的左栏就是同一个会话优先侧栏；折叠成图标栏，点圆点回会话，再展开", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await tabBar(page).waitFor({ timeout: 60_000 });
+    const sidebar = page.locator('[data-testid="session-sidebar"]');
+    await expect(sidebar).toBeVisible();
+    // 四段都在（和首页同一个组件）
+    for (const seg of ["recent", "groups", "filters", "automations"]) {
+      await expect(page.locator(`[data-testid="sidebar-segment-${seg}"]`)).toBeVisible();
+    }
+    // 底部的档位 / 模型控制还挂在聊天视图的侧栏里
+    await expect(sidebar.getByText(/Fast|快速|Pro|Max/).first()).toBeVisible({ timeout: 15_000 });
+
+    // 折叠 → 56px 图标栏
+    await page.locator('[data-testid="sidebar-collapse"]').click();
+    const rail = page.locator('[data-testid="session-rail"]');
+    await expect(rail).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
+    const circles = rail.locator('[data-testid^="rail-session-"]');
+    expect(await circles.count()).toBeGreaterThan(0);
+    await screenshot(page, "home-06-rail.png");
+
+    // 点第一个圆点 → 回到那个会话（聊天视图还在）
+    await circles.first().click();
+    await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-testid="chat-input"]')).toBeVisible({ timeout: 60_000 });
+
+    // 展开
+    await page.locator('[data-testid="sidebar-expand"]').click();
+    await expect(sidebar).toBeVisible();
+    await expect(rail).toHaveCount(0);
+  });
+
+  test("7 · 搜索：放大镜 → 输入 → 只剩匹配的行；Esc 清掉", async ({ page }) => {
+    test.setTimeout(180_000);
+    const target = await startSessionViaRpc(
+      path.join(api.tmpDir, "project-search"),
+      "searchme-7f3a",
+    );
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await tabBar(page).waitFor({ timeout: 60_000 });
+    const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
+    await expect(row).toBeVisible({ timeout: 30_000 });
+
+    await page.locator('[data-testid="session-search-toggle"]').click();
+    const input = page.locator('[data-testid="session-search"]');
+    await input.fill("searchme-7f3a");
+    await expect(row).toBeVisible();
+    await expect(page.locator('[data-testid^="recent-session-"]')).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    await input.fill("zzz-no-such-session");
+    await expect(page.locator('[data-testid="session-list"]')).toContainText(
+      /没有符合|No sessions match/,
+    );
+    await input.press("Escape");
+    await expect(input).toHaveCount(0);
+    await expect(row).toBeVisible({ timeout: 10_000 });
+  });
+
+  test("8 · 行操作：改名 / 置顶 / 删除（⋯ 菜单 + 删除要确认）", async ({ page }) => {
+    test.setTimeout(180_000);
+    const target = await startSessionViaRpc(path.join(api.tmpDir, "project-row"), "row actions");
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await tabBar(page).waitFor({ timeout: 60_000 });
+    const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
+    const menuButton = page.locator(`[data-testid="session-row-menu-${target.sessionId}"]`);
+    await expect(row).toBeVisible({ timeout: 30_000 });
+
+    // 改名：行内输入，Enter 确认
+    await menuButton.click();
+    await page.getByRole("menuitem", { name: /rename|重命名/i }).click();
+    const renameInput = row.locator("input");
+    await renameInput.fill("renamed by e2e");
+    await renameInput.press("Enter");
+    await expect(row).toContainText("renamed by e2e", { timeout: 15_000 });
+
+    // 置顶：菜单项变成「取消置顶」，行上出现图钉
+    await menuButton.click();
+    await page.getByRole("menuitem", { name: /^置顶$|^Pin$/ }).click();
+    await expect(row.locator("svg.lucide-pin")).toHaveCount(1, { timeout: 15_000 });
+
+    // 删除：先弹确认，确认后行消失
+    await menuButton.click();
+    await page.getByRole("menuitem", { name: /^删除$|^Delete$/ }).click();
+    await page.getByRole("button", { name: /^删除$|^Delete$/ }).click();
+    await expect(row).toHaveCount(0, { timeout: 30_000 });
+    // 文件真的被删了（agent.stop → session.delete 是异步的，轮询等它）
+    await expect
+      .poll(
+        async () => {
+          const recent = await rpcCall<{ sessions: SessionMetaLike[] }>(
+            "project.scanRecentSessions",
+            {},
+          );
+          return recent.sessions.some((s) => s.sessionId === target.sessionId);
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(false);
+  });
+
+  test("9 · 自动化段能打开、空状态可读；别的会话在跑 → 行上有状态，跑完出现未读点", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
+    await tabBar(page).waitFor({ timeout: 60_000 });
+
+    await page.locator('[data-testid="sidebar-segment-automations"]').click();
+    const automations = page.locator('[data-testid="sidebar-automations"]');
+    await expect(automations).toBeVisible();
+    await expect(automations).toContainText(/还没有自动化|No automations|定时任务/);
+    await expect(page.locator('[data-testid="automation-create"]')).toBeVisible();
+    await page.locator('[data-testid="sidebar-segment-recent"]').click();
+
+    // 另一个会话经 RPC 起来并慢慢跑：server 推状态 → 列表刷新出行、行上转圈；跑完 → 未读点
+    const projectLive = path.join(api.tmpDir, "project-live");
+    mkdirSync(projectLive, { recursive: true });
+    const live = await startSessionViaRpc(projectLive, "SLOW:30");
+    const row = page.locator(`[data-testid="recent-session-${live.sessionId}"]`);
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    // 等它跑完（mock 的 SLOW:30 大约 3 秒），未读点出现（它不是当前会话）
+    await expect(row.locator('[data-testid="unread-dot"]')).toHaveCount(1, { timeout: 60_000 });
+    await screenshot(page, "home-09-unread.png");
+    // 点进去 → 未读点清掉
+    await row.click();
+    await expect(page.locator('[data-testid="chat-input"]')).toBeVisible({ timeout: 60_000 });
+    await expect(row.locator('[data-testid="unread-dot"]')).toHaveCount(0, { timeout: 30_000 });
   });
 });
