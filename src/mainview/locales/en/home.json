@@ -108,6 +108,37 @@
     "paused": "Paused",
     "runningNow": "Running",
     "runs": "ran {{count}}×",
+    "edit": "Edit",
+    "openSession": "Open session (this is where the task runs)",
+    "status": {
+      "live": "Running",
+      "ok": "Healthy",
+      "fail": "Last run failed",
+      "off": "Paused"
+    },
+    "deliver": {
+      "followUp": "Queue",
+      "steer": "Steer"
+    },
+    "deliverHint": {
+      "followUp": "Deliver after the current turn finishes",
+      "steer": "Insert immediately, even mid-turn"
+    },
+    "form": {
+      "newTitle": "New automation",
+      "editTitle": "Edit automation",
+      "name": "Name",
+      "namePlaceholder": "e.g. Check the logs every morning",
+      "schedule": "When to run",
+      "prompt": "Prompt sent to the agent when it fires",
+      "promptPlaceholder": "Check today's build logs and summarize any failures",
+      "deliver": "How to deliver",
+      "save": "Save",
+      "cancel": "Cancel",
+      "nameRequired": "Give it a name first",
+      "cronRequired": "The schedule cannot be empty",
+      "promptRequired": "The prompt cannot be empty"
+    },
     "nextRun": "next {{time}}",
     "lastRun": "last {{time}}",
     "pause": "Pause",

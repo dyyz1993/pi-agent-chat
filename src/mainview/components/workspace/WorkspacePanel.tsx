@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AlertCircle, FolderOpen, Terminal } from "lucide-react";
 import { BashPanel } from "../bash-panel/BashPanel";
 import { FileOverlay } from "../file-preview/FileOverlay";
-import { AutomationsSegment } from "../session-first/AutomationsSegment";
+import { AutomationsPanel } from "../automations/AutomationsPanel";
 import {
   ProjectRuntimePendingRequests,
   collectDescendantSessionIds,
@@ -21,7 +21,6 @@ import { useChangeReviewStore } from "../../stores/use-change-review-store";
 import { useExplorerStore } from "../../stores/use-explorer-store";
 import { useGitStore } from "../../stores/use-git-store";
 import { useSessionStore } from "../../stores/use-session-store";
-import { useStatusStore } from "../../stores/use-status-store";
 import { useSubagentStore } from "../../stores/use-subagent-store";
 import { useUIDialogStore } from "../../stores/use-ui-dialog-store";
 import { useWorkspaceTabsStore, type WorkspacePanelId } from "../../stores/use-workspace-tabs-store";
@@ -50,12 +49,6 @@ export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: W
     return () => useWorkspaceTabsStore.getState().setFilesPanelActive(false);
   }, [panel]);
 
-  const createAutomation = () => {
-    if (!activeSessionId) return;
-    useWorkspaceTabsStore.getState().openPanel(activeSessionId, "status");
-    useStatusStore.getState().expandSection("loop");
-  };
-
   return (
     <div
       className="flex h-full min-h-0 flex-col bg-bg-primary"
@@ -74,9 +67,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: W
           <BashPanelHost activeSessionId={activeSessionId} />
         ) : panel === "automations" ? (
           <div className="h-full overflow-y-auto">
-            <div className="mx-auto flex max-w-3xl flex-col gap-1 px-3 py-3">
-              <AutomationsSegment carrierSessionId={activeSessionId} onCreate={createAutomation} />
-            </div>
+            <AutomationsPanel carrierSessionId={activeSessionId} />
           </div>
         ) : panel === "files" ? (
           <FilesPanel />
