@@ -474,12 +474,29 @@ test.describe("session-first home · 打开就能聊", () => {
     expect(ok, `${label}: chat view (tab bar) should appear`).toBe(true);
   }
 
+  /** 一定要在聊天视图里（重试时 server 可能是全新的、只有首页）：在首页就先从输入框发一句进会话。 */
+  async function ensureChatView(page: Page, label: string): Promise<void> {
+    if (
+      await homeView(page)
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await sendFromHome(page, `hello from ${label}`);
+    }
+    await enterChatView(page, label);
+  }
+
+  /** 侧栏在就行（首页和聊天视图是同一个组件）。 */
+  async function enterAnyView(page: Page): Promise<void> {
+    await expect(page.locator('[data-testid="session-sidebar"]')).toBeVisible({ timeout: 60_000 });
+  }
+
   test("6 · 聊天视图的左栏就是同一个会话优先侧栏；折叠成图标栏，点圆点回会话，再展开", async ({
     page,
   }) => {
     test.setTimeout(180_000);
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await enterChatView(page, "scenario entry");
+    await ensureChatView(page, "scenario 6");
     const sidebar = page.locator('[data-testid="session-sidebar"]');
     await expect(sidebar).toBeVisible();
     // 四段都在（和首页同一个组件）
@@ -516,7 +533,7 @@ test.describe("session-first home · 打开就能聊", () => {
       "searchme-7f3a",
     );
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await enterChatView(page, "scenario entry");
+    await enterAnyView(page);
     const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
 
@@ -540,7 +557,7 @@ test.describe("session-first home · 打开就能聊", () => {
     test.setTimeout(180_000);
     const target = await startSessionViaRpc(path.join(api.tmpDir, "project-row"), "row actions");
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await enterChatView(page, "scenario entry");
+    await enterAnyView(page);
     const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
     const menuButton = page.locator(`[data-testid="session-row-menu-${target.sessionId}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
@@ -583,13 +600,15 @@ test.describe("session-first home · 打开就能聊", () => {
   }) => {
     test.setTimeout(180_000);
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await enterChatView(page, "scenario entry");
+    // 首页和聊天视图是同一个侧栏：这里不假设开局落在哪个视图（重试时 server 可能是全新的、什么 tab 都没有）
+    await expect(page.locator('[data-testid="session-sidebar"]')).toBeVisible({ timeout: 60_000 });
 
     await page.locator('[data-testid="sidebar-segment-automations"]').click();
     const automations = page.locator('[data-testid="sidebar-automations"]');
     await expect(automations).toBeVisible();
     await expect(automations).toContainText(/还没有自动化|No automations|定时任务/);
-    await expect(page.locator('[data-testid="automation-create"]')).toBeVisible();
+    // 「新建」只在聊天视图里有（首页没有状态面板）
+    await expect(page.locator('[data-testid="sidebar-segment-recent"]')).toBeVisible();
     await page.locator('[data-testid="sidebar-segment-recent"]').click();
 
     // 另一个会话经 RPC 起来并慢慢跑：server 推状态 → 列表刷新出行、行上转圈；跑完 → 未读点

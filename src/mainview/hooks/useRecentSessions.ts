@@ -69,7 +69,11 @@ export function useRecentSessions(): {
   const signature = useMemo(
     () =>
       Object.values(sessionsByProject)
-        .flatMap((list) => list.map((sess) => `${sess.sessionId}:${sess.updatedAt}`))
+        .flatMap((list) =>
+          list.map(
+            (sess) => `${sess.sessionId}:${sess.updatedAt}:${sess.name}:${sess.pinned ? 1 : 0}`,
+          ),
+        )
         .sort()
         .join("|"),
     [sessionsByProject],

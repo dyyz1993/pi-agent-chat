@@ -37,7 +37,12 @@ export function isMainSession(s: SessionMeta): boolean {
   return !s.delegateParentSessionId && !isSubagentSession(s) && !isDelegateSession(s);
 }
 
-/** 两份列表按 sessionId 去重；同一会话以 `preferred`（通常是服务端那份，更新时间更新）为准。 */
+/**
+ * 两份列表按 sessionId 去重；同一会话以 `preferred`（通常是服务端那份，更新时间更新）为准，
+ * 但 **名字和置顶以 `others`（本地 store）为准**：renameSession / togglePinSession 先改 store 再发 RPC，
+ * 服务端要到下一次扫描才跟上——不让本地赢的话，改完名 / 置顶完行上还是旧的（CI 实测抓到）。
+ * 本地名字为空（刚建还没标题）或 pinned 未定义时仍用服务端的。
+ */
 export function mergeSessionLists(
   preferred: SessionMeta[],
   others: Iterable<SessionMeta>,
@@ -45,7 +50,19 @@ export function mergeSessionLists(
   const byId = new Map<string, SessionMeta>();
   for (const session of others)
     if (!byId.has(session.sessionId)) byId.set(session.sessionId, session);
-  for (const session of preferred) byId.set(session.sessionId, session);
+  for (const session of preferred) {
+    const local = byId.get(session.sessionId);
+    byId.set(
+      session.sessionId,
+      local
+        ? {
+            ...session,
+            name: local.name ? local.name : session.name,
+            pinned: local.pinned ?? session.pinned,
+          }
+        : session,
+    );
+  }
   return [...byId.values()];
 }
 
