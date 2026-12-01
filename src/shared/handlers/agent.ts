@@ -252,6 +252,11 @@ export function register(server: RPCServer, _options: HandlerOptions): void {
         );
       }
     }
+    // 会话选的智能体：启动后经 agent.switchAgent 落进会话文件并生效（找不到定义就明确
+    // 报错，会话已经起来了，调用方可以回默认再试）
+    if (params.agent && params.agent.trim() && params.agent.trim() !== "build") {
+      await m.switchAgent(params.sessionId, params.agent.trim());
+    }
     log.info("start result", { result });
     return result;
   });

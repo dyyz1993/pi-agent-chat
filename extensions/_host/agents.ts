@@ -166,9 +166,14 @@ const KNOWN_FIELDS = new Set([
   "avatar",
 ]);
 
+/** 列表字段：YAML 列表原样收；也容忍写成逗号分隔的一行（`tools: read, grep`），空项丢掉。 */
 function coerceStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const items = value.filter((item): item is string => typeof item === "string");
+  const raw: unknown[] =
+    typeof value === "string" ? value.split(",") : Array.isArray(value) ? value : [];
+  const items = raw
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
   return items.length > 0 ? items : undefined;
 }
 

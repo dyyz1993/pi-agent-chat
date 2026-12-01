@@ -673,6 +673,7 @@ export interface RuntimeClientAPI {
   /** 只读；放行范围由运行时把关（上下文文件 / Agent 定义 / 技能 / 设置文件），其余路径抛错 */
   readResourceFile(path: string): Promise<ResourceFile>;
   getAgents(): Promise<RpcAgentSummary[]>;
+  /** 会话级选智能体（"build" = 回默认）；上游后端经 `__host set_session_agent` 实现。 */
   switchAgent(agentName: string): Promise<{
     agentName: string;
     tools: string[];

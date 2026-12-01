@@ -49,7 +49,7 @@ disallowedTools: []
 
 ## fork-only RPC 现状
 
-上游没有的 fork RPC 由 `extensions/_host` 经保留 channel `__host` 重新提供，返回形状与 fork 一致（错误文案也照搬 fork rpc-mode）。**已提供 27 个方法**（`extensions/_host/index.ts` 的 `KNOWN_HOST_METHODS`）：`get_settings` / `set_settings` / `reload` / `get_skills` / `get_extensions` / `get_flags` / `get_flag_values` / `set_flag` / `get_tools` / `get_all_tools` / `get_active_tools` / `set_active_tools` / `get_mcp_servers` / `navigate_tree` / `rollback_preview` / `get_modified_files` / `get_file_diff` / `get_batch_diffs` / `get_file_history` / `append_system_event` / `get_system_prompt` / `get_agents` / `get_agent_detail` / `get_current_agent` / `get_latest_agent_change` / `get_agents_files` / `copy_fork`。
+上游没有的 fork RPC 由 `extensions/_host` 经保留 channel `__host` 重新提供，返回形状与 fork 一致（错误文案也照搬 fork rpc-mode）。**已提供 29 个方法**（`extensions/_host/index.ts` 的 `KNOWN_HOST_METHODS`）：`get_settings` / `set_settings` / `reload` / `get_skills` / `get_extensions` / `get_flags` / `get_flag_values` / `set_flag` / `get_tools` / `get_all_tools` / `get_active_tools` / `set_active_tools` / `get_mcp_servers` / `navigate_tree` / `rollback_preview` / `get_modified_files` / `get_file_diff` / `get_batch_diffs` / `get_file_history` / `append_system_event` / `get_system_prompt` / `get_agents` / `get_agent_detail` / `get_current_agent` / `set_session_agent` / `get_latest_agent_change` / `get_agents_files` / `read_resource_file` / `copy_fork`。
 
 **明确不提供**（上游没有等价 API，app 侧保持显式 `not implemented`，不伪造假成功）：
 
@@ -57,9 +57,10 @@ disallowedTools: []
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setCwd`                               | 上游 cwd 来自启动参数且固定，扩展 API 没有重挂入口                                                                                                       |
 | `deleteEntries` / `summarizeEntries`   | 上游 SessionManager 没有 deletion / segment_summary 条目类型                                                                                             |
-| `switchAgent`                          | 上游没有系统提示词覆盖/Agent 切换运行时（`get_agents` 等发现类命令可用）                                                                                 |
 | `toggleMcpServer` / `restartMcpServer` | 上游扩展 API 看不到 MCP 连接状态（`getMcpServers` 是按工具名 + 设置合成的近似实现）                                                                      |
 | `get_tier_models` / `set_tier_models`  | 档位模型已上移到 app 层（`<PI_APP_CONFIG_DIR>/config.json` 的 `tierModels` / `sessionTierConfigs`，见 `docs/architecture/model-tier-scope-contract.md`） |
+
+**`switchAgent`（会话级选智能体）2026-12-01 起可用**，由 `__host set_session_agent` 提供（`extensions/_host/agent-select.ts`）：每次选择写一条会话条目 `agent_selected`（回默认也记），每轮开始前在上游 `before_agent_start` 事件里把系统提示换成智能体定义的正文、按定义里的 `tools` 收窄激活工具（回默认还原）；重开 / 切会话时从最后一条 `agent_selected` 恢复，`getLatestAgentChange` 也读它。建会话时选：`agent.start` 带 `agent: "<name>"`。与 fork 的差异：没有 `agent_change` 条目类型；tier / thinkingLevel 不随智能体切换。配套的默认空间（没选项目时新会话落 `<defaultSpaceDir>/<日期>/`）与坑见 `AGENTS.md`「会话优先首页」。
 
 **`continue`（从停止处续跑）2026-11-30 起可用**，由 `extensions/run-resume` 的 `resume` channel 提供（不归 `__host`）：在当前会话分支上写一条进模型上下文的续跑标记，并由上游拉起一轮。配套 RPC：`agent.getResumeStatus`（上一轮是 `crash` / `aborted` / `error` 哪一种、现在能否续跑）、`agent.continue`（用户点「继续」）、`agent.autoResume`（进会话时按策略自动续跑，只有进程中途死掉、24 小时内、同一段最多 3 次才自动；策略在全局 settings.json 的 `runResume`）。上一轮怎么结束的全靠会话里的簿记条目（`run_resume_started` / `run_resume_settled`）：有开始、没收尾就是 crash——包括 app 整个被强杀的情况（上游的 shutdown 会把正在跑的一轮正常中止、收尾条目写不上）。界面上的「已继续」胶囊读的是一条普通 `custom/run_resume` 条目，不是给模型看的标记（上游不把 `custom_message` 投影给界面）。设计、触发时机与坑见 `AGENTS.md`「中断后续跑」。
 

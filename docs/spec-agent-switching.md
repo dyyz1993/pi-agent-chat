@@ -1,10 +1,12 @@
 # Agent Switching 功能 Spec
 
-> 状态（2026-11-28）：这是一份写作时目标仓库为 `pi-mono-fork/packages/coding-agent` 的 Draft spec，
-> 描述的是 fork 核心的 Agent 切换运行时。fork 已卸载、运行时换为上游原装 npm 依赖后，Agent
-> **切换**运行时（系统提示词重建、`agent_change` 条目）没有上游等价物，app 侧 `switchAgent`
-> 保持显式 not implemented；只有 Agent **发现**（`get_agents` 等）经 `extensions/_host` 仍可用。
-> 本文保留为设计参考与将来向上游提案的素材，不要按当前可用能力来引用。
+> 状态（2026-12-01 更新）：这是一份写作时目标仓库为 `pi-mono-fork/packages/coding-agent` 的 Draft spec，
+> 描述的是 fork 核心的 Agent 切换运行时。fork 已卸载、运行时换为上游原装 npm 依赖后，fork 那套
+> 运行时（`applyAgentConfig`、`agent_change` 条目、随智能体切换 tier / thinkingLevel）没有上游等价物；
+> 但 app 侧的会话级选智能体已另做了一份：`agent.switchAgent` → `__host set_session_agent`
+> （`extensions/_host/agent-select.ts`：`before_agent_start` 换系统提示、按 `tools` 收窄、`agent_selected` 条目）。
+> 本文描述的 `tool_call` 拦截式硬限制、随智能体切模型 / 思考等级等仍是未实现的参考，不要按当前可用能力来引用；
+> 当前事实见 `AGENTS.md`「会话优先首页」。
 
 > 状态：Draft | 目标仓库：`pi-mono-fork/packages/coding-agent`（已卸载，只读参考） | 前端：`pi-agent-chat`
 

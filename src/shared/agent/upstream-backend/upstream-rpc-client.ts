@@ -1382,10 +1382,6 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   //    条目（SessionManager.appendDeletion / appendSegmentSummary）并重建上下文；
   //    上游 SessionManager 没有这两种条目类型，直接补写 JSONL 对运行中的进程
   //    不可见（get_entries 走内存树），UI reload 会与运行时状态互相矛盾。
-  //  - switchAgent：fork applyAgentConfig 重建系统提示词、写 agent_change 条目、
-  //    施加 tools/thinking/tier；上游没有系统提示词覆盖 API，也没有 agent_change
-  //    条目类型。只读面（getAgents/getAgentDetail/getCurrentAgent/
-  //    getLatestAgentChange/getAgentsFiles）已由 `__host` 提供。
   //  - promoteQueuedFollowUp / clearQueue(item)：fork 按 index+text 精确操作单个
   //    队列项；上游队列在 AgentSession 私有字段里，RPC 只有全清（clear_queue），
   //    扩展 API 看不到队列。
@@ -1678,6 +1674,22 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     return { agentName: typeof data.agentName === "string" ? data.agentName : "build" };
   }
 
+  /**
+   * fork switch_agent → `__host set_session_agent`：会话级选智能体。记进会话文件
+   * （agent_selected 条目），之后每轮开始前（before_agent_start）把系统提示换成该智能体的、
+   * 按 `tools` 收窄激活工具；名字缺省 / "build" = 回默认。tier / thinkingLevel 不在此处设置
+   * （走各自的 RPC），所以结果里不带。
+   */
+  async switchAgent(agentName: string): Promise<Awaited<ResultOf<"switchAgent">>> {
+    const data = await this.callHost("set_session_agent", { name: agentName });
+    return {
+      agentName: typeof data.agentName === "string" ? data.agentName : "build",
+      tools: Array.isArray(data.tools)
+        ? data.tools.filter((t): t is string => typeof t === "string")
+        : [],
+    };
+  }
+
   /** fork get_latest_agent_change → `__host get_latest_agent_change`（无则 null）。 */
   async getLatestAgentChange(): Promise<Awaited<ResultOf<"getLatestAgentChange">>> {
     const data = await this.callHostData("get_latest_agent_change");
@@ -1784,11 +1796,6 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
   }
   async setCwd(): Promise<never> {
     notImplemented("setCwd (upstream cwd is fixed at spawn; no workspace re-mount API)");
-  }
-  async switchAgent(): Promise<never> {
-    notImplemented(
-      "switchAgent (fork rebuilds the system prompt and writes agent_change entries; upstream exposes neither)",
-    );
   }
   async toggleMcpServer(): Promise<never> {
     notImplemented(

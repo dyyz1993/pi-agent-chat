@@ -25,6 +25,8 @@ export interface AgentMethods {
       projectPath: string;
       sessionPath: string;
       forceNewProcess?: boolean;
+      /** 这个会话用的智能体（"build" / 省略 = 默认）；启动后经 agent.switchAgent 落进会话 */
+      agent?: string;
     };
     result: { agentId: string; status: "started" | "already_running" };
   };

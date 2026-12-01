@@ -60,6 +60,7 @@ import {
 } from "../_compat/index";
 import { getAgentDir } from "../_compat/storage";
 import { discoverAgents, type DiscoveredAgent } from "./agents";
+import { AGENT_SELECTED_ENTRY_TYPE, createAgentSelector } from "./agent-select";
 import { synthesizeExtensions } from "./extension-inventory";
 import { readResourceFile } from "./resource-files";
 import { readScopedSettings, writeScopedSettings, type SettingsRecord } from "./settings-io";
@@ -385,15 +386,30 @@ function appendSystemEventEntry(
   });
 }
 
-/** fork get_latest_agent_change：从后向前找 agent_change 条目（fork 会话才有）。 */
+/**
+ * fork get_latest_agent_change：从后向前找 agent_change 条目（fork 会话才有）。
+ * 上游会话里对应的是本扩展写的 `agent_selected`（见 agent-select.ts）：两种都认，哪个新用哪个。
+ */
 function latestAgentChange(ctx: ExtensionContext): Record<string, unknown> | null {
   const entries = toEntryRows(ctx.sessionManager.getEntries());
-  for (let index = entries.length - 1; index >= 0; index--) {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
     if (entry.type === "agent_change") {
       return {
         agentName: typeof entry.agentName === "string" ? entry.agentName : "",
         ...(entry.agentConfig !== undefined ? { agentConfig: entry.agentConfig } : {}),
+        timestamp: typeof entry.timestamp === "string" ? entry.timestamp : "",
+      };
+    }
+    if (entry.type === "custom" && entry.customType === AGENT_SELECTED_ENTRY_TYPE) {
+      const data =
+        entry.data && typeof entry.data === "object" ? (entry.data as Record<string, unknown>) : {};
+      if (typeof data.name !== "string") continue;
+      return {
+        agentName: data.name,
+        ...(Array.isArray(data.tools) && data.tools.length > 0
+          ? { agentConfig: { tools: data.tools } }
+          : {}),
         timestamp: typeof entry.timestamp === "string" ? entry.timestamp : "",
       };
     }
@@ -498,9 +514,14 @@ export default function hostExtension(pi: ExtensionAPI): void {
   // 从 registerCommand 处理器参数拿到；reload 后工厂重跑、本槽随新模块重置，
   // app 侧经 prompt "/__host_bootstrap" 重新引导。
   let commandCtx: ExtensionCommandContext | null = null;
-  // fork getCurrentAgent：进程内存态，默认 "build"（fork agent-session.ts:720；
-  // switch_agent 未在上游提供，值恒为默认——fork 同场景（不切换）同值）。
-  const currentAgentName = "build";
+  // fork getCurrentAgent：进程内存态，默认 "build"。上游没有 switch_agent，但每轮开始前的
+  // before_agent_start 可以改系统提示——会话选的智能体记在会话文件里（agent_selected 条目），
+  // 这里按它换提示、收窄工具（agent-select.ts）。没选过 = 默认，和 fork 不切换时同值。
+  const agentSelector = createAgentSelector({
+    discoverAgents: () => discoverAgents(currentCtx?.cwd ?? process.cwd()).agents,
+    getActiveTools: () => api.getActiveTools(),
+    setActiveTools: (names) => api.setActiveTools(names),
+  });
   // fork set_flag 的运行时值表（fork runner.setFlagValue：内存 Map，不校验名字；
   // reload 后重置——fork 是进程级，差异见任务汇报）。
   const flagValues = new Map<string, FlagValue>();
@@ -510,6 +531,16 @@ export default function hostExtension(pi: ExtensionAPI): void {
 
   api.on("session_start", (_event: unknown, ctx: CompatExtensionContext) => {
     currentCtx = ctx;
+    // 这个会话用的是哪个智能体：从会话文件恢复（切换 / 重开 / fork 都走这里）
+    try {
+      agentSelector.restoreFromEntries(toEntryRows(ctx.sessionManager.getEntries()));
+    } catch {
+      agentSelector.reset();
+    }
+  });
+  // 每轮开始前把系统提示换成所选智能体的（默认智能体不干预）
+  pi.on("before_agent_start", (event: { systemPromptOptions: { customPrompt?: string } }) => {
+    agentSelector.applyToPromptOptions(event.systemPromptOptions);
   });
   // turn 边界也刷新一次（--no-session 的探针进程也会发 turn 事件）。
   api.on("turn_start", (_event: unknown, ctx: CompatExtensionContext) => {
@@ -591,6 +622,7 @@ export default function hostExtension(pi: ExtensionAPI): void {
     "get_agents",
     "get_agent_detail",
     "get_current_agent",
+    "set_session_agent",
     "get_latest_agent_change",
     "get_agents_files",
     "read_resource_file",
@@ -755,7 +787,15 @@ export default function hostExtension(pi: ExtensionAPI): void {
         return { agent };
       }
       case "get_current_agent":
-        return { agentName: currentAgentName };
+        return { agentName: agentSelector.currentName() };
+      case "set_session_agent": {
+        // 会话级选智能体（agent.switchAgent 与建会话时的 agent 参数都落到这里）。
+        // 名字缺省 / "build" = 回默认；每选一次写一条 agent_selected，重开时 session_start 恢复。
+        const name = typeof call.name === "string" ? call.name : "build";
+        const agent = agentSelector.select(name);
+        pi.appendEntry(AGENT_SELECTED_ENTRY_TYPE, agentSelector.toEntry());
+        return { agentName: agent.name, tools: agent.tools ?? [] };
+      }
       case "get_latest_agent_change":
         // fork 的 RPC data 就是 change 或 null（不包 wrapper）
         return latestAgentChange(requireContext());
