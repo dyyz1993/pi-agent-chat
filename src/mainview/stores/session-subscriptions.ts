@@ -642,6 +642,7 @@ export function setupSubscriptions(
           if (payload.sessionId !== id) return;
           handleBashEvent(id, payload.event);
           reconcileChatToolFromBashEvent(id, payload.event);
+          notifyBashEventListeners(id, payload.event);
         },
         { sessionId: id },
       )
@@ -1252,6 +1253,40 @@ export function onSessionStatusChanged(listener: (payload: SessionStatusPayload)
   return () => {
     sessionStatusListeners.delete(listener);
   };
+}
+
+/**
+ * bash 事件的旁听者（BashPanel 看某个工具调用的实时输出）。同一个坑：`bash.event` 按 sessionId 只有一个订阅
+ * （setupSubscriptions 里那条：进 bash store + 回写聊天的工具块）。BashPanel 原先自己 subscribe 同一个
+ * `{ sessionId }`：面板一开就把那条的处理器顶掉（聊天里的 bash 块不再更新），关面板时 unsubscribe 又把订阅
+ * 拆掉（`bashSubscriptions[id]` 还是死 id，那个会话的 bash 事件从此断了）。订阅本身仍由 setupSubscriptions
+ * 在会话起来时建，这里只分发；返回的函数用来退出旁听。
+ */
+type BashEventListener = (event: BashChannelEvent) => void;
+const bashEventListeners = new Map<string, Set<BashEventListener>>();
+
+export function onBashEvent(sessionId: string, listener: BashEventListener): () => void {
+  let listeners = bashEventListeners.get(sessionId);
+  if (!listeners) {
+    listeners = new Set();
+    bashEventListeners.set(sessionId, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function notifyBashEventListeners(sessionId: string, event: BashChannelEvent): void {
+  const listeners = bashEventListeners.get(sessionId);
+  if (!listeners || listeners.size === 0) return;
+  for (const listener of [...listeners]) {
+    try {
+      listener(event);
+    } catch (err) {
+      useAppStore.getState().addLog(`[sub] bash listener failed: ${String(err)}`);
+    }
+  }
 }
 
 export function setupSessionRenamedSubscription(): void {

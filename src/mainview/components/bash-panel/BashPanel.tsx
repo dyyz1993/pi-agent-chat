@@ -14,8 +14,9 @@ import { useTranslation } from "react-i18next";
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 import { useSessionStore } from "../../stores/use-session-store";
 import { useBashStore } from "../../stores/use-bash-store";
-import type { BashChannelEvent, BashProcess } from "../../../shared/modules/bash";
+import type { BashProcess } from "../../../shared/modules/bash";
 import { apiClient } from "../../lib/api-client";
+import { onBashEvent } from "../../stores/session-subscriptions";
 import { ModalDialog } from "../primitives";
 import { createLogger } from "../../../shared/lib/logger";
 
@@ -179,7 +180,7 @@ function LogViewer({
   const loadingRef = useRef(false);
   const initTag = useRef(0);
   const subIdRef = useRef<string | null>(null);
-  const bashEventSubIdRef = useRef<string | null>(null);
+  const stopBashEventRef = useRef<(() => void) | null>(null);
   const autoScrollRef = useRef(true);
   const isProgrammaticScrollRef = useRef(false);
 
@@ -246,7 +247,7 @@ function LogViewer({
     setTotalLines(0);
     setHasMore(false);
     subIdRef.current = null;
-    bashEventSubIdRef.current = null;
+    stopBashEventRef.current = null;
 
     let cancelled = false;
     const sid = sessionId ?? useSessionStore.getState().activeSessionId ?? undefined;
@@ -298,29 +299,15 @@ function LogViewer({
     })();
 
     if (sid && toolCallId) {
-      apiClient
-        .subscribe(
-          "bash.event",
-          (payload: { sessionId: string; event: BashChannelEvent }) => {
-            if (cancelled || initTag.current !== tag) return;
-            if (payload.sessionId !== sid) return;
-            if (payload.event?.type !== "output") return;
-            if (payload.event.toolCallId !== toolCallId) return;
-            if (!payload.event.data) return;
-            appendLiveLines([payload.event.data]);
-          },
-          { sessionId: sid },
-        )
-        .then((id) => {
-          if (cancelled) {
-            apiClient.unsubscribe(id);
-            return;
-          }
-          bashEventSubIdRef.current = id;
-        })
-        .catch((err) => {
-          log.warn("bash.event subscribe failed", { error: String(err) });
-        });
+      // 旁听会话那条唯一的 bash.event 订阅，不自己 subscribe：rpc-core 对同一 eventType + filter 是"替换处理器"，
+      // 自己订会把 setupSubscriptions 那条顶掉（聊天里的 bash 块不再更新），关面板时 unsubscribe 还会把它拆掉
+      stopBashEventRef.current = onBashEvent(sid, (event) => {
+        if (cancelled || initTag.current !== tag) return;
+        if (event.type !== "output") return;
+        if (event.toolCallId !== toolCallId) return;
+        if (!event.data) return;
+        appendLiveLines([event.data]);
+      });
 
       apiClient
         .call("bash.command", { sessionId: sid, action: "subscribe_output", toolCallId })
@@ -333,7 +320,8 @@ function LogViewer({
       cancelled = true;
       mountedRef.current = false;
       if (subIdRef.current) apiClient.unsubscribe(subIdRef.current);
-      if (bashEventSubIdRef.current) apiClient.unsubscribe(bashEventSubIdRef.current);
+      stopBashEventRef.current?.();
+      stopBashEventRef.current = null;
       apiClient.call("bash.unwatchLog", { logPath, sessionId: sid ?? undefined }).catch((err) => {
         log.warn("unwatchLog failed", { error: String(err) });
       });
