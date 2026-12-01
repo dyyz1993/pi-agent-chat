@@ -227,8 +227,14 @@ async function main() {
     // 4. 扩展 + 运行时依赖
     run("cp", ["-R", path.join(REPO_ROOT, "extensions"), path.join(stage, "extensions")]);
     run("cp", ["-R", path.join(webDeps, "node_modules"), path.join(stage, "node_modules")]);
+    // 下划线开头的目录里只有 _host / _multi-compaction 会被加载（agent-runtime-config 的
+    // BUILTIN_INTERNAL_EXTENSION_NAMES）；_compat 是模块、_template 是模板，会和 extensions/ 一起
+    // 进发版包但不算"已加载的扩展"——这里数的是会出现在 agent.getExtensions 里的那些。
+    const LOADED_INTERNAL_DIRS = new Set(["_host", "_multi-compaction"]);
     const extensionDirs = readdirSync(path.join(stage, "extensions"), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name !== "_compat")
+      .filter(
+        (entry) => entry.isDirectory() && (!entry.name.startsWith("_") || LOADED_INTERNAL_DIRS.has(entry.name)),
+      )
       .map((entry) => entry.name);
     ok(
       "extensions staged",
