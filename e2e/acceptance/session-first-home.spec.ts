@@ -404,7 +404,7 @@ test.describe("session-first home · 打开就能聊", () => {
       .then(() => true)
       .catch(() => false);
     if (!alreadyHome) {
-      await tabBar(page).waitFor({ timeout: 60_000 });
+      await enterChatView(page, "scenario entry");
       await page
         .locator('button[title="Open session panel"], button[title="打开会话面板"]')
         .first()
@@ -434,7 +434,9 @@ test.describe("session-first home · 打开就能聊", () => {
 
   // ───────── 第 1 期 PR-B：聊天视图的左栏也是这个侧栏 ─────────
 
+  /** 起一个项目目录 + 会话 + 发一句话（不等收尾；给"别的会话在跑"的场景用）。 */
   async function startSessionViaRpc(projectPath: string, text: string): Promise<SessionMetaLike> {
+    mkdirSync(projectPath, { recursive: true });
     const created = await rpcCall<{ sessionId: string; sessionPath: string }>("session.create", {
       projectPath,
     });
@@ -447,12 +449,37 @@ test.describe("session-first home · 打开就能聊", () => {
     return { ...created, projectPath, name: "", firstMessage: text, messageCount: 1 };
   }
 
+  /** 排查用：把页面上看得见的 testid 和文字打出来（CI 看不到截图时靠它）。 */
+  async function dumpPageState(page: Page, label: string): Promise<void> {
+    const state = await page.evaluate(() => ({
+      testids: Array.from(document.querySelectorAll("[data-testid]"))
+        .slice(0, 60)
+        .map((el) => el.getAttribute("data-testid")),
+      hash: window.location.hash,
+      text: (document.body.innerText ?? "").slice(0, 400),
+    }));
+    console.log(`[page-state] ${label}: ${JSON.stringify(state)}`);
+  }
+
+  /** 进聊天视图：等 tab 栏；等不到就把页面状态打出来再失败。 */
+  async function enterChatView(page: Page, label: string): Promise<void> {
+    const ok = await tabBar(page)
+      .waitFor({ timeout: 60_000 })
+      .then(() => true)
+      .catch(async () => {
+        await dumpPageState(page, label);
+        await dumpBoundaryError(page, label);
+        return false;
+      });
+    expect(ok, `${label}: chat view (tab bar) should appear`).toBe(true);
+  }
+
   test("6 · 聊天视图的左栏就是同一个会话优先侧栏；折叠成图标栏，点圆点回会话，再展开", async ({
     page,
   }) => {
     test.setTimeout(180_000);
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await tabBar(page).waitFor({ timeout: 60_000 });
+    await enterChatView(page, "scenario entry");
     const sidebar = page.locator('[data-testid="session-sidebar"]');
     await expect(sidebar).toBeVisible();
     // 四段都在（和首页同一个组件）
@@ -489,7 +516,7 @@ test.describe("session-first home · 打开就能聊", () => {
       "searchme-7f3a",
     );
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await tabBar(page).waitFor({ timeout: 60_000 });
+    await enterChatView(page, "scenario entry");
     const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
 
@@ -513,7 +540,7 @@ test.describe("session-first home · 打开就能聊", () => {
     test.setTimeout(180_000);
     const target = await startSessionViaRpc(path.join(api.tmpDir, "project-row"), "row actions");
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await tabBar(page).waitFor({ timeout: 60_000 });
+    await enterChatView(page, "scenario entry");
     const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
     const menuButton = page.locator(`[data-testid="session-row-menu-${target.sessionId}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
@@ -556,7 +583,7 @@ test.describe("session-first home · 打开就能聊", () => {
   }) => {
     test.setTimeout(180_000);
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    await tabBar(page).waitFor({ timeout: 60_000 });
+    await enterChatView(page, "scenario entry");
 
     await page.locator('[data-testid="sidebar-segment-automations"]').click();
     const automations = page.locator('[data-testid="sidebar-automations"]');
