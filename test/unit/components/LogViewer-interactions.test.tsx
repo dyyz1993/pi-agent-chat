@@ -9,6 +9,17 @@ vi.mock("react-i18next", () => ({
 const mockSubscribe = vi.fn(() => Promise.resolve("sub-id"));
 const mockUnsubscribe = vi.fn();
 const mockCall = vi.fn();
+/** bash.event 不再自己 subscribe（rpc-core 同 key = 顶掉会话那条订阅的处理器），改成 onBashEvent 旁听 */
+const bashEventListeners: Array<(event: unknown) => void> = [];
+const mockOnBashEvent = vi.fn((_sessionId: string, listener: (event: unknown) => void) => {
+  bashEventListeners.push(listener);
+  return () => {};
+});
+
+vi.mock("../../../src/mainview/stores/session-subscriptions", () => ({
+  onBashEvent: (sessionId: string, listener: (event: unknown) => void) =>
+    mockOnBashEvent(sessionId, listener),
+}));
 
 vi.mock("../../../src/mainview/lib/api-client", () => ({
   apiClient: {
@@ -267,41 +278,28 @@ describe("LogViewer real-time streaming", () => {
     expect(countSpan!.textContent).toBe("5/5");
   });
 
-  it("subscribes to bash.event output for the viewer session", async () => {
+  it("listens to bash.event output for the viewer session through onBashEvent (never subscribes on its own)", async () => {
     const { container } = render(<LogViewer {...defaultProps} sessionId="sub-session" />);
     await settle();
 
-    expect(mockSubscribe).toHaveBeenCalledWith(
-      "bash.event",
-      expect.any(Function),
-      expect.objectContaining({ sessionId: "sub-session" }),
-    );
+    // 自己 subscribe("bash.event", { sessionId }) 会把会话那条订阅的处理器顶掉（rpc-core 同 key = 替换）
+    expect(mockSubscribe.mock.calls.some((call) => call[0] === "bash.event")).toBe(false);
+    expect(mockOnBashEvent).toHaveBeenCalledWith("sub-session", expect.any(Function));
     expect(mockCall).toHaveBeenCalledWith("bash.command", {
       sessionId: "sub-session",
       action: "subscribe_output",
       toolCallId: "tc-1",
     });
 
-    const bashEventCallback = mockSubscribe.mock.calls.find(
-      (call) => call[0] === "bash.event",
-    )?.[1] as
-      | ((payload: {
-          sessionId: string;
-          event: { type: string; toolCallId: string; data: string; timestamp: number };
-        }) => void)
-      | undefined;
-
-    expect(bashEventCallback).toBeDefined();
+    const bashEventListener = bashEventListeners.at(-1);
+    expect(bashEventListener).toBeDefined();
 
     act(() => {
-      bashEventCallback?.({
-        sessionId: "sub-session",
-        event: {
-          type: "output",
-          toolCallId: "tc-1",
-          data: "live line 4\nlive line 5\n",
-          timestamp: Date.now(),
-        },
+      bashEventListener?.({
+        type: "output",
+        toolCallId: "tc-1",
+        data: "live line 4\nlive line 5\n",
+        timestamp: Date.now(),
       });
     });
 
@@ -315,24 +313,14 @@ describe("LogViewer real-time streaming", () => {
     const { container } = render(<LogViewer {...defaultProps} sessionId="sub-session" />);
     await settle();
 
-    const bashEventCallback = mockSubscribe.mock.calls.find(
-      (call) => call[0] === "bash.event",
-    )?.[1] as
-      | ((payload: {
-          sessionId: string;
-          event: { type: string; toolCallId: string; data: string; timestamp: number };
-        }) => void)
-      | undefined;
+    const bashEventListener = bashEventListeners.at(-1);
 
     act(() => {
-      bashEventCallback?.({
-        sessionId: "sub-session",
-        event: {
-          type: "output",
-          toolCallId: "other-tool",
-          data: "wrong output\n",
-          timestamp: Date.now(),
-        },
+      bashEventListener?.({
+        type: "output",
+        toolCallId: "other-tool",
+        data: "wrong output\n",
+        timestamp: Date.now(),
       });
     });
 
