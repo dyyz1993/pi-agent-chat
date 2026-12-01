@@ -397,9 +397,11 @@ test.describe("session-first home · 打开就能聊", () => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}`);
-    // 手机上开局可能在首页（没有恢复出 tab）或在聊天视图（恢复了 tab，左栏是抽屉）；两条路都能到首页
+    // 手机上开局可能在首页（没有恢复出 tab）或在聊天视图（恢复了 tab，左栏是抽屉）；两条路都能到首页。
+    // isVisible 不等待、开局还在连 RPC 时会误判，所以先给首页 8 秒的等待窗口再下结论。
     const alreadyHome = await homeView(page)
-      .isVisible()
+      .waitFor({ timeout: 8_000 })
+      .then(() => true)
       .catch(() => false);
     if (!alreadyHome) {
       await tabBar(page).waitFor({ timeout: 60_000 });
