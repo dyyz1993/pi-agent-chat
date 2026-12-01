@@ -620,11 +620,16 @@ async function main() {
     // 插件列表 = 实际加载的扩展入口（fork 的 get_extensions 语义）：每个内置扩展目录
     // 一条、路径都在仓库 extensions/ 下；上游内置扩展的实现文件不算插件
     // （真实环境里曾把 25 个扩展列成 145 条）。再加种下去的用户扩展一条；技能不是
-    // 扩展，一条都不能出现。
+    // 扩展，一条都不能出现。下划线开头的目录里只有 _host / _multi-compaction 会被加载
+    // （agent-runtime-config 的 BUILTIN_INTERNAL_EXTENSION_NAMES），_compat 是模块、
+    // _template 是模板，都不算。
+    const LOADED_INTERNAL_DIRS = new Set(["_host", "_multi-compaction"]);
     const bundledExtensionDirs = readdirSync(path.join(REPO_ROOT, "extensions"), {
       withFileTypes: true,
     })
-      .filter((entry) => entry.isDirectory() && entry.name !== "_compat")
+      .filter(
+        (entry) => entry.isDirectory() && (!entry.name.startsWith("_") || LOADED_INTERNAL_DIRS.has(entry.name)),
+      )
       .map((entry) => entry.name);
     const userExtEntry = (extensions) =>
       extensions.find((extension) => extension.path.includes(`${path.sep}user-ext${path.sep}`));
