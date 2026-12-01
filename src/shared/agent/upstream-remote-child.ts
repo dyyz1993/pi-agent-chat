@@ -17,7 +17,7 @@
  * 显式配置（REMOTE_SSH_TARGET 或 remote project 记录），绝不在测试中触达真实主机。
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, relative, resolve, sep } from "node:path";
 
 import { config } from "../../server-config";
@@ -229,7 +229,14 @@ export async function createUpstreamRemoteChildClient(
 
 /** 由本地 CLI 路径（…/node_modules/@earendil-works/pi-coding-agent/dist/cli.js）解析包目录。 */
 export function resolveUpstreamPackageDir(cliPath: string): string {
-  const normalized = resolve(cliPath);
+  // PI_CLI_PATH 可以是 node_modules/.bin/pi 这类符号链接（集成测试的隔离 server 缺省就是它）：
+  // 先解析真实路径再找包目录，找不到文件（或不是链接）就照旧按路径字符串找
+  let normalized = resolve(cliPath);
+  try {
+    normalized = realpathSync(normalized);
+  } catch {
+    /* keep the unresolved path */
+  }
   const marker = `${sep}node_modules${sep}@earendil-works${sep}pi-coding-agent`;
   const index = normalized.indexOf(marker);
   if (index === -1) {

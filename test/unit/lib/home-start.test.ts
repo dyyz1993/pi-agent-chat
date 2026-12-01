@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  REMOTE_START_TIMEOUT_MS,
   resolveHomeStart,
   startSessionFromHome,
   worktreeBranchName,
@@ -351,11 +352,16 @@ describe("startSessionFromHome", () => {
       runtime: "ssh",
       remote,
     });
-    expect(deps.callApi).toHaveBeenCalledWith("agent.start", {
-      sessionId: "r-1",
-      projectPath: remote.localPath,
-      sessionPath: "/tmp/r-1.jsonl",
-    });
+    // SSH 机器：agent.start 带长超时（第一次要往远端传运行时）；本机那个用例仍是两参调用
+    expect(deps.callApi).toHaveBeenCalledWith(
+      "agent.start",
+      {
+        sessionId: "r-1",
+        projectPath: remote.localPath,
+        sessionPath: "/tmp/r-1.jsonl",
+      },
+      { timeoutMs: REMOTE_START_TIMEOUT_MS },
+    );
   });
 
   it("SSH machine without a remote project fails before anything is created", async () => {

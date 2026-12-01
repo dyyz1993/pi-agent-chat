@@ -21,6 +21,9 @@ import type {
   HomeTier,
 } from "../stores/use-home-store";
 
+/** SSH 机器上 `agent.start` 的超时：第一次要把运行时（包 + 依赖闭包 + 扩展）传到远端，之后是秒级。 */
+export const REMOTE_START_TIMEOUT_MS = 300_000;
+
 export interface ContextSessionParams {
   permission?: HomePermission;
   thinking?: string;
@@ -58,7 +61,11 @@ export interface WorktreeInfo {
 }
 
 export interface HomeStartDeps {
-  callApi: (method: string, params: Record<string, unknown>) => Promise<unknown>;
+  callApi: (
+    method: string,
+    params: Record<string, unknown>,
+    options?: { timeoutMs?: number },
+  ) => Promise<unknown>;
   /** 来源会话所在的项目目录（继承空间用）；没有就 null */
   getContextProjectPath: (sessionId: string) => string | null;
   /** 来源会话的参数（继承用） */
@@ -196,12 +203,18 @@ export async function startSessionFromHome(
   });
 
   // 4. 起智能体（带智能体）→ 激活 → 等就绪
-  await deps.callApi("agent.start", {
+  const startParams = {
     sessionId: created.sessionId,
     projectPath,
     sessionPath: created.sessionPath,
     ...(resolved.agent ? { agent: resolved.agent } : {}),
-  });
+  };
+  if (resolved.machine.kind === "ssh") {
+    // SSH 机器第一次要把运行时传到远端（几十秒到一分钟），普通的 30 秒 RPC 超时等不到（2026-12-01 真机验收抓到）
+    await deps.callApi("agent.start", startParams, { timeoutMs: REMOTE_START_TIMEOUT_MS });
+  } else {
+    await deps.callApi("agent.start", startParams);
+  }
   deps.setActiveSession(created.sessionId);
   await deps.waitForAgentReady(created.sessionId, tabId);
 

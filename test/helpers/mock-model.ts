@@ -55,6 +55,11 @@ export interface MockModelOptions {
   slowChunkDelayMs?: number;
   /** 脚本化场景里 session_create 用的项目目录（缺省 = 进程 cwd） */
   projectPath?: string;
+  /**
+   * 监听地址（缺省 127.0.0.1）。远端机器上的 CLI 也要打到它时（SSH 真机验收）传 "0.0.0.0"，
+   * 再把 models.json 的 baseUrl 写成本机的 LAN IP——baseUrl 字段本身仍是 127.0.0.1，给本机用。
+   */
+  listenHost?: string;
 }
 
 interface Message {
@@ -364,7 +369,7 @@ export function scriptedDecide(
 }
 
 export async function startMockModel(options: MockModelOptions = {}): Promise<MockModel> {
-  const { slowChunkDelayMs = 100, projectPath = process.cwd() } = options;
+  const { slowChunkDelayMs = 100, projectPath = process.cwd(), listenHost = "127.0.0.1" } = options;
   const requests: string[][] = [];
   const sleepCommands = makeSleepCommands();
   const state = { failNextRequests: 0 };
@@ -473,7 +478,7 @@ export async function startMockModel(options: MockModelOptions = {}): Promise<Mo
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, listenHost, () => resolve());
   });
   const { port } = server.address() as AddressInfo;
   return {

@@ -506,7 +506,7 @@ class APIClientImpl {
   async call<K extends keyof RPCMethods>(
     method: K,
     params: MethodParams<RPCMethods, K>,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<MethodResult<RPCMethods, K>> {
     await this.initialize();
     if (options?.signal?.aborted) {
@@ -515,10 +515,13 @@ class APIClientImpl {
     this.debugLog("call", method as string, params);
     try {
       if (!this.client) throw new Error("Client not initialized");
+      const timeoutMs =
+        options?.timeoutMs ??
+        (LONG_RUNNING_RPC_METHODS.has(method) ? LONG_RPC_CALL_TIMEOUT_MS : undefined);
       const callPromise = this.client.call(
         method,
         params,
-        LONG_RUNNING_RPC_METHODS.has(method) ? { timeoutMs: LONG_RPC_CALL_TIMEOUT_MS } : undefined,
+        timeoutMs !== undefined ? { timeoutMs } : undefined,
       );
 
       // Race the RPC call against a disconnect signal so that pending
