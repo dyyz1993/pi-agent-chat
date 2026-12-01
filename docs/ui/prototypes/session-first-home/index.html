@@ -184,6 +184,13 @@
   .tgroup .gh:hover { background: var(--color-bg-tertiary); }
   .tgroup .gh .sum { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-primary); }
   .tgroup .gh .dur { color: var(--color-text-tertiary); font-size: var(--fs-small); white-space: nowrap; }
+  .tgroup .gh .caret, .trow .caret, .proct .caret { transition: transform .15s; }
+  .tgroup .gh[aria-expanded="true"] .caret, .trow[aria-expanded="true"] .caret, .proct[aria-expanded="true"] .caret { transform: rotate(90deg); }
+  .hintx { flex: none; font-size: var(--fs-small); color: var(--color-accent-text); white-space: nowrap; padding: 0 6px; border-radius: var(--radius-full); }
+  .tgroup .gh:hover .hintx, .trow:hover .hintx { background: var(--color-accent-muted); }
+  .outwrap { display: flex; flex-direction: column; gap: 4px; }
+  .tout.clipped { max-height: 7.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+  .loadout { align-self: flex-start; }
   .tgroup .rows { padding: 0 6px 6px; display: flex; flex-direction: column; gap: 4px; }
   .trow { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: var(--color-bg-elevated); border: 1px solid var(--color-border-primary); cursor: pointer; min-height: 32px; font-size: var(--fs-small); width: 100%; text-align: left; }
   .trow:hover { border-color: var(--color-border-secondary); }
@@ -654,7 +661,7 @@ const state = {
   openGroups: {}, filters: { project: [], machine: [], status: [], time: [] },
   ctx: { machine: 'local', space: 'space', model: TIERS.pro, from: null, isolated: false, agent: 'default', permission: 'ask', thinking: 'off' }, lastMachine: 'local', rail: false,
   pop: null, sidebarOpen: false, demo: false, settings: null, modelTab: 'pro',
-  openTools: {}, expanded: {}, tabs: [], ptab: 'chat', fileTab: null, automations: AUTOMATIONS.map((a) => ({ ...a })), full: false, viewer: false, turnsOpen: {}, turnFold: {}, procOpen: {}, openDirs: {}, selectPick: {}, diffFile: null, prefs: { 'space.date': true, 'space.autotitle': true, 'space.recent': true, 'notify.push': true, 'notify.approve': true, 'notify.immersive': false, 'preview.auto': true, 'preview.prune': true, 'preview.provider': 'shanbox' },
+  openTools: {}, fullOut: {}, expanded: {}, tabs: [], ptab: 'chat', fileTab: null, automations: AUTOMATIONS.map((a) => ({ ...a })), full: false, viewer: false, turnsOpen: {}, turnFold: {}, procOpen: {}, openDirs: {}, selectPick: {}, diffFile: null, prefs: { 'space.date': true, 'space.autotitle': true, 'space.recent': true, 'notify.push': true, 'notify.approve': true, 'notify.immersive': false, 'preview.auto': true, 'preview.prune': true, 'preview.provider': 'shanbox' },
   sessions: SESSIONS.map((s) => ({ ...s, msgs: DEMO_THREADS[s.id] ? DEMO_THREADS[s.id].map((m) => ({ ...m })) : [] })),
 };
 const $ = (sel) => document.querySelector(sel);
@@ -827,10 +834,11 @@ function toolGroup(s, items) {
   const rows = items.map(({ m, index }) => {
     const t = m.tool, k = `${s.id}:t${index}`, o = !!state.openTools[k];
     const cls = t.state === 'fail' ? 'fail' : t.state === 'run' ? 'run' : 'ok';
-    return `<button class="trow" data-act="tool" data-key="${k}" aria-expanded="${o}">${I(t.name === 'bash' ? 'terminal' : t.name === 'ssh' ? 'server' : t.name === 'edit' ? 'edit' : 'file', 'sm')}<span class="name">${esc(t.name)}</span><span class="cmd mono" title="${esc(t.cmd)}">${esc(t.cmd)}</span><span class="st ${cls}">${t.state === 'fail' ? '失败' : t.state === 'run' ? '运行中' : t.state === 'done' && t.dur !== '—' ? t.dur : '完成'}</span>${I(o ? 'chevron-up' : 'chevron-down', 'sm')}</button>` +
-      (o && t.out ? `<pre class="tout">${esc(t.out)}</pre>` : '');
+    return `<button class="trow" data-act="tool" data-key="${k}" aria-expanded="${o}">${I('chevron-right', 'sm caret')}${I(t.name === 'bash' ? 'terminal' : t.name === 'ssh' ? 'server' : t.name === 'edit' ? 'edit' : 'file', 'sm')}<span class="name">${esc(t.name)}</span><span class="cmd mono" title="${esc(t.cmd)}">${esc(t.cmd)}</span><span class="st ${cls}">${t.state === 'fail' ? '失败' : t.state === 'run' ? '运行中' : t.state === 'done' && t.dur !== '—' ? t.dur : '完成'}</span><span class="hintx">${t.out ? (o ? '收起输出' : '输出 ▸') : t.state === 'run' ? '等结果…' : '无输出'}</span></button>` +
+      (o && t.out ? `<div class="outwrap"><pre class="tout ${t.out.split('\n').length > 6 && !state.fullOut[k] ? 'clipped' : ''}">${esc(t.out)}</pre>${t.out.split('\n').length > 6 ? `<button class="btn sm loadout" data-act="full-out" data-key="${k}">${state.fullOut[k] ? '收起' : '加载完整输出（' + t.out.split('\n').length + ' 行，按需读取）'}</button>` : ''}</div>` : '');
   }).join('');
-  return `<div class="tgroup"><button class="gh" data-act="group" data-key="${key}" aria-expanded="${open}">${I(open ? 'chevron-down' : 'chevron-right', 'sm')}${stIcon}<span class="sum">${items.length} 个工具调用 · ${esc(summary)}</span><span class="dur">${total}</span></button>${open ? `<div class="rows">${rows}</div>` : ''}</div>`;
+  const allOpen = items.every(({ index }) => state.openTools[`${s.id}:t${index}`]);
+  return `<div class="tgroup"><button class="gh" data-act="group" data-key="${key}" aria-expanded="${open}">${I('chevron-right', 'sm caret')}${stIcon}<span class="sum">${items.length} 个工具调用 · ${esc(summary)}</span><span class="dur">${total}</span><span class="hintx">${open ? '收起' : '展开 ' + items.length + ' 次调用'}</span></button>${open ? `<div class="rows">${items.some(({ m }) => m.tool.out) ? `<div style="display:flex;justify-content:flex-end;padding:2px 4px"><button class="btn sm" data-act="group-all" data-key="${key}">${allOpen ? '收起全部输出' : '展开全部输出'}</button></div>` : ''}${rows}</div>` : ''}</div>`;
 }
 // ===== 一问一答：一轮 = 用户消息 + 一个助手容器；中间步骤折进「过程」，只露最后一步 =====
 const PANELS = { files: ['文件', 'folder-open'], review: ['审查（改动）', 'file-diff'], approvals: ['审批', 'alert-circle'], bash: ['Bash', 'terminal'], git: ['Git', 'git-branch'], automations: ['自动化', 'repeat'], plugins: ['插件', 'plug'], status: ['状态', 'info'] };
@@ -885,7 +893,7 @@ function assistantHTML(s, rest, n, isLast) {
   const nTools = prev.filter((x) => x.kind === 'tools').reduce((a, x) => a + x.items.length, 0);
   const chip = st === 'waiting' ? ['waiting', 'alert-circle', final?.kind === 'select' ? '待选择' : '待审批'] : st === 'running' ? ['running', 'loader', '运行中'] : st === 'interrupted' ? ['interrupted', 'rotate-ccw', '已中断 · 可继续'] : st === 'error' ? ['error', 'alert-circle', '出错 · 可继续'] : null;
   return `<div class="amsg"><span class="av ai">π</span><div class="abody">
-    <div class="ahead">${chip ? `<span class="achip ${chip[0]}">${I(chip[1], chip[1] === 'loader' ? 'spin' : 'sm')}${chip[2]}</span>` : ''}${prev.length ? `<button class="proct" data-act="proc" data-key="${key}" aria-expanded="${open}">${I(open ? 'chevron-up' : 'chevron-right', 'sm')}过程 · ${prev.length} 步${nTools ? ' · 工具 ×' + nTools : ''}${open ? '' : ' · 点开'}</button>` : ''}</div>
+    <div class="ahead">${chip ? `<span class="achip ${chip[0]}">${I(chip[1], chip[1] === 'loader' ? 'spin' : 'sm')}${chip[2]}</span>` : ''}${prev.length ? `<button class="proct" data-act="proc" data-key="${key}" aria-expanded="${open}">${I('chevron-right', 'sm caret')}过程 · ${prev.length} 步${nTools ? ' · 工具 ×' + nTools : ''}${open ? '' : ' · 点开看细节'}</button>${open && nTools ? `<button class="proct" data-act="proc-all" data-key="${key}">${I('chevron-down', 'sm')}全部展开</button>` : ''}` : ''}</div>
     ${open && prev.length ? `<div class="steps">${prev.map((x) => stepRow(s, x)).join('')}</div>` : ''}
     <div class="final">${finalHTML(s, final)}</div></div></div>`;
 }
@@ -1233,6 +1241,9 @@ document.addEventListener('click', (e) => {
   else if (act === 'send') { const ta = document.getElementById(el.dataset.from); const text = (ta?.value || draft).trim(); if (!text) return; const active = state.sessions.find((s) => s.id === state.active); if (active) { active.msgs.push({ role: 'user', text }, { role: 'ai', text: '（演示）收到：' + text }); draft = ''; scrollBottom = true; render(); } else startSession(text); }
   else if (act === 'approve') { const s = state.sessions.find((x) => x.id === id); const ask = s.msgs.find((m) => m.ask); if (ask) { const i = s.msgs.indexOf(ask); s.msgs.splice(i, 1, T('ssh', 'ssh xyz-mac launchctl kickstart -k com.pi-agent-chat.web', 'done', '1.8s', 'ok'), { role: 'ai', text: '已重启，health 200。' }); s.status = 'done'; } render(); toast('已允许'); }
   else if (act === 'deny') { const s = state.sessions.find((x) => x.id === id); const i = s.msgs.findIndex((m) => m.ask); if (i >= 0) s.msgs.splice(i, 1, { role: 'ai', text: '好的，没有重启。' }); s.status = 'done'; render(); toast('已拒绝'); }
+  else if (act === 'group-all') { const [sid, gi] = el.dataset.key.split(':g'); const ss = state.sessions.find((x) => x.id === sid); const idxs = []; for (let i = Number(gi); i < ss.msgs.length && ss.msgs[i].tool; i++) idxs.push(i); const target = !idxs.every((i) => state.openTools[`${sid}:t${i}`]); idxs.forEach((i) => { state.openTools[`${sid}:t${i}`] = target; }); render(); }
+  else if (act === 'proc-all') { const key = el.dataset.key; state.procOpen[key] = true; render(); document.querySelectorAll(`.amsg .proct[data-key="${key}"]`).forEach(() => {}); document.querySelectorAll('.steps .tgroup .gh[aria-expanded="false"]').forEach((h) => { const gk = h.dataset.key; state.openTools[gk] = true; const [sid, gi] = gk.split(':g'); const ss = state.sessions.find((x) => x.id === sid); for (let i = Number(gi); i < ss.msgs.length && ss.msgs[i].tool; i++) state.openTools[`${sid}:t${i}`] = true; }); render(); }
+  else if (act === 'full-out') { const k = el.dataset.key; state.fullOut[k] = !state.fullOut[k]; render(); }
   else if (act === 'tool' || act === 'group') { const k = el.dataset.key; state.openTools[k] = !state.openTools[k]; render(); const again = document.querySelector(`[data-key="${k}"]`); if (again) again.scrollIntoView({ block: 'nearest' }); }
   else if (act === 'load-older') { state.expanded[id] = true; render(); }
   else if (act === 'copy-link') copyLink(id);
