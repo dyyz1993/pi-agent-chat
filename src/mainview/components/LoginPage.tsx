@@ -10,11 +10,11 @@ export function LoginPage({ onLogin, loginError, onClearError }: LoginPageProps)
   const [token, setToken] = useState("");
 
   useEffect(() => {
+    // 只回填用户自己存过的 token。以前没存过时预填 demo-test-token——那正是部署机在用的
+    // 真 token，等于谁能打开登录页谁就能用（2026-12-01 用户："token 预登录页干掉"）。
     const storedToken = localStorage.getItem("rpc-auth-token");
     if (storedToken && storedToken.trim()) {
       setToken(storedToken.trim());
-    } else {
-      setToken("demo-test-token");
     }
   }, []);
 
