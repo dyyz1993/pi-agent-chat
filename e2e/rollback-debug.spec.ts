@@ -1,4 +1,10 @@
 import { test, type ConsoleMessage } from "@playwright/test";
+import { FLAT_MESSAGE_LIST_INIT } from "./helpers/flat-message-list";
+
+// 这个 spec 断言的是"一条消息一行"的平铺结构；一问一答默认开着，先关掉
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(FLAT_MESSAGE_LIST_INIT);
+});
 
 test.describe("Rollback debug diagnostics", () => {
   const chatLogs: string[] = [];

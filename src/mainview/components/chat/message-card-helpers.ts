@@ -6,6 +6,8 @@ export interface MessageCardProps {
   cardLabel?: string;
   prevBarColor?: string;
   mergedResultData?: unknown;
+  /** 整块不渲染的下标（一问一答：最终一条里折进「过程」的块），只对助手消息有意义 */
+  hiddenBlockIndexes?: ReadonlySet<number>;
 }
 
 export const EMPTY_MSGS: never[] = [];

@@ -1,7 +1,13 @@
 import { test, expect, type ConsoleMessage } from "@playwright/test";
 import { E2E_PAGE_URL, ensureE2EProject } from "./helpers/e2e-project";
+import { FLAT_MESSAGE_LIST_INIT } from "./helpers/flat-message-list";
 
 const ignoredConsoleErrorPatterns = [/unsupported MIME type \('text\/html'\)/];
+
+// 这个 spec 数的是"一条消息一行"的平铺结构；一问一答默认开着，先关掉
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(FLAT_MESSAGE_LIST_INIT);
+});
 
 test.describe("Send / Modify / Delete Messages", () => {
   const consoleErrors: string[] = [];

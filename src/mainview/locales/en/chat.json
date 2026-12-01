@@ -562,5 +562,15 @@
   "rollbackOverlay.fileCreatedLabel": "Created file, content",
   "rollbackOverlay.beforeLabel": "Before",
   "rollbackOverlay.afterLabel": "After",
-  "rollbackOverlay.truncated": "truncated"
+  "rollbackOverlay.truncated": "truncated",
+  "turn.process": "Process · {{steps}} steps",
+  "turn.processTools": " · tools ×{{tools}}",
+  "turn.processHint": "click for details",
+  "turn.olderFold": "Previous {{turns}} turns · {{messages}} messages · click to open",
+  "turn.olderFoldClose": "Collapse the {{turns}} earlier turns",
+  "turn.status.running": "Running",
+  "turn.status.waitingApproval": "Awaiting approval",
+  "turn.status.waitingChoice": "Awaiting your choice",
+  "turn.status.interrupted": "Interrupted · can continue",
+  "turn.status.error": "Failed · can continue"
 }

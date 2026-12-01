@@ -15,6 +15,7 @@ export interface DisplaySettings {
   showTimeline: boolean;
   showMemoryEntries: boolean;
   showCacheDisplay: boolean;
+  turnContainers: boolean;
 }
 
 export type ToggleSettingKey = {
@@ -52,6 +53,8 @@ const DEFAULTS: DisplaySettings = {
   showTimeline: true,
   showMemoryEntries: false,
   showCacheDisplay: false,
+  // 一问一答（第 2 期）：一轮 = 用户 + 一个助手容器，中间步骤折进「过程」。关掉回到一条消息一行的平铺
+  turnContainers: true,
 };
 
 const MONO_STACK = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace';
