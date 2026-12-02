@@ -58,7 +58,7 @@ const FILTERS: Array<{ id: SidebarFilter; key: string }> = [
 
 const SEGMENT_CLASS = cx(
   // 原型 .seg button：分段切换里的一个格子
-  "flex-1 inline-flex min-h-8 items-center justify-center gap-1 rounded-md text-[13.5px] tracking-[.02em] whitespace-nowrap text-text-secondary",
+  "flex-1 inline-flex min-h-8 min-w-0 items-center justify-center gap-1 rounded-md text-[13.5px] tracking-[.02em] whitespace-nowrap text-text-secondary",
   "max-sm:min-h-11 transition-colors cursor-pointer",
   "hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
 );
@@ -360,8 +360,10 @@ export function SessionFirstSidebar({
               )}
               onClick={() => setSegment(item.id)}
               data-testid={`sidebar-segment-${item.id}`}
+              title={t(`sidebar.${item.key.split(".")[1]}`)}
             >
-              {t(`sidebar.${item.key.split(".")[1]}`)}
+              {/* 英文标签比中文长（Automations / Filters）：格子放不下时省略，不挤成一团 */}
+              <span className="min-w-0 truncate">{t(`sidebar.${item.key.split(".")[1]}`)}</span>
               {item.id === "automations" && liveAutomations > 0 && (
                 <span
                   className="inline-block h-1.5 w-1.5 rounded-full bg-status-info"

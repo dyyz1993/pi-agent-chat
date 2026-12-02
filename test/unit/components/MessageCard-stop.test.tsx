@@ -152,7 +152,7 @@ describe("MessageCard stop boundary rendering", () => {
     expect(screen.queryByText("emptyTurn")).not.toBeInTheDocument();
   });
 
-  it("places user collapse controls before the user label and collapses the prompt", () => {
+  it("user card: the 「你」 avatar comes first, the collapse control sits on the bubble and collapses the prompt", () => {
     useSessionStore.setState({ activeSessionId: "sess-1" });
     const message: ChatMessage = {
       id: "msg-user-long",
@@ -165,10 +165,11 @@ describe("MessageCard stop boundary rendering", () => {
 
     const { container } = render(<MessageCard message={message} />);
 
+    // 第 4 期 K3d 照原型：用户卡 = 「你」头像 + 气泡，折叠键在气泡右上角（没有行头标签了）
     const collapseButton = screen.getByRole("button", { name: "collapse" });
-    const label = screen.getByText("messageCard.you");
+    const avatar = screen.getByText("messageCard.you");
     expect(
-      collapseButton.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING,
+      avatar.compareDocumentPosition(collapseButton) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     fireEvent.click(collapseButton);

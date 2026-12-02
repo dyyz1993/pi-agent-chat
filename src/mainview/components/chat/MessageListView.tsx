@@ -839,7 +839,8 @@ export const MessageListView = memo(function MessageListView({
             onClick={() =>
               useTurnContainerStore.getState().setOlderTurnsOpen(activeSessionId ?? "", !olderTurnsOpen)
             }
-            className="inline-flex items-center gap-1 rounded-full border border-border-primary bg-bg-secondary px-3 py-1 text-[11px] text-text-secondary hover:border-border-focus hover:text-text-primary"
+            // 原型 .turnfold：34px 高的 pill，13px
+            className="inline-flex min-h-[34px] items-center gap-2 rounded-full border border-border-primary bg-bg-secondary px-3 py-1 text-[13px] text-text-secondary transition-colors hover:border-accent hover:text-text-primary"
           >
             {olderTurnsOpen ? (
               <ChevronDown className="h-3 w-3" />
