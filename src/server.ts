@@ -18,7 +18,7 @@ import { type WebSocket } from "ws";
 import { createLogger, setLogSink } from "./shared/lib/logger";
 import { configureLogDir, writeLogLine } from "./shared/lib/logger.node";
 import { isEventVisible } from "./shared/agent/session-ownership";
-import { preforkWarmPoolAtBoot } from "./shared/handlers/agent";
+import { getProcessManager, preforkWarmPoolAtBoot } from "./shared/handlers/agent";
 
 configureLogDir(config.logDir);
 setLogSink(writeLogLine);
@@ -187,3 +187,27 @@ httpServer.listen(config.port, () => {
       });
     });
 });
+
+// ── Graceful shutdown: stop spawned CLI children (active + warm pool) on SIGTERM/SIGINT ──
+// SIGKILL still bypasses this handler so crash-recovery / run-resume tests stay realistic.
+let shuttingDown = false;
+function handleShutdown(signal: NodeJS.Signals): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log.info("Server shutting down, stopping managed CLI processes", { signal });
+  try {
+    wss.close();
+    httpServer.close();
+  } catch {
+    // best effort
+  }
+  const manager = getProcessManager();
+  const stopChildren = manager ? manager.shutdown() : Promise.resolve();
+  const deadline = new Promise<void>((resolve) => setTimeout(resolve, 4000));
+  void Promise.race([stopChildren, deadline]).finally(() => {
+    process.exit(0);
+  });
+}
+
+process.on("SIGTERM", () => handleShutdown("SIGTERM"));
+process.on("SIGINT", () => handleShutdown("SIGINT"));
