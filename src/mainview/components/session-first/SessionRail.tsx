@@ -68,7 +68,7 @@ export const SessionRail = memo(function SessionRail({ sessions, unread }: Sessi
                 })
               }
               className={cx(
-                "relative flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-semibold transition-colors",
+                "relative flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold transition-colors",
                 session.sessionId === activeSessionId
                   ? "bg-accent text-white"
                   : "bg-surface-dim text-text-secondary hover:bg-surface-hover hover:text-text-primary",

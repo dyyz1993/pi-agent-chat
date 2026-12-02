@@ -61,6 +61,7 @@ import { ForkDialog } from "./ForkDialog";
 import { AttachmentButtons, AttachmentBar } from "./FileAttachment";
 import { TextSelectionToolbar } from "./TextSelectionToolbar";
 import { ComposerPlaceholderBar } from "./ComposerPlaceholderBar";
+import { SessionChips } from "../session-first/SessionChips";
 import { useAttachmentStore } from "../../stores/use-attachment-store";
 import { useComposerPlaceholderStore } from "../../stores/use-composer-placeholder-store";
 import { useForkDialogStore } from "../../stores/use-fork-dialog-store";
@@ -339,7 +340,7 @@ export function DelegationBadge({
         subs: stats.subs,
         subsRunning: stats.subsRunning,
       })}
-      className="inline-flex items-center gap-2 rounded border border-border-primary/70 bg-surface-hover/40 px-1.5 py-0.5 text-[10px] font-medium text-text-tertiary hover:bg-surface-hover hover:text-text-secondary transition-colors"
+      className="inline-flex items-center gap-2 rounded border border-border-primary/70 bg-surface-hover/40 px-1.5 py-0.5 text-xs font-medium text-text-tertiary hover:bg-surface-hover hover:text-text-secondary transition-colors"
     >
       {stats.delegates > 0 && (
         <DelegationBadgeSegment
@@ -458,7 +459,7 @@ function RefineGoalOverlay({ step }: { step: number }) {
           return (
             <div
               key={i}
-              className={`flex items-center gap-1 text-[11px] whitespace-nowrap transition-colors ${
+              className={`flex items-center gap-1 text-xs whitespace-nowrap transition-colors ${
                 isDone
                   ? "text-status-success"
                   : isActive
@@ -858,7 +859,6 @@ export function ChatPanel() {
     inputBarRef,
     commandPopup,
   });
-  const showComposerUtilityRow = !isMobileOrTablet || goalMode || !!returnSourceTarget;
   const hasSendableContent = goalMode
     ? inputText.trim().length > 0 || goalDraft.trim().length > 0
     : inputText.trim().length > 0 || attachmentCount > 0 || hasComposerPlaceholders;
@@ -1744,8 +1744,13 @@ export function ChatPanel() {
               </div>
             ) : (
               <>
-                <div className="flex items-end gap-1.5 max-[768px]:gap-1">
-                  <div className="relative flex-1 overflow-visible rounded-xl border border-border-primary bg-bg-elevated/95 transition-colors focus-within:border-border-focus focus-within:shadow-sm">
+                {/* 原型 v7 的 .composer：一张卡片 = 输入区 + 胶囊行（第 4 期 K3b）；老的右列按钮和「添加上下文」提示行都没了 */}
+                <div className="w-full">
+                  <div
+                    // 原型 .dock .composer：会话视图里最宽 860、居中、圆角 14、无阴影
+                    className="relative mx-auto w-full max-w-[860px] overflow-visible rounded-[14px] border border-border-primary bg-bg-elevated px-3 pb-2 pt-2.5 transition-colors focus-within:border-border-focus"
+                    data-testid="chat-composer"
+                  >
                     {isRefiningGoal && <RefineGoalOverlay step={refineStep} />}
                     {!goalMode && <AttachmentBar />}
                     {!goalMode && <ComposerPlaceholderBar />}
@@ -1753,7 +1758,7 @@ export function ChatPanel() {
                       <CardPrimitive
                         tone="error"
                         data-testid="composer-remote-disconnected"
-                        className="mx-2 mt-2 flex items-start gap-2 px-2.5 py-2 text-[11px] leading-4 text-status-error"
+                        className="mx-2 mt-2 flex items-start gap-2 px-2.5 py-2 text-xs leading-4 text-status-error"
                       >
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <div className="min-w-0">
@@ -1800,38 +1805,34 @@ export function ChatPanel() {
                       goalDraft={goalDraft}
                       onGoalDraftChange={setGoalDraft}
                     />
-                    {showComposerUtilityRow && (
-                      <div className="flex min-h-10 items-center justify-between gap-2 border-t border-border-primary/70 px-2.5 py-1.5 max-lg:min-h-8 max-lg:py-1">
-                        {(!isMobileOrTablet || goalMode) && (
-                          <AttachmentButtons
-                            layout="compact"
-                            mode={goalMode ? "goal" : "normal"}
-                            onGoalClick={() => startGoalMode()}
-                            onExitGoalMode={exitGoalMode}
-                          />
-                        )}
-                        {!goalMode && (
-                          <ReturnToSourceButton variant="bottom" target={returnSourceTarget} />
-                        )}
-                        {!goalMode && !isMobileOrTablet && (
-                          <div className="hidden text-[11px] text-text-tertiary sm:block">
-                            {attachmentCount > 0
-                              ? t("fileAttachment.count", { count: attachmentCount })
-                              : t("composerActionsHint")}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 flex-col items-center justify-end gap-1.5 py-1 px-1.5 max-[768px]:px-1 max-[768px]:gap-2 max-[768px]:py-1.5">
+                    {/* 胶囊行（原型 .ctx-row）：左边 添加 / 目标 两个图标 + 这条会话的参数（只展示）；右边 发送 / 停止 / 追问 */}
+                    <div
+                      className="flex min-w-0 flex-wrap items-center gap-2 px-0.5 pt-1.5"
+                      data-testid="composer-context-row"
+                    >
+                      {(!isMobileOrTablet || goalMode) && (
+                        <AttachmentButtons
+                          layout="compact"
+                          mode={goalMode ? "goal" : "normal"}
+                          onGoalClick={() => startGoalMode()}
+                          onExitGoalMode={exitGoalMode}
+                        />
+                      )}
+                      {!goalMode && !isViewingSubagent && (
+                        <SessionChips mini sessionId={activeSessionId} switchable={false} testIdPrefix="composer-chip" />
+                      )}
+                      {!goalMode && (
+                        <ReturnToSourceButton variant="bottom" target={returnSourceTarget} />
+                      )}
+                      <span className="min-w-2 flex-1" />
                     {goalMode ? (
                       <button
                         onClick={() => void handleRefineGoal()}
                         disabled={
                           isCreatingGoal || isRefiningGoal || !(goalDraft || inputText).trim()
                         }
-                        className={`p-2.5 max-[768px]:p-2 rounded-lg transition-colors flex items-center justify-center ${isRefiningGoal ? "bg-accent/20 text-accent" : "bg-surface-dim text-text-secondary hover:bg-surface-hover hover:text-accent"} disabled:opacity-50 disabled:cursor-not-allowed`}
+                        data-testid="composer-refine-goal"
+                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${isRefiningGoal ? "bg-accent-muted text-accent" : "bg-bg-tertiary text-text-secondary hover:text-accent"} disabled:opacity-50 disabled:cursor-not-allowed`}
                         title={t("goal.refine")}
                         aria-label={t("goal.refine")}
                       >
@@ -1845,36 +1846,30 @@ export function ChatPanel() {
                       <button
                         onClick={handleFollowUp}
                         disabled={isFollowUpRunning}
-                        className="p-2.5 max-[768px]:p-2 rounded-lg transition-colors flex items-center justify-center bg-status-info text-white hover:bg-status-info shadow-sm shadow-status-info/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                        data-testid="composer-follow-up"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-status-info/15 text-status-info transition-colors hover:bg-status-info/25 disabled:opacity-50 disabled:cursor-not-allowed"
                         title={t("sendFollowUp")}
                         aria-label={t("sendFollowUp")}
                       >
-                        <Clock className="w-4 h-4" />
+                        <Clock className="h-[18px] w-[18px]" />
                       </button>
                     ) : isStreaming ? (
+                      // 停止：浅底 + 红色实心方块（不用整块红，照「温和」的方向）；空闲时不画一个灰掉的停止键
                       <button
                         onClick={handleAbort}
                         disabled={isAborting || isAbortRunning}
-                        className={`p-2.5 max-[768px]:p-2 rounded-lg transition-colors flex items-center justify-center ${isAborting ? "bg-status-error/40 text-white/70 cursor-wait" : "bg-status-error text-white hover:bg-status-error active:scale-90"}`}
+                        data-testid="composer-stop"
+                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${isAborting ? "bg-status-error/10 text-status-error/60 cursor-wait" : "bg-status-error/15 text-status-error hover:bg-status-error/25 active:scale-90"}`}
                         title={isAborting ? t("stopping") : t("stop")}
                         aria-label={isAborting ? t("stopping") : t("stop")}
                       >
                         {isAborting ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="h-[18px] w-[18px] animate-spin" />
                         ) : (
-                          <Square className="w-4 h-4" />
+                          <Square className="h-[18px] w-[18px] fill-current" />
                         )}
                       </button>
-                    ) : (
-                      <button
-                        disabled
-                        className="p-2.5 max-[768px]:p-2 max-[768px]:hidden rounded-lg transition-colors flex items-center justify-center bg-status-error/30 text-status-error/50 cursor-not-allowed"
-                        title={t("stop")}
-                        aria-label={t("stop")}
-                      >
-                        <Square className="w-4 h-4" />
-                      </button>
-                    )}
+                    ) : null}
                     <button
                       onClick={() =>
                         goalMode
@@ -1884,7 +1879,8 @@ export function ChatPanel() {
                             : inputBarRef.current?.send()
                       }
                       disabled={showResumePlay ? false : sendDisabled}
-                      className={`p-2.5 max-[768px]:p-2 rounded-lg transition-colors flex items-center justify-center ${!sendDisabled || showResumePlay ? (goalMode ? "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20" : isStreaming ? "bg-status-warning text-white hover:bg-status-warning shadow-sm shadow-status-warning/20" : "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20") : "bg-surface-dim text-text-tertiary cursor-not-allowed"}`}
+                      data-testid="composer-send"
+                      className={`ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${!sendDisabled || showResumePlay ? (goalMode ? "bg-accent-strong text-white hover:bg-accent-hover" : isStreaming ? "bg-status-warning text-white hover:bg-status-warning" : "bg-accent-strong text-white hover:bg-accent-hover") : "bg-bg-tertiary text-text-tertiary cursor-not-allowed"}`}
                       title={
                         isPermissionPending
                           ? t("waitPermission")
@@ -1915,17 +1911,18 @@ export function ChatPanel() {
                       }
                     >
                       {isCreatingGoal ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="h-[18px] w-[18px] animate-spin" />
                       ) : goalMode ? (
-                        <Target className="w-4 h-4" />
+                        <Target className="h-[18px] w-[18px]" />
                       ) : showResumePlay ? (
-                        <Play className="w-4 h-4" />
+                        <Play className="h-[18px] w-[18px]" />
                       ) : isStreaming ? (
-                        <Zap className="w-4 h-4" />
+                        <Zap className="h-[18px] w-[18px]" />
                       ) : (
-                        <ArrowUp className="w-4 h-4" />
+                        <ArrowUp className="h-[18px] w-[18px]" />
                       )}
                     </button>
+                    </div>
                   </div>
                 </div>
               </>
@@ -1933,12 +1930,12 @@ export function ChatPanel() {
           ) : null}
           {isViewingSubagent && (
             <div className="flex-1 flex items-center justify-center gap-3 py-2">
-              <span className="text-[11px] text-text-tertiary">{t("subagentReadonly")}</span>
+              <span className="text-xs text-text-tertiary">{t("subagentReadonly")}</span>
               <ReturnToSourceButton variant="bottom" />
               <button
                 onClick={handleSubagentFork}
                 disabled={isForking}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium
                 bg-accent/15 text-accent hover:bg-accent/25 hover:text-accent
                 border border-accent/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 title={t("enterChat")}
@@ -2001,7 +1998,7 @@ export function ReturnToSourceButton({
       : returnTarget.kind === "delegate"
         ? t("backToDelegate", "返回委派方")
         : t("backToSource", "返回来源");
-  const sizeClass = variant === "top" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]";
+  const sizeClass = variant === "top" ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-xs";
 
   return (
     <button
@@ -2041,7 +2038,7 @@ export function BackToMainSessionButton({
     <button
       type="button"
       onClick={handleClick}
-      className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap text-semantic-agent bg-semantic-agent/10 hover:bg-semantic-agent/15 border border-semantic-agent/20 transition-colors"
+      className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap text-semantic-agent bg-semantic-agent/10 hover:bg-semantic-agent/15 border border-semantic-agent/20 transition-colors"
       title={t("backToMain")}
       aria-label={t("backToMain")}
     >

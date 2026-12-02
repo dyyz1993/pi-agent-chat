@@ -7,7 +7,7 @@
  * 新建仍在状态面板的 Loop 段（第 3 期再整段搬过来）；首页上没有状态面板就只看不建。
  */
 import { useEffect, useState } from "react";
-import { CalendarClock, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { Clock, History, Loader2, Pause, Play, Plus, Repeat, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { LoopConfig, LoopStatus } from "../../../shared/modules/loop-scheduler";
 import { describeCron } from "../../lib/cron-describe";
@@ -74,7 +74,7 @@ export function AutomationsSegment({ carrierSessionId, onCreate }: AutomationsSe
   return (
     <div className="flex flex-col gap-1 px-1.5 pb-2" data-testid="sidebar-automations">
       <div className="flex items-center justify-between px-1 pb-1 pt-0.5">
-        <span className="text-[11px] text-text-tertiary">
+        <span className="text-xs text-text-tertiary">
           {loops && loops.length > 0
             ? t("automation.count", { count: loops.length })
             : t("automation.hint")}
@@ -83,69 +83,80 @@ export function AutomationsSegment({ carrierSessionId, onCreate }: AutomationsSe
           <button
             type="button"
             onClick={onCreate}
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-1.5 text-[11px] text-accent hover:bg-accent/10 sm:min-h-0 sm:py-0.5"
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-1.5 text-xs text-accent hover:bg-accent/10 sm:min-h-0 sm:py-0.5"
             data-testid="automation-create"
           >
-            <Plus className="h-3 w-3" />
+            <Plus className="h-3.5 w-3.5" />
             {t("automation.create")}
           </button>
         )}
       </div>
 
       {!carrierSessionId && (
-        <div className="px-1 py-2 text-[11px] text-text-tertiary">{t("automation.noSession")}</div>
+        <div className="px-1 py-2 text-xs text-text-tertiary">{t("automation.noSession")}</div>
       )}
       {carrierSessionId && !loading && (loops?.length ?? 0) === 0 && (
-        <div className="px-1 py-2 text-[11px] text-text-tertiary">{t("automation.empty")}</div>
+        <div className="px-1 py-2 text-xs text-text-tertiary">{t("automation.empty")}</div>
       )}
 
       {carrierSessionId &&
         loops?.map((loop) => {
           const status = statusOf(loop.id);
           const carrier = carrierSessionId;
+          // 状态不写字，用颜色 + 图标：在跑 = info 色 + 转圈，启用 = success 色，暂停 = 灰；文字放进 title
+          const stateLabel = status?.isRunning
+            ? t("automation.runningNow")
+            : loop.enabled
+              ? t("automation.enabled")
+              : t("automation.paused");
+          const iconTone = status?.isRunning
+            ? "bg-status-info/15 text-status-info"
+            : loop.enabled
+              ? "bg-status-success/15 text-status-success"
+              : "bg-surface-dim text-text-tertiary";
+          const runsLabel = t("automation.runs", { count: status?.runCount ?? 0 });
+          const lastRunLabel = status?.lastRun
+            ? t("automation.lastRun", { time: formatAbsoluteTime(status.lastRun) })
+            : "";
           return (
             <div
               key={loop.id}
-              className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-surface-hover"
+              className="flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-bg-tertiary"
               data-testid={`automation-row-${loop.id}`}
               data-enabled={loop.enabled ? "true" : "false"}
+              data-running={status?.isRunning ? "true" : undefined}
+              title={[stateLabel, runsLabel, lastRunLabel].filter(Boolean).join(" · ")}
             >
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-surface-dim text-text-tertiary">
-                <CalendarClock className="h-3 w-3" />
+              <span
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${iconTone}`}
+                data-testid={`automation-state-${loop.id}`}
+              >
+                {status?.isRunning ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Repeat className="h-3 w-3" />
+                )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-1.5">
-                  <span
-                    className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary"
-                    title={loop.name}
-                  >
-                    {loop.name}
+                <span className="block truncate text-xs font-medium text-text-primary">{loop.name}</span>
+                {/* 周期 · 下次：标签换成图标，跑过几次 / 上次什么时候放进整行的 title */}
+                <span className="flex min-w-0 items-center gap-2 text-xs text-text-tertiary">
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <Repeat className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{cronLabel(loop.cron)}</span>
                   </span>
-                  <span
-                    className={`shrink-0 rounded px-1 text-[10px] ${
-                      loop.enabled
-                        ? "bg-status-success/15 text-status-success"
-                        : "bg-surface-dim text-text-tertiary"
-                    }`}
-                  >
-                    {status?.isRunning
-                      ? t("automation.runningNow")
-                      : loop.enabled
-                        ? t("automation.enabled")
-                        : t("automation.paused")}
-                  </span>
-                </span>
-                <span className="block truncate text-[11px] text-text-secondary">
-                  {cronLabel(loop.cron)}
-                </span>
-                <span className="block truncate text-[10px] text-text-tertiary">
-                  {t("automation.runs", { count: status?.runCount ?? 0 })}
-                  {status?.nextRun
-                    ? ` · ${t("automation.nextRun", { time: formatAbsoluteTime(status.nextRun) })}`
-                    : ""}
-                  {status?.lastRun
-                    ? ` · ${t("automation.lastRun", { time: formatAbsoluteTime(status.lastRun) })}`
-                    : ""}
+                  {status?.nextRun && (
+                    <span className="inline-flex shrink-0 items-center gap-1" data-testid={`automation-next-${loop.id}`}>
+                      <Clock className="h-3 w-3" />
+                      {formatAbsoluteTime(status.nextRun)}
+                    </span>
+                  )}
+                  {(status?.runCount ?? 0) > 0 && (
+                    <span className="inline-flex shrink-0 items-center gap-1">
+                      <History className="h-3 w-3" />
+                      {status?.runCount}
+                    </span>
+                  )}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-0.5">

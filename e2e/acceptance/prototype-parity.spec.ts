@@ -76,7 +76,21 @@ test.describe("原型对照截图", () => {
     await shot(page, "app-2-session--sidebar.png", '[data-testid="session-sidebar"]');
     await shot(page, "app-2-session--top.png", '[data-testid="session-header"]');
     await shot(page, "app-2-session--tabs.png", '[data-testid="workspace-tabs"]');
-    await shot(page, "app-2-session--composer.png", '[data-testid="chat-input"]');
+    await shot(page, "app-2-session--composer.png", '[data-testid="chat-composer"]');
+
+    // 一轮带工具调用的对话（K3c 轮头部 / K3d 消息卡的对照）：经 RPC 跑一轮，界面上点开「过程」
+    const settled = stack.waitForAgentEvent(sessionId, "agent_settled");
+    await stack.rpcCall("agent.send", { sessionId, content: "TOOLCALL please" });
+    await settled;
+    await page.reload();
+    // 折着的「过程」里工具卡整行不渲染：先点开再等它出现
+    const toggle = page.getByTestId("turn-process-toggle").first();
+    await expect(toggle).toBeVisible({ timeout: 60_000 });
+    await toggle.click();
+    await expect(page.getByText("mock-tool-ran").last()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(out, "app-3-turn.png") });
+    await shot(page, "app-3-turn--turn.png", "[data-turn-id]");
     await context.close();
   });
 });
