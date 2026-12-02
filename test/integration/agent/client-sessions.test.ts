@@ -27,6 +27,40 @@ describe("agent client session operations", () => {
     vi.useRealTimers();
   });
 
+  it("getActiveTools waits for the __host channel on a cold process instead of reporting an empty tool list", async () => {
+    // 冷起的进程里 `_host` 还没 hello 时 getActiveTools 会 not implemented；这个操作以前把它吞成 []，
+    // CI 慢机上 agent.start 刚返回就查工具表就量出"没有 bash"（PR #250 实锤）。现在先等 channel。
+    let release!: (ok: boolean) => void;
+    const waitForHostChannel = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const getActiveTools = vi.fn().mockResolvedValue(["bash", "read"]);
+    const managed = makeManaged({ waitForHostChannel, getActiveTools });
+    const getActiveManaged = () => managed;
+
+    const pending = getActiveToolsOperation({ sessionId: "sess-cold", getActiveManaged });
+    await Promise.resolve();
+    expect(waitForHostChannel).toHaveBeenCalledWith(10_000);
+    expect(getActiveTools).not.toHaveBeenCalled();
+    release(true);
+    await expect(pending).resolves.toEqual({ toolNames: ["bash", "read"] });
+  });
+
+  it("getActiveTools still reports [] when the wait says the channel never came", async () => {
+    const waitForHostChannel = vi.fn().mockResolvedValue(false);
+    const getActiveTools = vi.fn().mockRejectedValue(
+      new Error("upstream backend: get_active_tools (the _host extension is not loaded)"),
+    );
+    const managed = makeManaged({ waitForHostChannel, getActiveTools });
+    await expect(
+      getActiveToolsOperation({ sessionId: "sess-none", getActiveManaged: () => managed }),
+    ).resolves.toEqual({ toolNames: [] });
+    expect(getActiveTools).toHaveBeenCalledTimes(1);
+  });
+
   it("forwards retry, permission, tools, and queue calls", async () => {
     const client = {
       setAutoRetry: vi.fn().mockResolvedValue(undefined),

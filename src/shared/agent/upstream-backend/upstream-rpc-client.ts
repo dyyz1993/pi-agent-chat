@@ -697,6 +697,12 @@ export class UpstreamRpcClient implements RuntimeClientAPI {
     return { pid: this.child?.pid, exitCode: this.exitCode, signalCode: this.signalCode };
   }
 
+  /** 等扩展侧桥把 `__host` 注册上来（冷起进程里 `_host` 还在加载时 channel 是异步长出来的）。 */
+  async waitForHostChannel(timeoutMs = 15_000): Promise<boolean> {
+    if (!this.bridge || this.bridge.isClosed()) return false;
+    return this.bridge.waitForChannel(HOST_CONTROL_CHANNEL, timeoutMs);
+  }
+
   /** 测试/诊断用：查看被 event-map 丢弃或未知记账的事件。 */
   takeMapperDiagnostics(): { dropped: string[]; unknown: string[] } {
     return {

@@ -32,11 +32,14 @@ interface ManagedClientLike {
     | "toggleMcpServer"
     | "restartMcpServer"
     | "getContextUsage"
+    | "getProcessSnapshot"
   > & {
     clearQueue(item?: QueueItemRef): Promise<{ steering: string[]; followUp: string[] }>;
     promoteQueuedFollowUp?(
       item: FollowUpQueueItemRef,
     ): Promise<{ steering: string[]; followUp: string[] }>;
+    /** 上游后端有：等 `__host` 通道 hello（冷起进程里它还在加载）。 */
+    waitForHostChannel?(timeoutMs: number): Promise<boolean>;
   };
   info?: {
     projectPath?: string;
@@ -193,6 +196,9 @@ export async function getActiveToolsOperation<TManaged extends ManagedClientLike
   const managed = options.getActiveManaged(options.sessionId);
   if (!managed) return { toolNames: [] };
   try {
+    // 冷起的进程里 `_host` 可能还没 hello（CI 慢机实测：agent.start 刚回就查工具表，channel 还没
+    // 注册上来，callHost 直接 not implemented → 下面吞成 []）；和 switchAgent 同一招，先等它一下。
+    await managed.client.waitForHostChannel?.(10_000);
     const result = await withTimeout(managed.client.getActiveTools(), 10_000, "getActiveTools");
     return { toolNames: Array.isArray(result) ? result : [] };
   } catch (err: unknown) {

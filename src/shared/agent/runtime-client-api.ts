@@ -494,6 +494,11 @@ export interface RuntimeClientAPI {
     exitCode: number | null;
     signalCode: NodeJS.Signals | null;
   };
+  /**
+   * 等 `__host` 控制通道注册上来（进程冷起时 `_host` 扩展还在加载；bridge 已关 / 超时 → false）。
+   * 没有 bridge 的实现可以不提供——调用方按可选方法处理。
+   */
+  waitForHostChannel?(timeoutMs: number): Promise<boolean>;
 
   // ── 消息/中断 ──
   prompt(message: string, images?: ImageContent[]): Promise<void>;
