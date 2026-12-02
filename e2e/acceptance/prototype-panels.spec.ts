@@ -109,20 +109,14 @@ test.describe("原型对照截图 · 面板", () => {
     await page.waitForTimeout(500);
     await shot(page, "app-4-panel-approvals.png", '[data-testid="workspace-panel-approvals"]');
 
-    // 设置页：默认页 + 模型 / 机器 / 默认空间 / 外部 Agent（和原型的设置页配对）
+    // 设置页：默认页 + 模型 / 档位 / MCP / 机器 / 默认空间 / 配置层级 / 插件 / 外部 Agent（和原型的设置页配对）
     await page.getByTestId("settings-open-btn").click();
     await expect(page.getByTestId("settings-panel")).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(400);
     await shot(page, "app-5-settings.png");
-    // 设置是两级导航：先点分组（settings-group-*），再点里面的页（settings-tab-*）
-    const settingsPages: Array<[group: string, tab: string]> = [
-      ["agent", "models"],
-      ["workspace", "machines"],
-      ["workspace", "project"],
-      ["connection", "external"],
-    ];
-    for (const [group, tab] of settingsPages) {
-      await page.getByTestId(`settings-group-${group}`).click();
+    // K7 起设置是单级导航（settings-tab-*），没有分组层
+    const settingsPages = ["models", "tiers", "mcp", "machines", "space", "config", "resources", "external"];
+    for (const tab of settingsPages) {
       await page.getByTestId(`settings-tab-${tab}`).click();
       await page.waitForTimeout(400);
       await shot(page, `app-5-settings-${tab}.png`);

@@ -218,9 +218,7 @@ describe("mobile scroll regressions", () => {
     render(<SettingsPanel onClose={vi.fn()} />);
 
     const panel = screen.getByTestId("settings-panel");
-    const contentRow = panel.querySelector(
-      ".min-h-0.flex.flex-1.flex-col.bg-bg-primary.md\\:flex-row",
-    );
+    const contentRow = panel.querySelector(".flex.min-h-0.flex-1");
     const mainScroller = panel.querySelector("main.min-h-0.flex-1.overflow-y-auto");
 
     expect(contentRow).not.toBeNull();
@@ -230,13 +228,13 @@ describe("mobile scroll regressions", () => {
   it("keeps settings tier mapping global-scoped instead of leaking session overrides", async () => {
     render(<SettingsPanel onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getAllByText("模型")[0]);
+    fireEvent.click(screen.getByTestId("settings-tab-tiers"));
 
     expect(screen.getByText("model-picker:global-fast")).toBeInTheDocument();
     expect(screen.getByText("model-picker:global-pro")).toBeInTheDocument();
     expect(screen.queryByText("model-picker:session-fast")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("settings:saveTier"));
+    fireEvent.click(screen.getByTestId("settings-tier-save"));
 
     await waitFor(() => {
       expect(tierStoreState.saveGlobalTierModels).toHaveBeenCalledWith("session-1", {

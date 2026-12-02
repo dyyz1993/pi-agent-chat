@@ -38,8 +38,9 @@ import { getServerWsUrl } from "../../../src/mainview/lib/api-client";
 import { MachinesSection, parseSshArgs } from "../../../src/mainview/components/settings/sections/MachinesSection";
 import { DefaultSpaceRow } from "../../../src/mainview/components/settings/sections/DefaultSpaceRow";
 import { ExternalAgentsSection } from "../../../src/mainview/components/settings/sections/ExternalAgentsSection";
-import { ResourcesSection } from "../../../src/mainview/components/settings/sections/ResourcesSection";
+import { PluginsSection } from "../../../src/mainview/components/settings/sections/ShortPages";
 import { useSessionStore } from "../../../src/mainview/stores/use-session-store";
+import { useStatusStore } from "../../../src/mainview/stores/use-status-store";
 import { useWorkspaceTabsStore } from "../../../src/mainview/stores/use-workspace-tabs-store";
 
 let profiles: SshProfile[];
@@ -230,36 +231,56 @@ describe("DefaultSpaceRow", () => {
   });
 });
 
-describe("ResourcesSection", () => {
-  it("keeps panel entries disabled until a session layout is mounted; tab jumps always work", async () => {
-    const onSwitchTab = vi.fn();
-    const onClose = vi.fn();
-    render(<ResourcesSection onSwitchTab={onSwitchTab} onClose={onClose} />);
-    await screen.findByTestId("settings-resources-layers");
-    expect((screen.getByTestId("settings-resources-open-layers") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-resources-open-preview") as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByTestId("settings-resources-open-preview"));
-    expect(onSwitchTab).toHaveBeenCalledWith("network");
-    fireEvent.click(screen.getByTestId("settings-resources-open-external"));
-    expect(onSwitchTab).toHaveBeenCalledWith("external");
-    // 跳设置内的 tab 不关设置
-    expect(onClose).not.toHaveBeenCalled();
+describe("PluginsSection（K7：原型里每页有自己的入口，不再有「扩展与资源」跳转页）", () => {
+  it("keeps the panel entry inert until a session layout is mounted, and says why", async () => {
+    useSessionStore.setState({ activeSessionId: null });
+    useWorkspaceTabsStore.setState({ hostMounted: false });
+    const onOpenPanel = vi.fn();
+    render(<PluginsSection sessionId={null} canOpenPanel={false} onOpenPanel={onOpenPanel} />);
+    const row = (await screen.findByTestId("settings-resources-open-plugins")) as HTMLButtonElement;
+    expect(row.disabled).toBe(true);
+    expect(row.textContent).toContain("resources.needsSession");
+    fireEvent.click(row);
+    expect(onOpenPanel).not.toHaveBeenCalled();
   });
 
-  it("opens the workspace panel for the active session and closes the settings overlay", async () => {
-    useSessionStore.setState({ activeSessionId: "s1" });
-    useWorkspaceTabsStore.setState({ hostMounted: true });
-    const onSwitchTab = vi.fn();
-    const onClose = vi.fn();
-    render(<ResourcesSection onSwitchTab={onSwitchTab} onClose={onClose} />);
-    const button = await screen.findByTestId("settings-resources-open-plugins");
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(button);
-    expect(useWorkspaceTabsStore.getState().tabsOf("s1")).toEqual(["plugins"]);
-    expect(useWorkspaceTabsStore.getState().activeOf("s1")).toBe("plugins");
-    // 设置是整窗覆盖层，不关掉就看不到面板（2026-12-02 验收跑出来的漏洞）
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onSwitchTab).not.toHaveBeenCalled();
+  it("opens the workspace panel for the active session when the layout is there", async () => {
+    const onOpenPanel = vi.fn();
+    render(<PluginsSection sessionId="s1" canOpenPanel onOpenPanel={onOpenPanel} />);
+    const row = (await screen.findByTestId("settings-resources-open-plugins")) as HTMLButtonElement;
+    expect(row.disabled).toBe(false);
+    fireEvent.click(row);
+    expect(onOpenPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists loaded plugins with a switch each and toggles through the status store", async () => {
+    useSessionStore.setState({
+      activeSessionId: "s1",
+      sessionsByProject: {
+        "/proj": [{ sessionId: "s1", sessionPath: "/p.jsonl", projectPath: "/proj" }],
+      } as never,
+    });
+    useStatusStore.setState({
+      plugins: [
+        {
+          name: "bash-ext",
+          path: "/x/bash-ext",
+          enabled: true,
+          toolNames: ["bash"],
+          commandNames: [],
+          channelNames: [],
+          eventNames: [],
+          permissionProviderNames: [],
+          scope: "global",
+        },
+      ],
+    });
+    const toggleSpy = vi.spyOn(useStatusStore.getState(), "togglePluginEnabled");
+    render(<PluginsSection sessionId="s1" canOpenPanel={false} onOpenPanel={vi.fn()} />);
+    const sw = await screen.findByTestId("settings-plugin-switch-bash-ext");
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sw);
+    expect(toggleSpy).toHaveBeenCalledWith("s1", "/proj", "/x/bash-ext");
   });
 });
 
