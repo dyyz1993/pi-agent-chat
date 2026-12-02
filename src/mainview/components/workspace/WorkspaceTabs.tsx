@@ -74,7 +74,7 @@ export const WorkspaceTabs = memo(function WorkspaceTabs({ sessionId }: { sessio
       role="tablist"
       aria-label={t("workspace.tablist")}
       data-testid="workspace-tabs"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border-primary bg-bg-secondary px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex min-h-[42px] shrink-0 items-center gap-1 overflow-x-auto border-b border-border-primary bg-bg-secondary px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <button
         type="button"
@@ -82,7 +82,7 @@ export const WorkspaceTabs = memo(function WorkspaceTabs({ sessionId }: { sessio
         aria-selected={active === "chat"}
         data-testid="workspace-tab-chat"
         onClick={() => sessionId && useWorkspaceTabsStore.getState().activateChat(sessionId)}
-        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] whitespace-nowrap border transition-colors ${
+        className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg pl-2.5 pr-2 text-[13px] whitespace-nowrap border transition-colors ${
           active === "chat"
             ? "border-border-primary bg-bg-elevated font-medium text-text-primary"
             : "border-transparent text-text-secondary hover:bg-bg-tertiary hover:text-text-primary"
@@ -105,7 +105,7 @@ export const WorkspaceTabs = memo(function WorkspaceTabs({ sessionId }: { sessio
               title={label}
               onClick={() => openPanel(panel)}
               data-kind={isPluginPanelId(panel) ? "plugin" : "builtin"}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] whitespace-nowrap transition-colors ${
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border pl-2.5 pr-2 text-[13px] whitespace-nowrap transition-colors ${
                 selected
                   ? "border-border-primary bg-bg-elevated font-medium text-text-primary"
                   : "border-transparent text-text-secondary hover:bg-bg-tertiary hover:text-text-primary"

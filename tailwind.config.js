@@ -37,6 +37,7 @@ export default {
           hover: tokenColor("--color-accent-hover"),
           muted: "var(--color-accent-muted)",
           text: tokenColor("--color-accent-text"),
+          strong: tokenColor("--color-accent-strong"),
           brand: tokenColor("--color-accent-brand"),
           idle: tokenColor("--color-accent-idle"),
           agent: tokenColor("--color-accent-agent"),

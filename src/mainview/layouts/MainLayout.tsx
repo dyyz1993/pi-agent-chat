@@ -5,7 +5,6 @@ import { ChatPanel } from "../components/chat/ChatPanel";
 import { SessionFirstSidebar } from "../components/session-first/SessionFirstSidebar";
 import { SessionHeader } from "../components/session-first/SessionHeader";
 import { SessionRail } from "../components/session-first/SessionRail";
-import { SidebarBottomControls } from "../components/left-sidebar/SidebarBottomControls";
 import { RightSidebar } from "../components/right-sidebar/RightSidebar";
 import { DiffOverlay } from "../components/diff/DiffOverlay";
 import { CodeExpandOverlay } from "../components/chat/primitives/CodeExpandOverlay";
@@ -203,7 +202,6 @@ export function MainLayout({ onOpenSettings }: MainLayoutProps) {
               sessions={recentSessions}
               loading={recentLoading}
               truncated={recentTruncated}
-              bottomSlot={<SidebarBottomControls />}
               onOpenSettings={onOpenSettings}
               onCreateAutomation={() => {
                 // 新建自动化仍在状态面板的 Loop 段：把它展开、把面板打开

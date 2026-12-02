@@ -379,6 +379,9 @@ export const InputBar = memo(
               minHeight: expanded ? `${EXPANDED_INPUT_HEIGHT}px` : `${COLLAPSED_INPUT_HEIGHT}px`,
             }}
           />
+          {/* 清空 / 展开 / 历史上下翻 这列小控件只在非 embedded 时画：embedded = 放进原型的 .composer 卡片里
+              （首页 + 聊天视图），卡片自己有胶囊行和发送键，这列在原型里没有（第 4 期 K2/K3 像素对照抓到） */}
+          {!embedded && (
           <div className="flex shrink-0 py-1.5 pr-1.5 gap-1.5">
             <div className="flex flex-col">
               <button
@@ -426,6 +429,7 @@ export const InputBar = memo(
               </button>
             </div>
           </div>
+          )}
         </div>
       </div>
     );

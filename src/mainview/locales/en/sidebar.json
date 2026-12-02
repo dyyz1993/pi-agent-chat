@@ -26,6 +26,7 @@
   "settings": "Settings",
   "addProject": "Add project",
   "sessionHeader.new": "New session",
+  "openSessionList": "Open session list",
   "sessionHeader.untitled": "New session",
   "sessionHeader.renameHint": "Click to rename",
   "sessionHeader.spaceHint": " — start a new session to change the space",

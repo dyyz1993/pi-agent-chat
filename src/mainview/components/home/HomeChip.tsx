@@ -11,10 +11,11 @@ import { AnchoredPopover } from "../primitives/AnchoredPopover";
 import { cx } from "../../lib/classes";
 import type { HomeChipOption } from "../../stores/use-home-store";
 
+// 原型 v7 的 .ctx：输入框卡片里的参数胶囊（34px 高、次要边框、次要底色）
 export const HOME_CHIP_CLASS = cx(
-  "inline-flex items-center gap-1.5 h-7 max-sm:h-11 px-2.5 rounded-full border border-border-primary",
-  "bg-bg-elevated text-xs text-text-secondary whitespace-nowrap select-none",
-  "hover:border-border-focus hover:text-text-primary transition-colors",
+  "inline-flex items-center gap-1.5 min-h-[34px] max-sm:min-h-11 pl-2 pr-2.5 rounded-full border border-border-secondary",
+  "bg-bg-secondary text-[13px] tracking-[.01em] text-text-secondary whitespace-nowrap select-none",
+  "hover:border-accent hover:text-text-primary transition-colors",
   "disabled:opacity-60 disabled:cursor-default disabled:hover:border-border-primary disabled:hover:text-text-secondary",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
   "cursor-pointer",
