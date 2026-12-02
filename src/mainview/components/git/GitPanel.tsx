@@ -582,8 +582,9 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
         <span className="ml-auto flex items-center gap-1">
           <button
             onClick={() => setCommitInputOpen((v) => !v)}
-            className={totalChanges > 0 || commitInputOpen ? btnPrimary : btn}
+            className={commitInputOpen ? btnPrimary : btn}
             data-testid="git-commit-button"
+            aria-expanded={commitInputOpen}
             title={t("commit")}
           >
             <Check className="h-3.5 w-3.5" />
@@ -602,21 +603,20 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
         </span>
       </div>
 
-      {/* 提交消息输入框：有暂存改动、或点了「提交」才画（原型默认不画） */}
-      {(staged.length > 0 || commitInputOpen) && (
+      {/* 提交消息输入框：点了「提交」才展开（原型默认不占顶部空间；有暂存改动时也不再自动冒出来，否则两个「提交」叠在一起） */}
+      {commitInputOpen && (
         <GitCommitInput
-          autoFocus={commitInputOpen}
+          autoFocus
           onCloseIfEmpty={() => setCommitInputOpen(false)}
         />
       )}
 
       <div className="flex-1 overflow-y-auto p-1">
-        {/* 暂存 / 改动 / 未跟踪：原型的「改动」一个列表，暂存的行前用对勾区分 */}
+        {/* 暂存 / 改动 / 未跟踪：分组小标题就是原型的 .note，不再多套一层「改动（N）」 */}
         {totalChanges > 0 && (
           <>
-            <div className={note}>{t("changesTitle", { count: totalChanges })}</div>
             {staged.length > 0 && (
-              <div className="mb-1 flex items-center gap-2 px-2 py-0.5 text-xs text-text-tertiary">
+              <div className="mb-1 mt-0.5 flex items-center gap-2 px-2 py-1 text-xs text-text-tertiary">
                 <span>{t("stagedChanges")} ({staged.length})</span>
                 {formatChangeSummary(staged, t) && <span>{formatChangeSummary(staged, t)}</span>}
                 <button

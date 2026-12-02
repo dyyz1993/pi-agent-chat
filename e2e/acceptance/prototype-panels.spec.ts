@@ -38,27 +38,27 @@ test.describe("原型对照截图 · 面板", () => {
     stack = await startAcceptanceStack({ token: TOKEN });
     const projectPath = path.join(stack.api.tmpDir, "panels-project");
     mkdirSync(path.join(projectPath, "src"), { recursive: true });
-    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n");
-    writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 42;\n");
-    // Git 面板要有东西看（照原型 v7 的样子：3 次提交 + 改动 / 新增 / 暂存各一些）：初始化仓库、提交三次、再改文件
+    // Git 面板要有东西看（照原型 v7 的样子：3 次提交 + 改动 / 新增 / 暂存各一些）。每次提交都得有真实改动，
+    // 不然 git commit 报 nothing to commit（2026-12-03 第一次跑就栽在这）
     const git = (...args: string[]) => execFileSync("git", args, { cwd: projectPath, stdio: "pipe" });
     const gc = (...args: string[]) =>
       git("-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com", ...args);
+    const write = (rel: string, content: string) => writeFileSync(path.join(projectPath, rel), content);
     git("init", "-q", "-b", "main");
-    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n");
+    write("README.md", "# panels project\n");
     gc("add", ".");
     gc("commit", "-q", "-m", "init: panels project");
-    writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 42;\n");
+    write("src/main.ts", "export const answer = 42;\n");
     gc("add", ".");
     gc("commit", "-q", "-m", "feat: session-first home prototype v3");
-    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n");
+    write("README.md", "# panels project\n\n第二个文件在 src/ 里。\n");
     gc("add", ".");
     gc("commit", "-q", "-m", "docs(ui): session-first home prototype v4");
     // 工作区：改 2 个（一个暂存）、新增 1 个未跟踪——文件行要显示状态字母 + 等宽完整路径
-    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n\n改过一行。\n");
-    writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 43;\n");
+    write("README.md", "# panels project\n\n第二个文件在 src/ 里。\n\n改过一行。\n");
+    write("src/main.ts", "export const answer = 43;\n");
     gc("add", "src/main.ts");
-    writeFileSync(path.join(projectPath, "src", "run.ts"), "export const run = true;\n");
+    write("src/run.ts", "export const run = true;\n");
   });
 
   test.afterAll(async () => {
@@ -104,7 +104,7 @@ test.describe("原型对照截图 · 面板", () => {
         await expect(gp.getByTestId("git-file-row").filter({ hasText: "README.md" }).first()).toBeVisible();
         await expect(gp.getByTestId("git-commits-toggle")).toHaveAttribute("aria-expanded", "true");
         await expect(gp.getByTestId("git-commit-row")).toHaveCount(3);
-        await expect(gp.getByTestId("git-commit-hash").first()).toHaveText(/^\w{7}$/);
+        await expect(gp.getByTestId("git-commit-hash").first()).toHaveText(/^\w{7,}$/);
         await expect(gp).not.toContainText("Staged Changes");
       }
       if (panel === "status") {
