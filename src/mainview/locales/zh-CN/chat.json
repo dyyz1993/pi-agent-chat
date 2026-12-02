@@ -581,6 +581,8 @@
   "toolRow.verb.ask": "已提问",
   "toolRow.verb.other": "已调用",
   "toolRow.verb.think": "思考",
+  "toolRow.openInPanel": "在右侧「文件」面板里打开",
+  "toolRow.expand": "展开详情",
   "toolRow.status.running": "运行中",
   "toolRow.status.error": "执行失败",
   "toolRow.status.background": "后台运行",

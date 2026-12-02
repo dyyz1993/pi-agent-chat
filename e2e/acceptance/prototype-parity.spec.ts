@@ -101,6 +101,13 @@ test.describe("原型对照截图", () => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, "app-3-turn-row-open.png") });
     await shot(page, "app-3-turn-row-open--turn.png", "[data-turn-id]");
+    // 文件行点一下 = 联动右侧「文件」面板（不是展开）：README.md 在右边打开
+    await rows.nth(0).locator("button").first().click();
+    await expect(page.getByTestId("workspace-panel-files")).toBeVisible({ timeout: 30_000 });
+    const filesBody = page.getByTestId("workspace-panel-files-body");
+    await expect(filesBody.getByText("# header project")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, "app-3-turn-file-opens-panel.png") });
     await context.close();
   });
 });

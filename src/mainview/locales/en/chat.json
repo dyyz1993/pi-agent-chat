@@ -581,6 +581,8 @@
   "toolRow.verb.ask": "Asked",
   "toolRow.verb.other": "Called",
   "toolRow.verb.think": "Thought",
+  "toolRow.openInPanel": "Open in the Files panel on the right",
+  "toolRow.expand": "Show details",
   "toolRow.status.running": "Running",
   "toolRow.status.error": "Failed",
   "toolRow.status.background": "In background",

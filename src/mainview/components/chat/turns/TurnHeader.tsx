@@ -23,10 +23,10 @@ interface TurnHeaderProps {
 /** 原型 .achip 的状态变体：运行中 = info，等待 = warning（带 12% 底色），中断 / 出错 = error */
 const STATUS_CLASS: Record<TurnStatus["kind"], string> = {
   done: "",
-  running: "border-status-info/55 text-status-info",
-  waiting: "border-status-warning/55 bg-status-warning/10 text-status-warning",
-  interrupted: "border-status-error/55 text-status-error",
-  error: "border-status-error/55 text-status-error",
+  running: "bg-status-info/10 text-status-info",
+  waiting: "bg-status-warning/12 text-status-warning",
+  interrupted: "bg-status-error/10 text-status-error",
+  error: "bg-status-error/10 text-status-error",
 };
 
 function StatusIcon({ kind }: { kind: TurnStatus["kind"] }) {
@@ -90,7 +90,7 @@ export const TurnHeader = memo(function TurnHeader({
             : null;
 
   return (
-    // 原型 .ahead：24px 高、12px 字、三级灰
+    // 原型 .ahead：24px 高、12px 字、三级灰；状态胶囊只留一点底色，不描边（用户 2026-12-02：不要太多框框）
     <div data-testid="turn-header" className="flex min-h-6 items-center gap-2 px-1 text-xs text-text-tertiary">
       {/* 原型 .av.ai：28px 圆角方、accent-strong 底、白 π */}
       <span
@@ -105,7 +105,7 @@ export const TurnHeader = memo(function TurnHeader({
         <span
           data-testid={`turn-status-${status.kind}`}
           className={cx(
-            "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border-primary bg-bg-secondary px-[9px] text-xs font-medium whitespace-nowrap text-text-secondary",
+            "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap text-text-secondary",
             STATUS_CLASS[status.kind],
           )}
         >

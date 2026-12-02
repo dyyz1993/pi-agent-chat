@@ -7,6 +7,11 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToolRow, ThinkingRow } from "../../../src/mainview/components/chat/turns/ToolRow";
+import { openFileInPanel } from "../../../src/mainview/lib/open-file-in-panel";
+
+vi.mock("../../../src/mainview/lib/open-file-in-panel", () => ({
+  openFileInPanel: vi.fn(async () => {}),
+}));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: vi.fn() },
@@ -65,6 +70,38 @@ describe("ToolRow", () => {
     );
     expect(edited.getByTestId("tool-row-m4-0").textContent).toContain("+11");
     expect(edited.getByTestId("tool-row-m4-0").textContent).toContain("−7");
+  });
+
+  it("file rows open the Files panel on click (the arrow expands inline); other rows expand on click", () => {
+    vi.mocked(openFileInPanel).mockClear();
+    const file = render(
+      <ToolRow
+        blockId="m6-0"
+        summary={{ kind: "read", target: "README.md", icon: "file", status: "done", path: "README.md" }}
+        detail={<div data-testid="detail">内容</div>}
+      />,
+    );
+    const row = file.getByTestId("tool-row-m6-0");
+    expect(row.getAttribute("data-opens-in-panel")).toBe("true");
+    const [main, arrow] = row.querySelectorAll("button");
+    fireEvent.click(main);
+    expect(openFileInPanel).toHaveBeenCalledWith("README.md");
+    expect(file.queryByTestId("detail")).toBeNull();
+    fireEvent.click(arrow);
+    expect(file.getByTestId("detail").textContent).toBe("内容");
+    file.unmount();
+
+    const cmd = render(
+      <ToolRow
+        blockId="m7-0"
+        summary={{ kind: "exec", target: "ls", icon: "terminal", status: "done", command: "ls" }}
+        detail={null}
+      />,
+    );
+    expect(cmd.getByTestId("tool-row-m7-0").getAttribute("data-opens-in-panel")).toBeNull();
+    fireEvent.click(cmd.getByTestId("tool-row-m7-0").querySelector("button")!);
+    expect(openFileInPanel).toHaveBeenCalledTimes(1);
+    expect(cmd.getByTestId("tool-row-m7-0").querySelector("button")!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("ThinkingRow shows the verb and a one-line preview, expanding to the full card", () => {
