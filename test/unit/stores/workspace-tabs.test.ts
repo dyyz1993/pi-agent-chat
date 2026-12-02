@@ -58,12 +58,12 @@ describe("useWorkspaceTabsStore", () => {
     expect(Object.keys(useWorkspaceTabsStore.getState().activeBySession).length).toBe(50);
   });
 
-  it("exposes the 8 primary panels plus the rest, and maps every right-sidebar tab onto a panel", () => {
+  // 第 4 期 K6：没有 Bash 面板了（工具调用是「过程」里的一行行），primary 剩 7 个
+  it("exposes the 7 primary panels plus the rest, and maps every right-sidebar tab onto a panel", () => {
     expect(PRIMARY_PANELS).toEqual([
       "files",
       "review",
       "approvals",
-      "bash",
       "git",
       "automations",
       "plugins",
