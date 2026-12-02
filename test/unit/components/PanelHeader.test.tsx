@@ -57,11 +57,12 @@ describe("PanelHeader — iconCls behavior", () => {
     vi.clearAllMocks();
   });
 
-  it("uses default 'text-accent' when iconCls is undefined", () => {
+  // 第 4 期 K5：原型 .pane-h 的图标是三级灰（text-text-tertiary），不再默认紫色
+  it("uses the prototype's tertiary icon color when iconCls is undefined", () => {
     const { container } = render(<PanelHeader icon={Sparkles} title="Panel" />);
     const icon = container.querySelector(".lucide-sparkles") as HTMLElement | null;
     expect(icon).not.toBeNull();
-    expect(icon!.className).toContain("text-accent");
+    expect(icon!.className).toContain("text-text-tertiary");
   });
 
   it("uses custom iconCls when provided", () => {

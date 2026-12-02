@@ -88,7 +88,7 @@ export function ChangeReviewPanel() {
           <>
             {t("title")}
             {pendingCount > 0 && (
-              <span className="bg-status-warning/20 text-status-warning text-[10px] px-1.5 py-0.5 rounded-full font-medium">
+              <span className="ml-1.5 rounded-full bg-status-warning/15 px-2 py-0.5 text-xs font-medium leading-none text-status-warning">
                 {pendingCount}
               </span>
             )}
@@ -99,7 +99,7 @@ export function ChangeReviewPanel() {
             <button
               onClick={handleRefresh}
               disabled={loading || childReviewLoading}
-              className="p-1 rounded hover:bg-surface-hover dark:hover:bg-surface-dim text-text-tertiary hover:text-text-secondary transition-colors disabled:opacity-30"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-30"
               title={t("refresh")}
             >
               <RefreshCw
@@ -109,7 +109,7 @@ export function ChangeReviewPanel() {
             <button
               onClick={handleApproveAll}
               disabled={pendingCount === 0}
-              className="flex items-center gap-1 px-2 py-1 text-[10px] rounded bg-accent/15 text-accent hover:bg-accent/25 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-border-secondary px-2.5 text-xs text-text-secondary transition-colors hover:border-accent hover:text-text-primary disabled:opacity-30 disabled:cursor-not-allowed"
               title={t("approveAll")}
             >
               <CheckSquare className="w-3 h-3" />
@@ -118,7 +118,7 @@ export function ChangeReviewPanel() {
             <button
               onClick={rejectAll}
               disabled={pendingCount === 0}
-              className="flex items-center gap-1 px-2 py-1 text-[10px] rounded bg-status-error/15 text-status-error hover:bg-status-error/25 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-border-secondary px-2.5 text-xs text-text-secondary transition-colors hover:border-status-error hover:text-status-error disabled:opacity-30 disabled:cursor-not-allowed"
               title={t("rejectAll")}
             >
               <XSquare className="w-3 h-3" />
@@ -160,7 +160,7 @@ function ChildReviewSection({ summaries }: { summaries: ChildReviewSummary[] }) 
   const { t } = useTranslation("changeReview");
   return (
     <div className="border-b border-border-secondary/60 bg-status-warning/5 px-2 py-2">
-      <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-status-warning">
+      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-status-warning">
         <Bot className="h-3 w-3" />
         {t("subtaskReview.title", "子任务待审批")}
       </div>
@@ -196,10 +196,10 @@ function ChildReviewEntry({ summary }: { summary: ChildReviewSummary }) {
         <Bot className="h-3.5 w-3.5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[11px] font-medium text-text-primary">
+        <span className="block truncate text-xs font-medium text-text-primary">
           {summary.title}
         </span>
-        <span className="block truncate text-[10px] text-text-tertiary">
+        <span className="block truncate text-xs text-text-tertiary">
           {t("subtaskReview.pendingCount", "{{count}} 个文件待审批", {
             count: summary.pendingCount,
           })}
@@ -229,9 +229,10 @@ function SkeletonState() {
 function EmptyState() {
   const { t } = useTranslation("changeReview");
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-      <CheckCircle2 className="w-8 h-8 text-text-secondary dark:text-text-tertiary mb-3" />
-      <p className="text-xs text-text-tertiary font-medium">{t("noChanges")}</p>
+    // 原型 .empty-pane：图标 + 一句话
+    <div className="flex flex-col items-center justify-center gap-2 px-4 py-16 text-center">
+      <CheckCircle2 className="h-6 w-6 text-status-success/70" />
+      <p className="text-[13px] text-text-tertiary">{t("noChanges")}</p>
     </div>
   );
 }
@@ -346,20 +347,20 @@ const ChangeItem = memo(function ChangeItem({ change, isExpanded, onToggle }: Ch
 
           <div className="flex-1 min-w-0 flex items-center gap-1.5">
             <span
-              className="text-[11px] font-mono font-medium text-text-primary dark:text-text-secondary hover:underline cursor-pointer truncate"
+              className="text-xs font-mono font-medium text-text-primary dark:text-text-secondary hover:underline cursor-pointer truncate"
               title={change.path}
               onClick={hasDiffData ? handleViewDiff : undefined}
             >
               {fileName}
             </span>
             {dirPath && (
-              <span className="text-[10px] text-text-tertiary truncate" title={dirPath}>
+              <span className="text-xs text-text-tertiary truncate" title={dirPath}>
                 {dirPath}
               </span>
             )}
           </div>
 
-          <span className="flex items-center gap-1 text-[10px] font-mono shrink-0">
+          <span className="flex items-center gap-1 text-xs font-mono shrink-0">
             {stats && stats.additions > 0 && (
               <span className="text-status-success">+{stats.additions}</span>
             )}
@@ -391,7 +392,7 @@ const ChangeItem = memo(function ChangeItem({ change, isExpanded, onToggle }: Ch
             )}
             {change.status !== "pending" && (
               <span
-                className={`inline-flex items-center gap-0.5 text-[10px] px-1 py-0.5 rounded ${statusCfg.bg} ${statusCfg.color}`}
+                className={`inline-flex items-center gap-0.5 text-xs px-1 py-0.5 rounded ${statusCfg.bg} ${statusCfg.color}`}
               >
                 <StatusIcon className="w-2.5 h-2.5" />
                 {t(change.status)}

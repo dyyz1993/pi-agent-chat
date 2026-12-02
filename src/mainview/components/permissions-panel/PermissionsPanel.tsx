@@ -61,7 +61,7 @@ function PermissionRuleRow({
     <div className="border-b border-border-secondary px-2.5 py-2.5 last:border-b-0 dark:border-surface-code/50">
       <div className="flex min-w-0 items-start gap-2.5">
         <span
-          className={`mt-0.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${action.cls}`}
+          className={`mt-0.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${action.cls}`}
         >
           <ActionIcon className="h-3 w-3" />
           {action.label}
@@ -88,7 +88,7 @@ function PermissionRuleRow({
               {command}
             </code>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-text-tertiary">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-tertiary">
             <span>{rule.scope}</span>
             <span>|</span>
             <span>{formatDate(rule.createdAt)}</span>
@@ -190,7 +190,7 @@ export function PermissionsPanel() {
       ) : (
         <>
           <div className="border-b border-border-secondary px-2.5 py-2.5 dark:border-surface-code/50">
-            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-text-secondary">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-text-secondary">
               <Filter className="h-3 w-3" />
               <span>Provider</span>
               <span className="ml-auto text-text-tertiary">{rules.length} rules</span>

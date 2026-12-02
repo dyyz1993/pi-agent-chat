@@ -457,23 +457,23 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
         <div className="mb-2 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-text-primary">{t("chatViewMode")}</div>
-            <div className="mt-0.5 text-[11px] text-text-tertiary">
+            <div className="mt-0.5 text-xs text-text-tertiary">
               {chatViewMode === "developer"
                 ? t("chatViewModeDeveloperDesc")
                 : t("chatViewModeCleanDesc")}
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 overflow-hidden rounded-md border border-border-secondary bg-bg-elevated/70">
+        <div className="grid grid-cols-2 gap-[3px] rounded-lg border border-border-primary bg-bg-primary p-[3px]">
           {(["developer", "clean"] as const).map((mode) => (
             <button
               key={mode}
               type="button"
               onClick={() => setViewMode(mode)}
-              className={`h-8 text-[12px] font-medium transition-colors ${
+              className={`h-8 rounded-md text-xs transition-colors ${
                 chatViewMode === mode
-                  ? "bg-accent text-white"
-                  : "text-text-secondary hover:bg-surface-hover/60"
+                  ? "bg-bg-elevated font-medium text-text-primary shadow-sm"
+                  : "text-text-secondary hover:text-text-primary"
               }`}
             >
               {t(`chatViewMode${mode.charAt(0).toUpperCase() + mode.slice(1)}` as const)}
@@ -485,20 +485,20 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       <div className="rounded-lg border border-border-secondary bg-bg-primary/45 p-3">
         <div className="mb-2">
           <div className="text-[13px] font-medium text-text-primary">{t("fontPreset")}</div>
-          <div className="mt-0.5 text-[11px] text-text-tertiary">
+          <div className="mt-0.5 text-xs text-text-tertiary">
             {t(FONT_PRESET_OPTIONS.find((option) => option.key === fontPreset)?.descKey ?? "")}
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-1 rounded-lg border border-border-secondary bg-bg-elevated/60 p-1 dark:bg-surface-dim/60">
+        <div className="grid grid-cols-3 gap-[3px] rounded-lg border border-border-primary bg-bg-primary p-[3px]">
           {FONT_PRESET_OPTIONS.map((option) => (
             <button
               key={option.key}
               type="button"
               onClick={() => setFontPreset(option.key)}
-              className={`min-w-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[12px] font-medium transition-colors ${
+              className={`min-w-0 whitespace-nowrap rounded-md px-2 py-1.5 text-xs transition-colors ${
                 fontPreset === option.key
-                  ? "bg-accent text-white"
-                  : "text-text-secondary hover:bg-surface-hover/60"
+                  ? "bg-bg-elevated font-medium text-text-primary shadow-sm"
+                  : "text-text-secondary hover:text-text-primary"
               }`}
             >
               {t(option.labelKey)}
@@ -515,7 +515,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
           >
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-text-primary">{t(labelKey)}</div>
-              <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">{t(descKey)}</div>
+              <div className="mt-0.5 text-xs leading-4 text-text-tertiary">{t(descKey)}</div>
             </div>
             <ToggleSwitch checked={settings[key] as boolean} onChange={() => toggle(key)} />
           </label>
@@ -530,7 +530,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border-secondary bg-bg-primary/45 px-3 py-2.5 transition-colors hover:bg-surface-hover/40">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium text-text-primary">{t("retryEnabled")}</div>
-          <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+          <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
             {t("retryEnabledDesc")}
           </div>
         </div>
@@ -575,7 +575,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
           <div className="text-[13px] font-medium text-text-primary">
             {t("pushNotificationToggle", "任务完成时推送到手机")}
           </div>
-          <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+          <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
             {t(
               "pushNotificationDesc",
               "开启后，任务结束会推送通知到手机（点开直接进入会话）；页面正在使用时自动静黟。关闭后不再推送。",
@@ -589,7 +589,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
           <div className="text-[13px] font-medium text-text-primary">
             {t("pushImmersiveToggle", "Drel 内全屏打开")}
           </div>
-          <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+          <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
             {t(
               "pushImmersiveDesc",
               "开启后，推送在 Drel 里以全屏（immersive）容器打开会话页，保留可展开的返回控件。",
@@ -603,7 +603,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
           <div className="text-[13px] font-medium text-text-primary">
             {t("pushPresenceSuppressToggle", "Drel 内打开时静默")}
           </div>
-          <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+          <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
             {t(
               "pushPresenceSuppressDesc",
               "默认开启：在 Drel 内打开页面时不推送（你直接看得见），退出 Drel 后恢复推送；桌面浏览器打开不受影响。",
@@ -613,7 +613,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
         <ToggleSwitch checked={presenceSuppress} onChange={togglePresenceSuppress} />
       </label>
       <div
-        className="rounded-lg border border-border-secondary bg-surface-dim px-3 py-2 text-[11px] leading-4 text-text-tertiary dark:bg-surface-dim/40"
+        className="rounded-lg border border-border-secondary bg-surface-dim px-3 py-2 text-xs leading-4 text-text-tertiary dark:bg-surface-dim/40"
         data-testid="settings-push-channel-note"
       >
         {t(
@@ -655,7 +655,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       <div className="flex flex-wrap items-center justify-end gap-2">
         {tierSaveMessage && (
           <div
-            className={`mr-auto flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] ${
+            className={`mr-auto flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs ${
               tierSaveMessage.type === "success"
                 ? "border-status-success/30 bg-status-success/10 text-status-success"
                 : "border-status-error/30 bg-status-error/10 text-status-error"
@@ -729,7 +729,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
             <div className="text-[13px] font-medium text-text-primary">
               {t("defaultProjectDirLabel", "默认项目目录")}
             </div>
-            <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+            <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
               {t("defaultProjectDirDesc", "快速创建项目时的默认父目录")}
             </div>
             <div
@@ -739,7 +739,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
             >
               {defaultProjectDir ?? t("defaultProjectDirNotSet", "未设置")}
             </div>
-            <div className="mt-1.5 text-[10px] leading-3 text-text-tertiary">
+            <div className="mt-1.5 text-xs leading-3 text-text-tertiary">
               {t(
                 "defaultProjectDirWebHint",
                 "Web 模式下请到「快速创建」面板设置此目录。",
@@ -773,11 +773,11 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       >
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium text-text-primary">{t("proxyEnabled")}</div>
-          <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+          <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
             {t("proxyEnabledDesc")}
           </div>
           <div
-            className={`mt-1 text-[11px] ${
+            className={`mt-1 text-xs ${
               proxyStatus.active
                 ? "text-status-success"
                 : proxyStatus.configured === false
@@ -812,11 +812,11 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
         <div className="text-[13px] font-medium text-text-primary">
           {desktopRemote ? t("remoteServerActive") : t("remoteServerTitle")}
         </div>
-        <div className="mt-0.5 text-[11px] leading-4 text-text-tertiary">
+        <div className="mt-0.5 text-xs leading-4 text-text-tertiary">
           {t("remoteServerDesc")}
         </div>
         <label className="mt-3 block">
-          <span className="text-[11px] text-text-secondary">{t("remoteServerUrl")}</span>
+          <span className="text-xs text-text-secondary">{t("remoteServerUrl")}</span>
           <input
             type="text"
             value={remoteUrlDraft}
@@ -828,15 +828,15 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
             spellCheck={false}
             className="mt-1 w-full rounded-md border border-border-secondary bg-bg-elevated px-2.5 py-1.5 text-[12px] text-text-primary placeholder:text-text-tertiary focus:border-border-focus focus:outline-none"
           />
-          <span className="mt-0.5 block text-[10px] text-text-tertiary">
+          <span className="mt-0.5 block text-xs text-text-tertiary">
             {t("remoteServerUrlDesc")}
           </span>
         </label>
         {remoteUrlError ? (
-          <div className="mt-1 text-[11px] text-status-error">{remoteUrlError}</div>
+          <div className="mt-1 text-xs text-status-error">{remoteUrlError}</div>
         ) : null}
         <label className="mt-2 block">
-          <span className="text-[11px] text-text-secondary">{t("remoteServerToken")}</span>
+          <span className="text-xs text-text-secondary">{t("remoteServerToken")}</span>
           <input
             type="password"
             value={remoteTokenDraft}
@@ -897,6 +897,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
 
   useFocusTrap(panelRef, { onEscape: onClose });
 
+  const GroupIcon = activeGroup.icon;
   const panel = (
     <div
       ref={panelRef}
@@ -904,12 +905,12 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       aria-modal="true"
       aria-labelledby={titleId}
       data-testid="settings-panel"
-      className="fixed inset-0 z-modal flex flex-col overflow-hidden bg-bg-elevated text-text-primary dark:bg-surface-code"
+      className="fixed inset-0 z-modal flex flex-col overflow-hidden bg-bg-primary text-text-primary"
     >
       <div
-        className="surface-header-safe-top flex min-h-[52px] shrink-0 items-center gap-3 border-b border-border-secondary bg-surface-dim px-4 py-2 dark:bg-surface-code sm:px-5"
+        className="surface-header-safe-top flex min-h-[52px] shrink-0 items-center gap-3 border-b border-border-primary bg-bg-secondary px-4 py-2 sm:px-5"
       >
-        <SlidersHorizontal className="h-4 w-4 shrink-0 text-accent" />
+        <SlidersHorizontal className="h-4 w-4 shrink-0 text-text-tertiary" />
         <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-semibold">
           {t("title")}
         </h2>
@@ -930,10 +931,10 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
                   type="button"
                   data-testid={`settings-mobile-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex min-h-[44px] min-w-[92px] items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
+                  className={`flex min-h-[44px] min-w-[92px] items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
                     selected
-                      ? "bg-accent/10 text-accent shadow-[inset_3px_0_0_var(--color-accent)]"
-                      : "text-text-tertiary hover:bg-surface-hover/50 hover:text-text-secondary"
+                      ? "bg-accent-muted font-medium text-text-primary"
+                      : "text-text-tertiary hover:bg-bg-tertiary hover:text-text-secondary"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -958,23 +959,22 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
                   onClick={() => setActiveTab(group.items[0])}
                   className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-center transition-colors ${
                     selected
-                      ? "bg-accent/10 text-accent"
-                      : "text-text-tertiary hover:bg-surface-hover/50 hover:text-text-secondary"
+                      ? "bg-accent-muted text-text-primary"
+                      : "text-text-tertiary hover:bg-bg-tertiary hover:text-text-secondary"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="max-w-full truncate text-[11px] font-medium">{group.label}</span>
+                  <span className="max-w-full truncate text-xs font-medium">{group.label}</span>
                 </button>
               );
             })}
           </div>
 
           <div className="hidden min-w-0 flex-1 flex-col md:flex">
-            <div className="border-b border-border-secondary px-3 py-3">
-              <div className="text-[11px] font-medium uppercase text-text-tertiary">设置分组</div>
-              <div className="mt-1 truncate text-sm font-semibold text-text-primary">
-                {activeGroup.label}
-              </div>
+            {/* 原型 .settings nav .nh：图标 + 分组名，13px 加粗（不再有大写小标签） */}
+            <div className="flex items-center gap-2 px-3.5 pb-2 pt-3">
+              <GroupIcon className="h-4 w-4 shrink-0 text-text-tertiary" />
+              <div className="truncate text-[13px] font-semibold text-text-primary">{activeGroup.label}</div>
             </div>
             <div className="flex flex-col gap-1 p-2">
               {activeGroup.items.map((tabId) => {
@@ -988,14 +988,14 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
                     data-testid={`settings-tab-${tab.id}`}
                     aria-current={selected ? "page" : undefined}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex min-h-[40px] items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
+                    className={`flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
                       selected
-                        ? "bg-accent/10 text-accent shadow-[inset_3px_0_0_var(--color-accent)]"
-                        : "text-text-tertiary hover:bg-surface-hover/50 hover:text-text-secondary"
+                        ? "bg-accent-muted font-medium text-text-primary"
+                        : "text-text-secondary hover:bg-bg-tertiary hover:text-text-primary"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span className="min-w-0 truncate text-[12px] font-medium">{tab.label}</span>
+                    <span className="min-w-0 truncate">{tab.label}</span>
                   </button>
                 );
               })}
@@ -1011,7 +1011,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       </div>
 
       <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border-secondary bg-surface-dim px-4 py-3 dark:bg-surface-code sm:px-5"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border-primary bg-bg-secondary px-4 py-3 sm:px-5"
         style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}
       >
         <Button
@@ -1057,7 +1057,7 @@ function SettingsSection({
 }
 
 function SectionHeader({ children }: { children: ReactNode }) {
-  return <div className="text-[11px] font-medium uppercase text-text-tertiary">{children}</div>;
+  return <div className="text-xs font-medium uppercase text-text-tertiary">{children}</div>;
 }
 
 function formatMs(ms: number): string {
@@ -1087,7 +1087,7 @@ function SelectRow<T extends number>({
     <div className="flex flex-col gap-2 px-1 py-2 sm:flex-row sm:items-center sm:gap-3">
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-text-primary">{label}</div>
-        <div className="mt-0.5 text-[11px] text-text-tertiary">{desc}</div>
+        <div className="mt-0.5 text-xs text-text-tertiary">{desc}</div>
       </div>
       <DropdownSelect
         value={String(value)}
@@ -1119,14 +1119,14 @@ function BackoffPreview({
   return (
     <div className="mt-1 rounded-lg border border-border-secondary bg-surface-dim px-2 py-2 dark:border-surface-dim dark:bg-surface-dim/40">
       <div className="mb-1 flex items-center justify-between">
-        <div className="text-[11px] text-text-tertiary">{t("retryPreview")}</div>
+        <div className="text-xs text-text-tertiary">{t("retryPreview")}</div>
         <div
-          className={`text-[11px] font-medium ${totalMs >= 7200000 ? "text-status-success" : totalMs >= 3600000 ? "text-status-warning" : "text-text-tertiary"}`}
+          className={`text-xs font-medium ${totalMs >= 7200000 ? "text-status-success" : totalMs >= 3600000 ? "text-status-warning" : "text-text-tertiary"}`}
         >
           {t("retryTotal")}: {formatMs(totalMs)}
         </div>
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-text-tertiary">
+      <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-xs text-text-tertiary">
         {steps.map((s) => (
           <span key={s}>{s}</span>
         ))}

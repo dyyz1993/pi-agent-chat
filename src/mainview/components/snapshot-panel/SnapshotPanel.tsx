@@ -161,7 +161,7 @@ export function SnapshotPanel() {
       <div className="flex-1 overflow-y-auto">
         {pendingAction && (
           <div className="mx-3 mt-2 rounded border border-status-warning/30 bg-status-warning/5 px-2 py-1.5">
-            <div className="text-[10px] font-medium text-status-warning">
+            <div className="text-xs font-medium text-status-warning">
               {pendingAction.message}
             </div>
             <div className="mt-1.5 flex items-center gap-1">
@@ -169,7 +169,7 @@ export function SnapshotPanel() {
                 type="button"
                 onClick={confirmPendingAction}
                 disabled={rollingBackId === pendingAction.snapId}
-                className="h-6 rounded bg-status-warning/10 px-2 text-[10px] text-status-warning transition-colors hover:bg-status-warning/15 disabled:cursor-wait disabled:opacity-60"
+                className="h-6 rounded bg-status-warning/10 px-2 text-xs text-status-warning transition-colors hover:bg-status-warning/15 disabled:cursor-wait disabled:opacity-60"
               >
                 {pendingAction.type === "rollback" ? t("rollbackToSnapshot") : t("cancelRollback")}
               </button>
@@ -177,7 +177,7 @@ export function SnapshotPanel() {
                 type="button"
                 onClick={() => setPendingAction(null)}
                 disabled={Boolean(rollingBackId)}
-                className="h-6 rounded bg-surface-hover/35 px-2 text-[10px] text-text-tertiary transition-colors hover:bg-surface-hover/70 disabled:opacity-60"
+                className="h-6 rounded bg-surface-hover/35 px-2 text-xs text-text-tertiary transition-colors hover:bg-surface-hover/70 disabled:opacity-60"
               >
                 {t("cancel")}
               </button>
@@ -236,7 +236,7 @@ function EmptyState() {
     <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
       <Camera className="w-8 h-8 text-text-secondary dark:text-text-tertiary mb-3" />
       <p className="text-xs text-text-tertiary font-medium">{t("noActiveSession")}</p>
-      <p className="text-[10px] text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
+      <p className="text-xs text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
         {t("noActiveSessionHint")}
       </p>
     </div>
@@ -249,7 +249,7 @@ function NoDataState() {
     <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
       <Camera className="w-8 h-8 text-text-secondary dark:text-text-tertiary mb-3" />
       <p className="text-xs text-text-tertiary font-medium">{t("noSnapshotsYet")}</p>
-      <p className="text-[10px] text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
+      <p className="text-xs text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
         {t("noSnapshotsHint")}
       </p>
     </div>
@@ -337,12 +337,12 @@ const SnapshotCard = memo(function SnapshotCard({
                 Step #{snap.stepIndex}
               </span>
               {isLatest && !snap.rolledBack && (
-                <span className="text-[9px] bg-accent/15 text-accent px-1 py-0.5 rounded font-medium">
+                <span className="text-xs bg-accent/15 text-accent px-1 py-0.5 rounded font-medium">
                   {t("latest")}
                 </span>
               )}
             </button>
-            <div className="flex items-center gap-2 mt-0.5 ml-6 text-[10px] text-text-tertiary">
+            <div className="flex items-center gap-2 mt-0.5 ml-6 text-xs text-text-tertiary">
               <span>{timeStr}</span>
               {fileCount > 0 && (
                 <span className="flex items-center gap-0.5">
@@ -459,7 +459,7 @@ const ExpandedFileList = memo(function ExpandedFileList({
 
   return (
     <div className="border-t border-border-secondary/30 dark:border-surface-dim/30">
-      <div className="px-3 py-1 text-[10px] text-text-tertiary font-medium">
+      <div className="px-3 py-1 text-xs text-text-tertiary font-medium">
         {allFiles.length} {t("filesChanged")}
       </div>
 
@@ -478,7 +478,7 @@ const ExpandedFileList = memo(function ExpandedFileList({
               key={file.path}
               type="button"
               onClick={() => handleFileClick(file.path)}
-              className={`w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] transition-colors text-left ${
+              className={`w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded text-xs transition-colors text-left ${
                 isSelected
                   ? "bg-accent/10 text-accent"
                   : "text-text-tertiary hover:bg-surface-hover/30 dark:hover:bg-surface-dim/30 hover:text-text-secondary"
@@ -498,7 +498,7 @@ const ExpandedFileList = memo(function ExpandedFileList({
 
       {selectedFile && fileDiff && (
         <div className="border-t border-border-secondary/30 dark:border-surface-dim/30">
-          <div className="px-3 py-1 text-[10px] text-text-tertiary font-medium flex items-center gap-1">
+          <div className="px-3 py-1 text-xs text-text-tertiary font-medium flex items-center gap-1">
             <FileEdit className="w-2.5 h-2.5" />
             <span className="truncate">{selectedFile}</span>
           </div>
@@ -512,7 +512,7 @@ const ExpandedFileList = memo(function ExpandedFileList({
               />
             </div>
           ) : (
-            <pre className="px-3 pb-2 text-[10px] text-text-tertiary overflow-x-auto whitespace-pre-wrap font-mono max-h-48 overflow-y-auto leading-relaxed">
+            <pre className="px-3 pb-2 text-xs text-text-tertiary overflow-x-auto whitespace-pre-wrap font-mono max-h-48 overflow-y-auto leading-relaxed">
               {fileDiff.unifiedDiff}
             </pre>
           )}

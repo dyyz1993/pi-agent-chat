@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { Folder, RefreshCw, File, FolderPlus, Pencil, Trash2, Copy, Plus } from "lucide-react";
+import { FolderOpen, RefreshCw, File, FolderPlus, Pencil, Trash2, Copy, Plus } from "lucide-react";
 import { createLogger } from "../../../shared/lib/logger";
 import type { TreeNode, EditingNode } from "../../types";
 import type { DropEntry } from "../../utils/drop-handler";
@@ -185,13 +185,15 @@ export function ExplorerSidebar({
     editingNode.path === currentPath &&
     (editingNode.type === "newFile" || editingNode.type === "newDir");
 
+  // 原型 v7 的 .note 行：文件夹图标 + 项目名（全路径放 title），右边新建 / 刷新；没有大写的 EXPLORER 标签和分割线（第 4 期 K5）
+  const projectLabel = currentPath ? currentPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || currentPath : "";
   const header = (
-    <div className="px-3 py-2 text-xs font-semibold text-text-tertiary uppercase tracking-wide border-b border-border-secondary flex items-center justify-between">
-      <div className="flex items-center gap-1.5">
-        <Folder className="w-3.5 h-3.5" />
-        Explorer
-      </div>
-      <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 text-xs text-text-tertiary">
+      <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate" title={currentPath}>
+        {projectLabel || "Explorer"}
+      </span>
+      <div className="flex shrink-0 items-center gap-0.5">
         <button
           onClick={() => onStartEditing(currentPath, "newFile")}
           className="p-0.5 rounded hover:bg-surface-hover dark:hover:bg-surface-hover text-text-tertiary hover:text-text-primary dark:hover:text-text-primary transition-colors"
@@ -281,10 +283,7 @@ export function ExplorerSidebar({
   }
 
   return (
-    <div
-      data-testid="explorer-sidebar"
-      className="w-60 bg-surface-dim dark:bg-surface-code border-r border-border-secondary flex flex-col flex-shrink-0"
-    >
+    <div data-testid="explorer-sidebar" className="flex h-full min-h-0 w-full flex-col">
       {content}
     </div>
   );

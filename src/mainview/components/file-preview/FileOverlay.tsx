@@ -268,7 +268,7 @@ export function FileOverlay({
         className={toolbarBtnBase + " text-text-tertiary hover:text-text-primary hover:bg-surface-hover"}
         title={t("zoomReset")}
       >
-        <span className="tabular-nums text-[10px] font-medium">{zoomPercent}%</span>
+        <span className="tabular-nums text-xs font-medium">{zoomPercent}%</span>
       </button>
       <button
         onClick={handleZoomIn}

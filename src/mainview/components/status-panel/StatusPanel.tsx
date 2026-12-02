@@ -337,14 +337,12 @@ export function StatusPanel() {
   return (
     <>
       <div className="px-1.5 py-1.5 space-y-1">
-        <div className="flex items-center justify-between px-2 py-1">
-          <span className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider">
-            {t("status")}
-          </span>
+        {/* 第 4 期 K5：页签已经是「状态」，这里不再写一遍标题；刷新键挪到右上角 */}
+        <div className="flex items-center justify-end px-1 py-0.5">
           <button
             onClick={handleRefresh}
             disabled={refreshing || !activeSessionId}
-            className="p-1 rounded-md hover:bg-surface-hover/60 transition-colors disabled:opacity-30"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-30"
             title={t("refreshResources")}
           >
             <RotateCw
@@ -358,7 +356,7 @@ export function StatusPanel() {
             <div key={id} className="rounded-md overflow-hidden">
               <button
                 onClick={() => toggleSection(id)}
-                className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-text-secondary hover:bg-surface-hover/60 transition-colors rounded-md"
+                className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:bg-bg-tertiary"
               >
                 {collapsed ? (
                   <ChevronRight className="w-3 h-3 shrink-0" />
@@ -369,7 +367,7 @@ export function StatusPanel() {
                 <span>{label}</span>
               </button>
               {!collapsed && (
-                <div className="px-2.5 pb-2 text-[10px] text-text-tertiary">
+                <div className="px-2.5 pb-2 text-xs text-text-tertiary">
                   {id === "permission" && (
                     <div className="space-y-2 pt-0.5">
                       <div className="grid grid-cols-2 gap-1">
@@ -382,15 +380,13 @@ export function StatusPanel() {
                               onClick={() => setPermissionProfile(preset.id, activeSessionId)}
                               disabled={permissionProfileLoading || active || preset.disabled}
                               title={preset.description}
-                              className={`min-h-8 px-2 py-1.5 rounded-md text-[10px] transition-colors flex items-center justify-center gap-1 ${
+                              className={`flex min-h-8 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
                                 active
-                                  ? preset.tone === "warning"
-                                    ? "bg-status-warning/25 text-status-warning"
-                                    : "bg-status-success/20 text-status-success"
+                                  ? "border-accent bg-accent-muted font-medium text-text-primary"
                                   : preset.disabled
-                                    ? "text-text-tertiary/50 bg-surface-hover/20 cursor-not-allowed"
-                                    : "text-text-tertiary hover:text-text-secondary hover:bg-surface-hover"
-                              } ${permissionProfileLoading ? "opacity-60 cursor-wait" : ""}`}
+                                    ? "cursor-not-allowed border-border-primary text-text-tertiary/50"
+                                    : "border-border-secondary text-text-secondary hover:border-accent hover:text-text-primary"
+                              } ${permissionProfileLoading ? "cursor-wait opacity-60" : ""}`}
                             >
                               <Icon className="h-3 w-3 shrink-0" />
                               <span>{preset.label}</span>
@@ -398,7 +394,7 @@ export function StatusPanel() {
                           );
                         })}
                       </div>
-                      <div className="flex items-start gap-1.5 text-[10px] leading-4 text-text-tertiary">
+                      <div className="flex items-start gap-1.5 text-xs leading-4 text-text-tertiary">
                         {activePermissionPreset.id === "yolo" ? (
                           <Zap className="mt-0.5 h-3 w-3 shrink-0 text-status-warning" />
                         ) : (
@@ -417,7 +413,7 @@ export function StatusPanel() {
                       <button
                         type="button"
                         onClick={() => setShowPermissionAdvanced((value) => !value)}
-                        className="text-[10px] text-accent hover:text-accent-hover transition-colors"
+                        className="text-xs text-accent hover:text-accent-hover transition-colors"
                       >
                         {showPermissionAdvanced
                           ? t("permissionAdvancedHide")
@@ -465,14 +461,14 @@ export function StatusPanel() {
                                 : t("executionSandboxOff")}
                             </span>
                           </div>
-                          <div className="pt-1 text-[10px] leading-4 text-text-tertiary">
+                          <div className="pt-1 text-xs leading-4 text-text-tertiary">
                             {projectTrusted
                               ? t("permissionTrustHintProject")
                               : t("permissionTrustHintSession")}
                           </div>
                           <div className="flex items-center justify-between gap-2 rounded-md border border-border-secondary/50 bg-bg-primary/35 px-2 py-1.5">
                             <div className="min-w-0">
-                              <div className="text-[10px] font-medium text-text-secondary">
+                              <div className="text-xs font-medium text-text-secondary">
                                 {t("executionSandboxTitle")}
                               </div>
                               <div className="truncate text-[9px] text-text-tertiary">
@@ -492,7 +488,7 @@ export function StatusPanel() {
                                 )
                               }
                               disabled={executionSandboxLoading || !activeProjectTab}
-                              className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                              className={`shrink-0 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
                                 executionSandboxMode === "filesystem"
                                   ? "bg-status-success/20 text-status-success hover:bg-status-success/25"
                                   : "bg-surface-hover/60 text-text-tertiary hover:text-text-secondary"
@@ -517,7 +513,7 @@ export function StatusPanel() {
                                 )
                               }
                               disabled={projectTrustLoading}
-                              className="mt-1 inline-flex min-h-7 items-center gap-1 rounded-md border border-status-warning/35 bg-status-warning/10 px-2 py-1 text-[10px] font-medium text-status-warning hover:bg-status-warning/15 disabled:cursor-wait disabled:opacity-60"
+                              className="mt-1 inline-flex min-h-7 items-center gap-1 rounded-md border border-status-warning/35 bg-status-warning/10 px-2 py-1 text-xs font-medium text-status-warning hover:bg-status-warning/15 disabled:cursor-wait disabled:opacity-60"
                               title={activeProjectTab.path}
                             >
                               <ShieldCheck className="h-3 w-3" />
@@ -532,7 +528,7 @@ export function StatusPanel() {
                   )}
                   {id === "remote" && (
                     <div className="space-y-2 pt-0.5">
-                      <div className="flex items-start gap-1.5 text-[10px] leading-4 text-text-tertiary">
+                      <div className="flex items-start gap-1.5 text-xs leading-4 text-text-tertiary">
                         <span
                           className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
                             displayRemoteDisconnected
@@ -569,7 +565,7 @@ export function StatusPanel() {
                           </div>
                         </div>
                       </div>
-                      <div className="space-y-1 rounded-md border border-border-secondary/60 bg-surface-hover/25 p-2 text-[10px] leading-4">
+                      <div className="space-y-1 rounded-md border border-border-secondary/60 bg-surface-hover/25 p-2 text-xs leading-4">
                         {displayRemoteEnabled ? (
                           <>
                             <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2 gap-y-1">
@@ -637,7 +633,7 @@ export function StatusPanel() {
                                   data-testid="plan-finished-summary"
                                   data-count={finished.length}
                                   onClick={() => setShowFinishedTodos((v) => !v)}
-                                  className="flex items-center gap-1.5 py-0.5 px-1 rounded text-[11px] text-text-tertiary hover:bg-surface-hover/60 transition-colors w-full text-left"
+                                  className="flex items-center gap-1.5 py-0.5 px-1 rounded text-xs text-text-tertiary hover:bg-surface-hover/60 transition-colors w-full text-left"
                                 >
                                   <CheckCircle2 className="w-3 h-3 shrink-0 text-status-success" />
                                   <span>
@@ -734,7 +730,7 @@ export function StatusPanel() {
                           )}
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1 text-[10px] text-text-tertiary">
+                        <div className="flex items-center gap-1 text-xs text-text-tertiary">
                           <span className="animate-pulse">
                             {t("lspStartingServers", {
                               count: lspData.totalServers ?? lspData.startupLog.length,
@@ -912,7 +908,7 @@ export function StatusPanel() {
                                   })()}
                               </div>
                               {isExpanded && (
-                                <div className="ml-4 pl-2 border-l border-border-primary/70 space-y-1 pt-1 text-[10px]">
+                                <div className="ml-4 pl-2 border-l border-border-primary/70 space-y-1 pt-1 text-xs">
                                   <div className="text-text-tertiary break-all">
                                     <span className="text-text-tertiary">{t("pathLabel")}</span>{" "}
                                     {p.path}
@@ -1073,7 +1069,7 @@ export function StatusPanel() {
                                 </button>
                               </div>
                               {isExpanded && (
-                                <div className="ml-4 pl-2 border-l border-border-primary/70 space-y-1 pt-1 text-[10px]">
+                                <div className="ml-4 pl-2 border-l border-border-primary/70 space-y-1 pt-1 text-xs">
                                   <div className="text-text-tertiary break-all">
                                     {sk.description || t("noDescription")}
                                   </div>
@@ -1220,7 +1216,7 @@ function MCPToolsSection() {
               </button>
             </div>
             {isExpanded && (
-              <div className="ml-4 pl-2 border-l border-border-primary/70 space-y-1 pt-1 text-[10px]">
+              <div className="ml-4 pl-2 border-l border-border-primary/70 space-y-1 pt-1 text-xs">
                 {srv.error && <div className="text-status-error/80 break-all">{srv.error}</div>}
                 {srv.tools.length === 0 ? (
                   <div className="text-text-tertiary">{t("noMcpTools")}</div>
@@ -1350,9 +1346,9 @@ function LoopSection() {
   return (
     <div className="space-y-2 px-2.5 py-1.5">
       {loading ? (
-        <div className="text-[11px] text-text-tertiary">加载中...</div>
+        <div className="text-xs text-text-tertiary">加载中...</div>
       ) : !configs || configs.length === 0 ? (
-        <div className="text-[11px] text-text-tertiary">暂无定时任务</div>
+        <div className="text-xs text-text-tertiary">暂无定时任务</div>
       ) : (
         configs.map((config) => {
           const st = getStatus(config.id);
@@ -1364,7 +1360,7 @@ function LoopSection() {
                     config.enabled ? "bg-status-success animate-pulse" : "bg-text-secondary"
                   }`}
                 />
-                <span className="text-[11px] text-text-primary flex-1 truncate">{config.name}</span>
+                <span className="text-xs text-text-primary flex-1 truncate">{config.name}</span>
                 <button
                   type="button"
                   onClick={() => activeSessionId && toggleLoop(activeSessionId, config.id, !config.enabled)}
@@ -1380,25 +1376,25 @@ function LoopSection() {
                   />
                 </button>
               </div>
-              <div className="text-[11px] text-text-tertiary pl-3 font-mono">{config.cron}</div>
-              <div className="text-[11px] text-text-tertiary pl-3">
+              <div className="text-xs text-text-tertiary pl-3 font-mono">{config.cron}</div>
+              <div className="text-xs text-text-tertiary pl-3">
                 {st ? `已运行 ${st.runCount} 次` : ""} · 上次: {formatTime(st?.lastRun ?? null)}
               </div>
               {st?.lastError && (
-                <div className="text-[11px] text-status-error pl-3 truncate">⚠ {st.lastError.slice(0, 60)}</div>
+                <div className="text-xs text-status-error pl-3 truncate">⚠ {st.lastError.slice(0, 60)}</div>
               )}
               <div className="flex gap-2 pl-3">
                 <button
                   type="button"
                   onClick={() => openEditForm(config)}
-                  className="text-[11px] text-text-secondary hover:underline"
+                  className="text-xs text-text-secondary hover:underline"
                 >
                   编辑
                 </button>
                 <button
                   type="button"
                   onClick={() => activeSessionId && removeLoop(activeSessionId, config.id)}
-                  className="text-[11px] text-status-error hover:underline"
+                  className="text-xs text-status-error hover:underline"
                 >
                   删除
                 </button>
@@ -1416,14 +1412,14 @@ function LoopSection() {
             value={formName}
             onChange={(e) => setFormName(e.target.value)}
             placeholder="任务名称"
-            className="w-full px-1.5 py-0.5 text-[11px] rounded border border-border-primary bg-bg-primary text-text-primary"
+            className="w-full px-1.5 py-0.5 text-xs rounded border border-border-primary bg-bg-primary text-text-primary"
           />
           <input
             type="text"
             value={formCron}
             onChange={(e) => setFormCron(e.target.value)}
             placeholder="cron 表达式，如 */5 * * * *"
-            className="w-full px-1.5 py-0.5 text-[11px] rounded border border-border-primary bg-bg-primary text-text-primary font-mono"
+            className="w-full px-1.5 py-0.5 text-xs rounded border border-border-primary bg-bg-primary text-text-primary font-mono"
           />
           <div className="flex gap-1 flex-wrap">
             {[
@@ -1436,7 +1432,7 @@ function LoopSection() {
                 key={preset.cron}
                 type="button"
                 onClick={() => setFormCron(preset.cron)}
-                className="px-1.5 py-0.5 text-[10px] rounded bg-bg-secondary text-text-secondary hover:bg-surface-hover"
+                className="px-1.5 py-0.5 text-xs rounded bg-bg-secondary text-text-secondary hover:bg-surface-hover"
               >
                 {preset.label}
               </button>
@@ -1447,21 +1443,21 @@ function LoopSection() {
             onChange={(e) => setFormPrompt(e.target.value)}
             placeholder="cron 触发时发给 Agent 的 prompt"
             rows={3}
-            className="w-full px-1.5 py-0.5 text-[11px] rounded border border-border-primary bg-bg-primary text-text-primary resize-none"
+            className="w-full px-1.5 py-0.5 text-xs rounded border border-border-primary bg-bg-primary text-text-primary resize-none"
           />
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-secondary">投递:</span>
+            <span className="text-xs text-text-secondary">投递:</span>
             <button
               type="button"
               onClick={() => setFormDeliverAs("followUp")}
-              className={`px-1.5 py-0.5 text-[11px] rounded ${formDeliverAs === "followUp" ? "bg-accent text-white" : "border border-border-primary text-text-secondary"}`}
+              className={`px-1.5 py-0.5 text-xs rounded ${formDeliverAs === "followUp" ? "bg-accent text-white" : "border border-border-primary text-text-secondary"}`}
             >
               排队
             </button>
             <button
               type="button"
               onClick={() => setFormDeliverAs("steer")}
-              className={`px-1.5 py-0.5 text-[11px] rounded ${formDeliverAs === "steer" ? "bg-accent text-white" : "border border-border-primary text-text-secondary"}`}
+              className={`px-1.5 py-0.5 text-xs rounded ${formDeliverAs === "steer" ? "bg-accent text-white" : "border border-border-primary text-text-secondary"}`}
             >
               插话
             </button>
@@ -1473,7 +1469,7 @@ function LoopSection() {
                 setShowForm(false);
                 setEditingId(null);
               }}
-              className="px-2 py-0.5 text-[11px] rounded border border-border-primary text-text-secondary hover:bg-surface-hover"
+              className="px-2 py-0.5 text-xs rounded border border-border-primary text-text-secondary hover:bg-surface-hover"
             >
               取消
             </button>
@@ -1481,7 +1477,7 @@ function LoopSection() {
               type="button"
               onClick={handleSave}
               disabled={!formName.trim() || !formCron.trim() || !formPrompt.trim()}
-              className="px-2 py-0.5 text-[11px] rounded bg-accent text-white hover:opacity-90 disabled:opacity-50"
+              className="px-2 py-0.5 text-xs rounded bg-accent text-white hover:opacity-90 disabled:opacity-50"
             >
               {editingId ? "更新" : "添加"}
             </button>
@@ -1493,7 +1489,7 @@ function LoopSection() {
         <button
           type="button"
           onClick={openAddForm}
-          className="text-[11px] text-accent hover:underline"
+          className="text-xs text-accent hover:underline"
         >
           + 添加定时任务
         </button>
