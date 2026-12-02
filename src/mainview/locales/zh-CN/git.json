@@ -38,5 +38,12 @@
   "minutesAgo": "{{count}}分钟前",
   "hoursAgo": "{{count}}小时前",
   "daysAgo": "{{count}}天前",
-  "main": "主"
+  "main": "主",
+  "changesTitle": "改动（{{count}}）",
+  "recentCommits": "最近提交",
+  "aheadBehind": "领先 origin {{ahead}} · 落后 {{behind}}",
+  "notGitRepo": "不是一个 Git 仓库",
+  "notGitRepoHint": "初始化 Git 仓库后才能用版本控制功能。",
+  "nothingStaged": "还没有暂存的改动：点文件行尾的 + 暂存后再提交。",
+  "closeCommitInput": "收起"
 }
