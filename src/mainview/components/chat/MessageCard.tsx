@@ -145,6 +145,7 @@ export const MessageCard = memo(function MessageCard({
   mergedResultData,
   hiddenBlockIndexes,
   chrome = "full",
+  turnPart,
 }: MessageCardProps) {
   const { t } = useTranslation("chat");
   const sessionId = useSessionStore((s) => s.activeSessionId);
@@ -291,16 +292,125 @@ export const MessageCard = memo(function MessageCard({
     );
   }
 
-  let label =
-    cardLabel ??
-    (isUser
-      ? t("messageCard.you")
-      : (message.model ?? message.provider ?? t("messageCard.assistant")));
+  const isEntry = hasCustomContent && customBlock;
+  const collapseButton = (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        handleToggleCollapse();
+      }}
+      className="p-0.5 text-text-tertiary hover:text-text-primary transition-colors shrink-0"
+      title={collapseButtonLabel}
+      aria-label={collapseButtonLabel}
+    >
+      <CollapseIcon collapsed={isCollapsed} />
+    </button>
+  );
+
+  // ===== 用户消息（原型 v7 的 .msg.user：「你」头像 + 紫色气泡，没有行头 / 色条 / 时间）=====
+  if (isUser && !isEntry) {
+    return (
+      <div
+        data-msg-card-id={message.id}
+        data-chrome={chrome}
+        className={`group/msgcard relative flex w-full items-start gap-2.5 py-1 pr-2 transition-colors ${
+          isSelected ? "bg-status-error/[0.06]" : ""
+        }`}
+      >
+        {batchMode ? (
+          <div className="flex h-7 w-7 shrink-0 items-center">
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => toggleMessageSelection(message.id)}
+              onClick={(e) => e.stopPropagation()}
+              className="w-3 h-3 rounded border border-border-secondary accent-status-success shrink-0 cursor-pointer"
+            />
+          </div>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-bg-tertiary text-xs text-text-secondary"
+          >
+            {t("messageCard.you")}
+          </span>
+        )}
+        <div className="relative min-w-0 flex-1 rounded-xl bg-accent-muted px-3 py-[9px]">
+          {/* 悬停才有（手机常显）：折叠 · 回滚 / 分叉 · 时间；复制键在 MessageBubble 里（最右） */}
+          <div className="absolute -top-0.5 right-8 z-10 flex items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover/msgcard:opacity-100">
+            {collapseButton}
+            <HeaderActions message={message} isUserCard={isUser} />
+            <span className="text-xs text-text-tertiary">{timeStr}</span>
+          </div>
+          {isCollapsed ? (
+            <div className="text-xs italic leading-relaxed text-text-tertiary">
+              {getCollapsedPreview(message, t("emptyTurn"))}
+            </div>
+          ) : (
+            <MessageBubble
+              message={displayMessage}
+              mergedResultData={mergedResultData}
+              hiddenBlockIndexes={hiddenBlockIndexes}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ===== 轮里的助手卡（原型 .abody）：最终回答 = 描边气泡卡；「过程」里的步骤 = 不套气泡（工具卡自己带描边）=====
+  if (chrome === "body" && !isEntry) {
+    const isBubble = turnPart !== "step";
+    return (
+      <div
+        data-msg-card-id={message.id}
+        data-chrome="body"
+        data-turn-part={turnPart ?? undefined}
+        className={`group/msgcard relative w-full min-w-0 transition-colors ${
+          isBubble ? "rounded-xl border border-border-primary bg-bg-elevated py-1.5" : "py-0.5"
+        } ${
+          isSelected ? "bg-status-error/[0.06]" : ""
+        }`}
+      >
+        {isSelected && (
+          <div className="pointer-events-none absolute inset-0 rounded-xl bg-status-error/15 z-10" />
+        )}
+        {/* 批量模式开着时选择框还得在，不然这条消息选不中 */}
+        {batchMode && (
+          <div className="flex items-center px-2 pt-1">
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => toggleMessageSelection(message.id)}
+              onClick={(e) => e.stopPropagation()}
+              className="w-3 h-3 rounded border border-border-secondary accent-status-success shrink-0 cursor-pointer"
+            />
+          </div>
+        )}
+        {isCollapsed ? (
+          <div className="px-3 py-1 text-xs italic leading-relaxed text-text-tertiary">
+            {getCollapsedPreview(message, t("emptyTurn"))}
+          </div>
+        ) : (
+          <MessageBubble
+            message={displayMessage}
+            mergedResultData={mergedResultData}
+            hiddenBlockIndexes={hiddenBlockIndexes}
+            showMeta={false}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // ===== 其余（没有轮容器的独立卡：压缩摘要等）：保留卡头，照旧 =====
+  let label = isUser
+    ? t("messageCard.you")
+    : (message.model ?? message.provider ?? t("messageCard.assistant"));
   let IconComp;
   let labelColor: string;
   let barColor: string;
   let bgColor: string;
-  const isEntry = hasCustomContent && customBlock;
 
   if (isEntry) {
     barColor = ENTRY_DEFAULT.barColor;
@@ -324,21 +434,8 @@ export const MessageCard = memo(function MessageCard({
     bgColor = roleCfg.bgColor;
   }
 
-  const collapseAtStart = isEntry || isUser;
+  const collapseAtStart = isEntry;
   const collapseAtEnd = isAssistant;
-  const collapseButton = (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        handleToggleCollapse();
-      }}
-      className="p-0.5 text-text-tertiary dark:text-text-secondary hover:text-text-primary dark:hover:text-text-secondary transition-colors shrink-0"
-      title={collapseButtonLabel}
-      aria-label={collapseButtonLabel}
-    >
-      <CollapseIcon collapsed={isCollapsed} />
-    </button>
-  );
 
   return (
     <div
@@ -349,26 +446,8 @@ export const MessageCard = memo(function MessageCard({
       {isSelected && (
         <div className="absolute inset-0 bg-status-error/15 pointer-events-none z-10 rounded-sm" />
       )}
-      {chrome === "body" ? (
-        // 一问一答：轮容器模式下最终一条助手卡不画自己的头（一个轮一个 π，头在 TurnHeader 上）；
-        // 批量模式开着时选择框还得在，不然这条消息选不中
-        batchMode &&
-        !isEntry && (
-          <div className={`flex items-center ${CHAT_CARD_HEADER_BASE_CLASS} ${isSelected ? "border-l-status-error" : barColor}`}>
-            <input
-              type="checkbox"
-              checked={isSelected}
-              onChange={() => toggleMessageSelection(message.id)}
-              onClick={(e) => e.stopPropagation()}
-              className="w-3 h-3 rounded border border-border-secondary accent-status-success shrink-0 cursor-pointer"
-            />
-          </div>
-        )
-      ) : (
-      /* Header: checkbox + label + timestamp */
-      <div
-        className={`${CHAT_CARD_HEADER_BASE_CLASS} ${isSelected ? "border-l-status-error" : barColor}`}
-      >
+      {/* Header: checkbox + label + timestamp */}
+      <div className={`${CHAT_CARD_HEADER_BASE_CLASS} ${isSelected ? "border-l-status-error" : barColor}`}>
         {!isEntry && (
           <input
             type="checkbox"
@@ -378,25 +457,18 @@ export const MessageCard = memo(function MessageCard({
             className="w-3 h-3 rounded border border-border-secondary accent-status-success shrink-0 cursor-pointer"
           />
         )}
-
         {collapseAtStart && collapseButton}
-
         {isEntry && MEMORY_CUSTOM_TYPES.has(customBlock?.customType ?? "") ? null : (
-          <span className={`flex items-center gap-1 text-[11px] font-medium ${labelColor}`}>
+          <span className={`flex items-center gap-1 text-xs font-medium ${labelColor}`}>
             <IconComp className="w-3 h-3" />
             <span>{label}</span>
           </span>
         )}
-
         <div className="flex items-center gap-0.5 ml-auto shrink-0">
-          {isUser && !isEntry && <HeaderActions message={message} isUserCard={isUser} />}
           {collapseAtEnd && collapseButton}
-          <span className="text-[10px] text-text-tertiary dark:text-text-secondary">{timeStr}</span>
+          <span className="text-xs text-text-tertiary">{timeStr}</span>
         </div>
       </div>
-      )}
-
-      {/* Content */}
       {isCollapsed ? (
         <div
           className={`relative z-20 border-l-[3px] ${isSelected ? "border-l-status-error" : barColor} px-3 py-1 text-xs text-text-tertiary italic leading-relaxed`}

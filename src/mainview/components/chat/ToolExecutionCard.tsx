@@ -116,7 +116,7 @@ export const ToolExecutionCard = memo(function ToolExecutionCard({
       {!collapsed && (
         <>
           <div
-            className="px-3 py-1 text-[11px] text-text-secondary cursor-pointer hover:text-text-primary dark:hover:text-text-primary select-none flex items-center gap-1.5"
+            className="px-3 py-1 text-xs text-text-secondary cursor-pointer hover:text-text-primary dark:hover:text-text-primary select-none flex items-center gap-1.5"
             onClick={() => setInputOpen(!inputOpen)}
           >
             <svg
@@ -140,14 +140,14 @@ export const ToolExecutionCard = memo(function ToolExecutionCard({
           </div>
           {inputOpen && block.args && (
             <div className="px-3 pb-2 pt-0.5">
-              <pre className="text-[11px] text-status-warning/60 overflow-x-auto whitespace-pre-wrap font-mono max-h-40 overflow-y-auto leading-relaxed">
+              <pre className="text-xs text-status-warning/60 overflow-x-auto whitespace-pre-wrap font-mono max-h-40 overflow-y-auto leading-relaxed">
                 {tryFormatAsYaml(block.args)}
               </pre>
             </div>
           )}
 
           <div
-            className="px-3 py-1 text-[11px] text-text-secondary cursor-pointer hover:text-text-primary dark:hover:text-text-primary select-none flex items-center gap-1.5"
+            className="px-3 py-1 text-xs text-text-secondary cursor-pointer hover:text-text-primary dark:hover:text-text-primary select-none flex items-center gap-1.5"
             onClick={() => setOutputOpen(!outputOpen)}
           >
             <svg
@@ -161,7 +161,7 @@ export const ToolExecutionCard = memo(function ToolExecutionCard({
             </svg>
             <span>Output</span>
             {isRunning && (
-              <span className="ml-auto text-status-info/70 animate-pulse text-[10px]">
+              <span className="ml-auto text-status-info/70 animate-pulse text-xs">
                 streaming
               </span>
             )}
@@ -179,11 +179,11 @@ export const ToolExecutionCard = memo(function ToolExecutionCard({
               {uiBlock && uiBlock.status === "pending" ? (
                 <UIInteractionAnchor block={uiBlock} />
               ) : block.output ? (
-                <pre className="text-[11px] text-text-secondary overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto bg-surface-code/80 dark:bg-surface-code/30 rounded px-2 py-1.5">
+                <pre className="text-xs text-text-secondary overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto bg-surface-code/80 dark:bg-surface-code/30 rounded px-2 py-1.5">
                   {block.output}
                 </pre>
               ) : isRunning ? (
-                <div className="text-[11px] text-text-tertiary italic py-1">{t("waiting")}</div>
+                <div className="text-xs text-text-tertiary italic py-1">{t("waiting")}</div>
               ) : null}
             </div>
           )}

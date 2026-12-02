@@ -33,7 +33,7 @@ export const ThinkingCard = memo(function ThinkingCard({
     <div className="my-0.5 overflow-hidden" data-block-id={blockId}>
       {/* Header row — when collapsed, shows icon + truncated text + buttons all on one line */}
       <div
-        className={`px-3 py-1 text-[11px] flex items-center gap-2 ${!isStreaming ? "cursor-pointer hover:bg-surface-hover/30 dark:hover:bg-surface-dim/30" : ""}`}
+        className={`px-3 py-1 text-xs flex items-center gap-2 ${!isStreaming ? "cursor-pointer hover:bg-surface-hover/30 dark:hover:bg-surface-dim/30" : ""}`}
         onClick={() => !isStreaming && setIsOpen(!isOpen)}
       >
         <Brain className="w-3 h-3 text-semantic-agent/60 shrink-0" />
@@ -45,7 +45,7 @@ export const ThinkingCard = memo(function ThinkingCard({
           <span className="text-semantic-agent/50 italic">{t("thinkingPlaceholder")}</span>
         )}
         {isStreaming && (
-          <span className="text-semantic-agent/50 animate-pulse text-[10px]">...</span>
+          <span className="text-semantic-agent/50 animate-pulse text-xs">...</span>
         )}
         {!isStreaming && (
           <div
@@ -65,7 +65,7 @@ export const ThinkingCard = memo(function ThinkingCard({
       </div>
 
       {isOpen && (
-        <div className="px-3 pb-2 text-[11px] text-text-secondary whitespace-pre-wrap leading-relaxed">
+        <div className="px-3 pb-2 text-xs text-text-secondary whitespace-pre-wrap leading-relaxed">
           {thinking || (
             <span className="text-text-secondary italic">{t("thinkingPlaceholder")}</span>
           )}

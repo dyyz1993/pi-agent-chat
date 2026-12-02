@@ -39,6 +39,9 @@ describe("decideTurnRow", () => {
     expect(dFin?.hideRow).toBe(false);
     expect(dFin?.header).toEqual({ status: done, stepCount: 2, toolCount: 2, processExpanded: false });
     expect([...(dFin?.hiddenBlockIndexes ?? [])]).toEqual([0]);
+    // 第 4 期 K3d：最终回答 = 气泡卡，中间步骤 = 不套气泡
+    expect(dFin?.part).toBe("final");
+    expect(dMid?.part).toBe("step");
   });
 
   it("expanded: the header moves to the first intermediate row, the final row shows every block", () => {
@@ -74,6 +77,7 @@ describe("decideTurnRow", () => {
     const latest = g3.byMessage.get(messages[5].id)!;
     const hidden = decideTurnRow({ info: olderUser, turn: g3.turns[0], turnCount: 3, processExpanded: false, olderTurnsOpen: false, status: done });
     expect(hidden?.hideRow).toBe(true);
+    expect(hidden?.part).toBeNull();
     const shown = decideTurnRow({ info: olderAssistant, turn: g3.turns[0], turnCount: 3, processExpanded: false, olderTurnsOpen: true, status: done });
     expect(shown?.hideRow).toBe(false);
     expect(shown?.header).toEqual({ status: done, stepCount: 0, toolCount: 0, processExpanded: false });

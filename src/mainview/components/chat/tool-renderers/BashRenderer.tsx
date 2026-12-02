@@ -104,22 +104,22 @@ function OutputHighlighter({ content, isRunning }: { content: string; isRunning:
 
   // During streaming: use fast AnsiText (no prism overhead)
   if (isRunning || content.length > HIGHLIGHT_MAX_LEN) {
-    return <AnsiText content={content} className="text-[11px] leading-relaxed" />;
+    return <AnsiText content={content} className="text-xs leading-relaxed" />;
   }
 
   // After completion: try to detect and highlight structured data
   const { language, formatted } = detectOutputLanguage(content);
   if (!language) {
-    return <AnsiText content={content} className="text-[11px] leading-relaxed" />;
+    return <AnsiText content={content} className="text-xs leading-relaxed" />;
   }
 
   return (
     <Highlight theme={prismTheme} code={formatted.trimEnd()} language={language}>
       {({ tokens, getLineProps, getTokenProps }) => (
-        <pre className="text-[11px] leading-relaxed font-mono p-0 m-0">
+        <pre className="text-xs leading-relaxed font-mono p-0 m-0">
           {tokens.map((line, i) => (
             <div key={i} {...getLineProps({ line })} className="table-row">
-              <span className="table-cell text-right pr-2 select-none text-text-tertiary w-6 text-[10px]">
+              <span className="table-cell text-right pr-2 select-none text-text-tertiary w-6 text-xs">
                 {i + 1}
               </span>
               <span className="table-cell whitespace-pre">
@@ -246,21 +246,21 @@ export const BashExecutionCard = memo(function BashExecutionCard({
   let borderBg: string;
 
   if (isBackground) {
-    borderBg = "border-status-warning/30 bg-status-warning/10 dark:bg-status-warning/20";
+    borderBg = "border-status-warning/40 bg-status-warning/5";
   } else if (isTerminated) {
-    borderBg = "border-status-error/20 bg-status-error/10 dark:bg-status-error/15";
+    borderBg = "border-status-error/40 bg-status-error/5";
   } else if (isRunning) {
-    borderBg = "border-status-info/30 bg-status-info/10 dark:bg-status-info/20";
+    borderBg = "border-status-info/40 bg-status-info/5";
   } else if (isError) {
-    borderBg = "border-status-error/20 bg-status-error/10 dark:bg-status-error/15";
+    borderBg = "border-status-error/40 bg-status-error/5";
   } else {
-    borderBg = "border-border-secondary/30 bg-surface-dim";
+    borderBg = "border-border-primary bg-bg-elevated";
   }
 
   return (
     <div
       data-block-id={blockId}
-      className={`rounded-none overflow-hidden border-x-0 border-t border-b ${borderBg}`}
+      className={`rounded-lg overflow-hidden border transition-colors ${borderBg}`}
     >
       <ToolCardHeader
         toolName="bash"
@@ -301,7 +301,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
         onClick={() => setCollapsed(!collapsed)}
         time={
           isRunning ? (
-            <span className="shrink-0 flex items-center gap-1 text-[10px] text-text-tertiary/50 tabular-nums">
+            <span className="shrink-0 flex items-center gap-1 text-xs text-text-tertiary/50 tabular-nums">
               {formatDuration(elapsed)}
               {timeout != null &&
                 timeout > 0 &&
@@ -322,14 +322,14 @@ export const BashExecutionCard = memo(function BashExecutionCard({
         badge={
           isBackground ? (
             <>
-              <span className="text-status-warning text-[10px]">{t("bash.backgroundRunning")}</span>
+              <span className="text-status-warning text-xs">{t("bash.backgroundRunning")}</span>
               {bashDetails?.background && (
-                <span className="text-[10px] text-text-tertiary shrink-0">
+                <span className="text-xs text-text-tertiary shrink-0">
                   PID: {bashDetails.background.pid}
                 </span>
               )}
               {(bashDetails?.background ?? (storeStatus === "background" && bashProcess)) && (
-                <span className="text-[10px] text-text-tertiary/50 tabular-nums shrink-0">
+                <span className="text-xs text-text-tertiary/50 tabular-nums shrink-0">
                   {formatDuration(
                     bashDetails?.background?.durationMs ??
                       Date.now() - (bashProcess?.startedAt ?? Date.now()),
@@ -342,9 +342,9 @@ export const BashExecutionCard = memo(function BashExecutionCard({
             </>
           ) : isTerminated ? (
             <>
-              <span className="text-status-error text-[10px]">{t("common:cancelled")}</span>
+              <span className="text-status-error text-xs">{t("common:cancelled")}</span>
               {(bashDetails?.terminated ?? (storeStatus === "terminated" && bashProcess)) && (
-                <span className="text-[10px] text-text-tertiary/50 tabular-nums shrink-0">
+                <span className="text-xs text-text-tertiary/50 tabular-nums shrink-0">
                   {formatDuration(
                     bashDetails?.terminated?.durationMs ??
                       (bashProcess?.endedAt ?? Date.now()) - (bashProcess?.startedAt ?? Date.now()),
@@ -362,7 +362,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
                   ? bashProcess.endedAt - bashProcess.startedAt
                   : 0;
               return (
-                <span className="text-[10px] text-text-tertiary/50 tabular-nums shrink-0">
+                <span className="text-xs text-text-tertiary/50 tabular-nums shrink-0">
                   {formatDuration(durationMs)}
                   <span className="text-text-secondary"> / {formatDuration(timeout * 1000)}</span>
                 </span>
@@ -375,7 +375,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
       {collapsed ? null : (
         <>
           <details className="group">
-            <summary className="px-3 py-1 text-[11px] text-text-tertiary cursor-pointer hover:text-text-secondary select-none flex items-center gap-1.5 border-t border-border-secondary/30">
+            <summary className="px-3 py-1 text-xs text-text-tertiary cursor-pointer hover:text-text-secondary select-none flex items-center gap-1.5 border-t border-border-secondary/30">
               <svg
                 className="w-3 h-3 transition-transform group-open:rotate-90 shrink-0"
                 viewBox="0 0 12 12"
@@ -389,7 +389,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
             </summary>
             <div className="px-3 pb-2">
               {block.args ? (
-                <pre className="text-[11px] text-status-warning/70 overflow-x-auto whitespace-pre-wrap font-mono max-h-40 overflow-y-auto leading-relaxed">
+                <pre className="text-xs text-status-warning/70 overflow-x-auto whitespace-pre-wrap font-mono max-h-40 overflow-y-auto leading-relaxed">
                   {tryFormatAsYaml(block.args)}
                 </pre>
               ) : null}
@@ -401,7 +401,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
             onToggle={(e) => setOutputOpen(e.currentTarget.open)}
             className="group"
           >
-            <summary className="px-3 py-1 text-[11px] text-text-tertiary cursor-pointer hover:text-text-secondary select-none flex items-center gap-1.5 border-t border-border-secondary/30">
+            <summary className="px-3 py-1 text-xs text-text-tertiary cursor-pointer hover:text-text-secondary select-none flex items-center gap-1.5 border-t border-border-secondary/30">
               <svg
                 className="w-3 h-3 transition-transform group-open:rotate-90 shrink-0"
                 viewBox="0 0 12 12"
@@ -413,7 +413,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
               </svg>
               <span>{t("output")}</span>
               {isRunning && (
-                <span className="ml-auto text-status-info/70 animate-pulse text-[10px]">
+                <span className="ml-auto text-status-info/70 animate-pulse text-xs">
                   {t("streaming")}
                 </span>
               )}
@@ -437,7 +437,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
                       <OutputHighlighter content={liveOutput} isRunning={isRunning} />
                     </div>
                   ) : isRunning ? (
-                    <div className="text-[11px] text-text-tertiary italic py-1">{t("waiting")}</div>
+                    <div className="text-xs text-text-tertiary italic py-1">{t("waiting")}</div>
                   ) : null;
                 })()
               )}
@@ -448,7 +448,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
                     const el = outputScrollRef.current;
                     if (el) el.scrollTop = el.scrollHeight;
                   }}
-                  className="absolute bottom-1 right-3 flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-surface-hover/80 text-text-secondary hover:bg-surface-hover transition-colors shadow-sm"
+                  className="absolute bottom-1 right-3 flex items-center gap-1 px-1.5 py-0.5 rounded text-xs bg-surface-hover/80 text-text-secondary hover:bg-surface-hover transition-colors shadow-sm"
                   title={t("scroll.scrollToBottom")}
                 >
                   <ChevronDown className="w-3 h-3" />
@@ -462,7 +462,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
               {showBackground && (
                 <button
                   onClick={() => sendAction("background")}
-                  className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded border border-status-warning/40 text-[10px] text-status-warning hover:bg-status-warning/10 dark:hover:bg-status-warning/15 transition-colors"
+                  className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded border border-status-warning/40 text-xs text-status-warning hover:bg-status-warning/10 dark:hover:bg-status-warning/15 transition-colors"
                   title={t("bash.moveToBackground")}
                 >
                   <ArrowDownToLine className="w-3 h-3" />
@@ -472,7 +472,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
               {!showBackground && <div className="flex-1" />}
               <button
                 onClick={() => sendAction("kill")}
-                className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-status-error/30 text-[10px] text-status-error hover:bg-status-error/10 dark:hover:bg-status-error/10 transition-colors"
+                className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-status-error/30 text-xs text-status-error hover:bg-status-error/10 dark:hover:bg-status-error/10 transition-colors"
                 title={t("bash.cancelExecution")}
               >
                 <X className="w-3 h-3" />
@@ -488,7 +488,7 @@ export const BashExecutionCard = memo(function BashExecutionCard({
           <div className="flex-1" />
           <button
             onClick={() => setShowLogViewer(true)}
-            className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-semantic-tool/40 text-[10px] text-semantic-tool hover:bg-semantic-tool/10 dark:hover:bg-semantic-tool/15 transition-colors"
+            className="flex items-center justify-center gap-1 px-2 py-1 rounded border border-semantic-tool/40 text-xs text-semantic-tool hover:bg-semantic-tool/10 dark:hover:bg-semantic-tool/15 transition-colors"
             title={t("bash.viewOutput")}
           >
             <Eye className="w-3 h-3" />

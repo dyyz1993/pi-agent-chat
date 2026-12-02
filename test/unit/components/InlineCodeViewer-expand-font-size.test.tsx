@@ -14,13 +14,13 @@ describe("InlineCodeViewer expand font size", () => {
     useChatOverlayStore.getState().close();
   });
 
-  it("inline preview keeps the fixed 11px code font", () => {
+  it("inline preview keeps the fixed 12px code font", () => {
     const { container } = render(
       <InlineCodeViewer code={"const a = 1;\n".repeat(3)} filename="a.ts" />,
     );
     const inlinePre = container.querySelector("pre");
     expect(inlinePre).not.toBeNull();
-    expect(inlinePre?.className).toContain("text-[11px]");
+    expect(inlinePre?.className).toContain("text-xs");
   });
 
   it("expanded code inherits the overlay font size instead of a fixed class", () => {
@@ -35,8 +35,8 @@ describe("InlineCodeViewer expand font size", () => {
     const pre = expanded.container.querySelector("pre");
     expect(pre).not.toBeNull();
     // CodeExpandOverlay sets font size via inline style on a wrapper div; a
-    // fixed text-[11px] on the <pre> would override it and break zoom controls.
-    expect(pre?.className).not.toContain("text-[11px]");
+    // fixed text-xs (12px, 第 4 期 K3d 起) on the <pre> would override it and break zoom controls.
+    expect(pre?.className).not.toContain("text-xs");
     const lineNumber = expanded.container.querySelector("span.table-cell");
     expect(lineNumber?.className).toContain("text-[0.91em]");
   });

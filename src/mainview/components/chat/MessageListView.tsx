@@ -453,6 +453,8 @@ export interface TurnRowDecision {
   } | null;
   /** 这一行里整块不渲染的下标（最终一条在「过程」收起时） */
   hiddenBlockIndexes: ReadonlySet<number>;
+  /** 助手卡是哪一段（第 4 期 K3d）：final = 最终回答（气泡卡），step = 「过程」里的中间步骤；user 行为 null */
+  part: "final" | "step" | null;
 }
 
 const EMPTY_INDEX_SET: ReadonlySet<number> = new Set();
@@ -478,6 +480,7 @@ export function decideTurnRow(input: {
       hideRow: true,
       header: null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
+      part: info.role === "assistant" ? (info.isFinal ? "final" : "step") : null,
     };
   }
   if (info.role === "user") {
@@ -487,6 +490,7 @@ export function decideTurnRow(input: {
       hideRow: false,
       header: null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
+      part: null,
     };
   }
   const stepCount = turn?.stepCount ?? 0;
@@ -502,6 +506,7 @@ export function decideTurnRow(input: {
           ? { status, stepCount, toolCount, processExpanded }
           : null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
+      part: "step",
     };
   }
   const singleAssistant = (turn?.assistantMessageIds.length ?? 1) <= 1;
@@ -514,6 +519,7 @@ export function decideTurnRow(input: {
         ? { status, stepCount, toolCount, processExpanded }
         : null,
     hiddenBlockIndexes: processExpanded ? EMPTY_INDEX_SET : info.hiddenBlockIndexes,
+    part: "final",
   };
 }
 
@@ -893,14 +899,18 @@ export const MessageListView = memo(function MessageListView({
                   model={finalMsg?.model}
                 />
               )}
-              <MessageCard
-                message={item.msg}
-                cardLabel={meta?.cardLabel}
-                prevBarColor={meta?.prevBarColor}
-                mergedResultData={item.mergedResultData}
-                hiddenBlockIndexes={decision?.hiddenBlockIndexes}
-                chrome={assistantInTurn ? "body" : "full"}
-              />
+              {/* 原型 .amsg：正文在头像右边（28px 头像 + 10px 间距 = 缩进 38px）；手机上不缩 */}
+              <div className={assistantInTurn ? "sm:pl-[38px]" : undefined}>
+                <MessageCard
+                  message={item.msg}
+                  cardLabel={meta?.cardLabel}
+                  prevBarColor={meta?.prevBarColor}
+                  mergedResultData={item.mergedResultData}
+                  hiddenBlockIndexes={decision?.hiddenBlockIndexes}
+                  chrome={assistantInTurn ? "body" : "full"}
+                  turnPart={decision?.part ?? undefined}
+                />
+              </div>
             </div>
           );
         }}

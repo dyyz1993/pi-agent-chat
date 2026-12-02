@@ -24,14 +24,14 @@ function HighlightedCode({
   code: string;
   prismTheme: typeof themes.nightOwl;
   language: string;
-  /** Expand overlays drive font size via a parent style; a fixed text-[11px] here would override it. */
+  /** Expand overlays drive font size via a parent style; a fixed text-xs here would override it. */
   inheritFontSize?: boolean;
 }) {
   if (!language) {
     return (
       <pre
         className={`leading-relaxed font-mono text-text-primary whitespace-pre p-2 ${
-          inheritFontSize ? "" : "text-[11px]"
+          inheritFontSize ? "" : "text-xs"
         }`}
       >
         {code}
@@ -39,10 +39,10 @@ function HighlightedCode({
     );
   }
 
-  const preClass = `leading-relaxed font-mono p-2 m-0 ${inheritFontSize ? "" : "text-[11px]"}`;
+  const preClass = `leading-relaxed font-mono p-2 m-0 ${inheritFontSize ? "" : "text-xs"}`;
   const lineNumberClass = inheritFontSize
     ? "table-cell text-right pr-3 select-none text-text-tertiary w-8 text-[0.91em]"
-    : "table-cell text-right pr-3 select-none text-text-tertiary w-8 text-[10px]";
+    : "table-cell text-right pr-3 select-none text-text-tertiary w-8 text-xs";
 
   return (
     <Highlight theme={prismTheme} code={code} language={language}>

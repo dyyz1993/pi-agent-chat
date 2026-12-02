@@ -13,6 +13,11 @@ export interface MessageCardProps {
    * 最终一条助手卡的头在 TurnHeader 上（一个轮一个 π）。批量模式开着时选择框仍然画。
    */
   chrome?: "full" | "body";
+  /**
+   * 轮容器模式下这条助手卡是哪一段（第 4 期 K3d，照原型 v7 的 .final / .steps）：
+   * "final" = 一轮的最终回答，画成描边气泡卡；"step" = 「过程」里的中间步骤（工具卡自己带描边），不套气泡。
+   */
+  turnPart?: "final" | "step";
 }
 
 export const EMPTY_MSGS: never[] = [];

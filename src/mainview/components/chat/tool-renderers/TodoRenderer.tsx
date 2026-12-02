@@ -116,7 +116,7 @@ function TodoList({ todos }: { todos: TodoItem[] }) {
   });
 
   if (unique.length === 0) {
-    return <div className="text-[11px] text-text-tertiary italic py-1">暂无待办事项</div>;
+    return <div className="text-xs text-text-tertiary italic py-1">暂无待办事项</div>;
   }
 
   return (
@@ -137,7 +137,7 @@ function TodoList({ todos }: { todos: TodoItem[] }) {
 
           {/* Text */}
           <span
-            className={`flex-1 min-w-0 text-[11px] truncate ${
+            className={`flex-1 min-w-0 text-xs truncate ${
               todo.done ? "line-through text-text-tertiary" : "text-text-primary"
             }`}
           >
@@ -195,9 +195,9 @@ export const TodoExecRenderer = memo(function TodoExecRenderer({ block }: ToolRe
     operation || (details ? <ActionSummary details={details} /> : undefined) || block.toolName;
 
   const badge = isRunning ? (
-    <span className="shrink-0 text-[10px] text-status-info animate-pulse">执行中...</span>
+    <span className="shrink-0 text-xs text-status-info animate-pulse">执行中...</span>
   ) : details ? (
-    <span className="text-[10px]">
+    <span className="text-xs">
       <ActionSummary details={details} />
     </span>
   ) : undefined;
@@ -221,7 +221,7 @@ export const TodoExecRenderer = memo(function TodoExecRenderer({ block }: ToolRe
       {/* Content */}
       {collapsed ? null : isRunning ? (
         <div className="px-3 pb-2">
-          <div className="text-[11px] text-text-tertiary italic py-1">执行中...</div>
+          <div className="text-xs text-text-tertiary italic py-1">执行中...</div>
         </div>
       ) : (
         <div className="border-t border-border-secondary/30">
@@ -234,7 +234,7 @@ export const TodoExecRenderer = memo(function TodoExecRenderer({ block }: ToolRe
               )}
             </div>
           ) : block.output ? (
-            <div className="px-3 pb-2 text-[11px] text-text-tertiary font-mono whitespace-pre-wrap max-h-36 overflow-y-auto">
+            <div className="px-3 pb-2 text-xs text-text-tertiary font-mono whitespace-pre-wrap max-h-36 overflow-y-auto">
               {block.output}
             </div>
           ) : null}

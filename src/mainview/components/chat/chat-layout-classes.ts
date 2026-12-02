@@ -11,7 +11,10 @@ export const CHAT_CARD_HEADER_BASE_CLASS =
 export const CHAT_COMPACT_BLOCK_CLASS = "my-0";
 
 export const CHAT_COMPACT_ROW_BUTTON_BASE_CLASS =
-  "w-full px-3 py-0.5 min-h-6 flex items-center gap-1.5 text-[11px] rounded-md cursor-pointer select-none";
+  "w-full px-3 py-0.5 min-h-6 flex items-center gap-1.5 text-xs rounded-md cursor-pointer select-none";
 
-export const CARD_CONTAINER_BASE =
-  "rounded-none border-x-0 border-t border-b overflow-hidden dark:border-white/[0.04]";
+/**
+ * 工具卡外框（第 4 期 K3d 照原型 v7 的 .trow）：圆角 8、描边、浮起底色；颜色由 CardContainer 按状态给
+ * （原来是无圆角的分隔线式，底色 / 边框色写死在这里）。
+ */
+export const CARD_CONTAINER_BASE = "rounded-lg border overflow-hidden transition-colors";

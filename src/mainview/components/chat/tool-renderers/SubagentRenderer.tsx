@@ -253,7 +253,7 @@ export const SubagentExecutionCard = memo(function SubagentExecutionCard({
     <>
       {agentName && (
         <span
-          className="shrink-0 text-[10px] px-1 py-0.5 rounded font-mono"
+          className="shrink-0 text-xs px-1 py-0.5 rounded font-mono"
           style={
             agentBadgeStyle
               ? { backgroundColor: agentBadgeStyle.bg, color: agentBadgeStyle.color }
@@ -271,11 +271,11 @@ export const SubagentExecutionCard = memo(function SubagentExecutionCard({
       />
       <SessionTaskWorktreeBadge sessionId={subSessionId} />
       {shortSessionId && (
-        <span className="shrink-0 text-[10px] px-1 py-0.5 rounded font-mono text-text-tertiary bg-surface-hover/60">
+        <span className="shrink-0 text-xs px-1 py-0.5 rounded font-mono text-text-tertiary bg-surface-hover/60">
           {shortSessionId}
         </span>
       )}
-      <span className={`shrink-0 text-[10px] ${statusColorClass}`}>{statusText}</span>
+      <span className={`shrink-0 text-xs ${statusColorClass}`}>{statusText}</span>
     </>
   );
 
@@ -291,7 +291,7 @@ export const SubagentExecutionCard = memo(function SubagentExecutionCard({
       }
       time={
         durationText ? (
-          <span className="shrink-0 text-[10px] text-text-tertiary/50 tabular-nums">
+          <span className="shrink-0 text-xs text-text-tertiary/50 tabular-nums">
             {durationText}
           </span>
         ) : undefined

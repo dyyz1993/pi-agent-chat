@@ -35,7 +35,7 @@ import { SessionTaskWorktreeBadge } from "./SessionTaskWorktreeBadge";
 type ToolExecBlock = Extract<ContentBlock, { type: "toolExecution" }>;
 const EMPTY_SUBAGENT_MESSAGES: ChatMessage[] = [];
 const TOOL_MARKDOWN_CLASS =
-  "text-[11px] text-text-primary prose dark:prose-invert prose-sm max-w-none max-h-64 overflow-y-auto prose-p:my-1 prose-pre:my-1 prose-headings:my-1 prose-headings:text-text-primary dark:prose-headings:text-text-primary prose-strong:text-text-primary dark:prose-strong:text-text-primary prose-code:text-text-primary dark:prose-code:text-text-primary";
+  "text-xs text-text-primary prose dark:prose-invert prose-sm max-w-none max-h-64 overflow-y-auto prose-p:my-1 prose-pre:my-1 prose-headings:my-1 prose-headings:text-text-primary dark:prose-headings:text-text-primary prose-strong:text-text-primary dark:prose-strong:text-text-primary prose-code:text-text-primary dark:prose-code:text-text-primary";
 const BUILTIN_AGENT_COLORS: Record<string, string> = {
   build: "orange",
   explore: "blue",
@@ -233,7 +233,7 @@ function renderAgentBadge(
   const style = agentColorStyle(colorName);
   return (
     <span
-      className="shrink-0 text-[10px] px-1 py-0.5 rounded font-mono"
+      className="shrink-0 text-xs px-1 py-0.5 rounded font-mono"
       style={style ? { backgroundColor: style.bg, color: style.color } : undefined}
     >
       {agentName}
@@ -263,7 +263,7 @@ function renderBadge(
       <SessionTaskWorktreeBadge projectPath={projectPath} sessionId={sessionId} />
       {statusLabel && (
         <span
-          className={`shrink-0 text-[10px] ${
+          className={`shrink-0 text-xs ${
             isRunning
               ? "text-status-info animate-pulse"
               : sessionStatus === "streaming"
@@ -526,15 +526,15 @@ export const DelegateSendCard = memo(function DelegateSendCard({
         endedAt={block.endedAt}
         badge={
           <>
-            {badgeText && <span className={`shrink-0 text-[10px] ${badgeColor}`}>{badgeText}</span>}
+            {badgeText && <span className={`shrink-0 text-xs ${badgeColor}`}>{badgeText}</span>}
           </>
         }
         action={canJump ? <SessionJumpButton onJump={handleJump} /> : undefined}
       />
       {!collapsed && !isRunning && message && (
         <div className="px-3 pb-2 border-t border-border-secondary/20">
-          <div className="text-[10px] text-text-tertiary mb-0.5 select-none">Message</div>
-          <span className="text-[11px] text-status-info/70 italic block">
+          <div className="text-xs text-text-tertiary mb-0.5 select-none">Message</div>
+          <span className="text-xs text-status-info/70 italic block">
             {message.slice(0, 500)}
           </span>
         </div>
@@ -542,7 +542,7 @@ export const DelegateSendCard = memo(function DelegateSendCard({
       {!collapsed && !isRunning && block.output && (
         <div className="px-3 pb-2 border-t border-border-secondary/20">
           <div className="flex items-center justify-between mb-0.5">
-            <div className="text-[10px] text-text-tertiary select-none">Output</div>
+            <div className="text-xs text-text-tertiary select-none">Output</div>
             <CopyButton text={block.output} size="xs" />
           </div>
           <div className={TOOL_MARKDOWN_CLASS}>
@@ -692,7 +692,7 @@ export const DelegateSyncCard = memo(function DelegateSyncCard({
             thinkingLevel={modelInfo.thinkingLevel}
           />
           <SessionTaskWorktreeBadge sessionId={targetSessionId} />
-          <span className={`shrink-0 text-[10px] ${badgeColor}`}>{statusLabel}</span>
+          <span className={`shrink-0 text-xs ${badgeColor}`}>{statusLabel}</span>
           <CopyButton text={fullExecutionText} size="xs" />
         </>
       }
@@ -789,7 +789,7 @@ export const DelegateStatusCard = memo(function DelegateStatusCard({
         endedAt={block.endedAt}
         badge={
           <>
-            {badgeText && <span className={`shrink-0 text-[10px] ${badgeColor}`}>{badgeText}</span>}
+            {badgeText && <span className={`shrink-0 text-xs ${badgeColor}`}>{badgeText}</span>}
           </>
         }
         action={canJump ? <SessionJumpButton onJump={handleJump} /> : undefined}
@@ -797,7 +797,7 @@ export const DelegateStatusCard = memo(function DelegateStatusCard({
       {!collapsed && !isRunning && hasStatusContent && (
         <div className="px-3 pb-2 border-t border-border-secondary/20">
           {statusDetail && (
-            <div className="mt-2 mb-2 rounded-md border border-border-secondary/40 bg-bg-primary/60 px-2.5 py-2 text-[11px]">
+            <div className="mt-2 mb-2 rounded-md border border-border-secondary/40 bg-bg-primary/60 px-2.5 py-2 text-xs">
               <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 gap-y-1">
                 {statusDetail.phase && (
                   <>
@@ -831,7 +831,7 @@ export const DelegateStatusCard = memo(function DelegateStatusCard({
           {block.output && (
             <>
               <div className="flex items-center justify-between mb-0.5">
-                <div className="text-[10px] text-text-tertiary select-none">Output</div>
+                <div className="text-xs text-text-tertiary select-none">Output</div>
                 <CopyButton text={block.output} size="xs" />
               </div>
               <div className={TOOL_MARKDOWN_CLASS}>
@@ -902,7 +902,7 @@ export const DelegateStopCard = memo(function DelegateStopCard({
         endedAt={block.endedAt}
         badge={
           <>
-            {badgeText && <span className={`shrink-0 text-[10px] ${badgeColor}`}>{badgeText}</span>}
+            {badgeText && <span className={`shrink-0 text-xs ${badgeColor}`}>{badgeText}</span>}
           </>
         }
         action={canJump ? <SessionJumpButton onJump={handleJump} /> : undefined}
@@ -910,7 +910,7 @@ export const DelegateStopCard = memo(function DelegateStopCard({
       {!collapsed && !isRunning && block.output && (
         <div className="px-3 pb-2 border-t border-border-secondary/20">
           <div className="flex items-center justify-between mb-0.5">
-            <div className="text-[10px] text-text-tertiary select-none">Output</div>
+            <div className="text-xs text-text-tertiary select-none">Output</div>
             <CopyButton text={block.output} size="xs" />
           </div>
           <div className={TOOL_MARKDOWN_CLASS}>
@@ -979,7 +979,7 @@ export const DelegateRemoveCard = memo(function DelegateRemoveCard({
         endedAt={block.endedAt}
         badge={
           <>
-            {badgeText && <span className={`shrink-0 text-[10px] ${badgeColor}`}>{badgeText}</span>}
+            {badgeText && <span className={`shrink-0 text-xs ${badgeColor}`}>{badgeText}</span>}
           </>
         }
         action={canJump ? <SessionJumpButton onJump={handleJump} /> : undefined}
@@ -987,7 +987,7 @@ export const DelegateRemoveCard = memo(function DelegateRemoveCard({
       {!collapsed && !isRunning && block.output && (
         <div className="px-3 pb-2 border-t border-border-secondary/20">
           <div className="flex items-center justify-between mb-0.5">
-            <div className="text-[10px] text-text-tertiary select-none">Output</div>
+            <div className="text-xs text-text-tertiary select-none">Output</div>
             <CopyButton text={block.output} size="xs" />
           </div>
           <div className={TOOL_MARKDOWN_CLASS}>
@@ -1046,14 +1046,14 @@ export const DelegateClearCard = memo(function DelegateClearCard({
         endedAt={block.endedAt}
         badge={
           badgeText ? (
-            <span className="shrink-0 text-[10px] text-text-tertiary">{badgeText}</span>
+            <span className="shrink-0 text-xs text-text-tertiary">{badgeText}</span>
           ) : undefined
         }
       />
       {!collapsed && !isRunning && block.output && (
         <div className="px-3 pb-2 border-t border-border-secondary/20">
           <div className="flex items-center justify-between mb-0.5">
-            <div className="text-[10px] text-text-tertiary select-none">Output</div>
+            <div className="text-xs text-text-tertiary select-none">Output</div>
             <CopyButton text={block.output} size="xs" />
           </div>
           <div className={TOOL_MARKDOWN_CLASS}>
