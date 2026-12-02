@@ -48,7 +48,8 @@ describe("WorkspaceTabs", () => {
     expect(screen.getByTestId("workspace-tab-menu")).toBeTruthy();
     expect(screen.queryByTestId("workspace-tab-option-files")).toBeNull();
     expect(screen.getByTestId("workspace-tab-option-review")).toBeTruthy();
-    expect(screen.getByTestId("workspace-tab-option-bash")).toBeTruthy();
+    // 没有 Bash 面板了（第 4 期 K6）：工具调用是「过程」里的一行行
+    expect(screen.queryByTestId("workspace-tab-option-bash")).toBeNull();
     expect(screen.getByTestId("workspace-tab-option-hooks")).toBeTruthy();
   });
 
