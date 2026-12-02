@@ -60,7 +60,7 @@ export const ToolCardHeader = memo(function ToolCardHeader({
 
   return (
     <div
-      className={`px-3 py-1.5 flex items-center gap-2 text-xs transition-colors select-none overflow-hidden ${onClick ? "cursor-pointer hover:bg-surface-hover" : ""} ${className}`}
+      className={`flex min-h-8 items-center gap-2 px-2.5 py-1.5 text-xs transition-colors select-none overflow-hidden ${onClick ? "cursor-pointer hover:bg-bg-tertiary" : ""} ${className}`}
       onClick={onClick}
       role={onClick ? "button" : undefined}
       aria-expanded={onClick ? !collapsed : undefined}
@@ -99,12 +99,12 @@ export const ToolCardHeader = memo(function ToolCardHeader({
       {action && <span className="shrink-0 flex items-center">{action}</span>}
 
       {isRunning && !displayTime && !badge && (
-        <span className="shrink-0 text-[10px] text-status-info animate-pulse">...</span>
+        <span className="shrink-0 text-xs text-status-info animate-pulse">...</span>
       )}
     </div>
   );
 });
 
 function TimeLabel({ text }: { text: string }) {
-  return <span className="shrink-0 text-[10px] text-text-tertiary/50 tabular-nums">{text}</span>;
+  return <span className="shrink-0 text-xs text-text-tertiary tabular-nums">{text}</span>;
 }

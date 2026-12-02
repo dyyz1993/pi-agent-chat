@@ -113,7 +113,7 @@ export const ReadFileCard = memo(function ReadFileCard({
         endedAt={block.endedAt}
         badge={
           isRunning ? (
-            <span className="ml-auto text-[10px] text-status-info animate-pulse shrink-0">
+            <span className="ml-auto text-xs text-status-info animate-pulse shrink-0">
               {t("readFile.reading")}
             </span>
           ) : undefined
@@ -128,7 +128,7 @@ export const ReadFileCard = memo(function ReadFileCard({
               {block.output ? (
                 <InlineCodeViewer code={block.output} filename={filePath} maxHeight="144px" />
               ) : isRunning ? (
-                <div className="text-[11px] text-text-tertiary italic py-1">
+                <div className="text-xs text-text-tertiary italic py-1">
                   {t("readFile.readingProgress")}
                 </div>
               ) : null}

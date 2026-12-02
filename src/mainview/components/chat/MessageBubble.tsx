@@ -16,7 +16,6 @@ import { ContentBlockRenderer } from "./ContentBlockRenderer";
 import { MessageMetaFooter } from "./MessageMetaFooter";
 import { stripContextReferenceTags } from "./ContextReferenceCard";
 import { stripHookInterventionTags } from "./HookInterventionCard";
-import { getBlockBorderColor, getDefaultBorderColor } from "./block-border";
 import { MEMORY_HIDDEN_IN_CHAT, isLspCustomType, isLspVisibleInChat } from "./lsp-constants";
 import { MEMORY_CUSTOM_TYPES } from "./MemoryCard";
 import { isBashBackgroundProcessType } from "./bash-background-process";
@@ -227,12 +226,15 @@ export interface MessageBubbleProps {
   mergedResultData?: unknown;
   /** 整块不渲染的下标（一问一答：最终一条里折进「过程」的块） */
   hiddenBlockIndexes?: ReadonlySet<number>;
+  /** 消息底下那行 token 徽标（第 4 期 K3d：轮里的助手卡不画，token 用量在「状态」页签）；默认画 */
+  showMeta?: boolean;
 }
 
 export const MessageBubble = memo(function MessageBubble({
   message,
   mergedResultData,
   hiddenBlockIndexes,
+  showMeta = true,
 }: MessageBubbleProps) {
   const sessionId = useSessionStore((s) => s.activeSessionId);
 
@@ -329,7 +331,7 @@ export const MessageBubble = memo(function MessageBubble({
       )}
       {isUser ? (
         <div
-          className={`relative my-0.5 mr-2 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words text-text-primary bg-status-info/[0.06] dark:bg-status-info/[0.12] rounded-r-lg border-l-[3px] border-l-status-info/60 dark:border-l-status-info/80 ${styleMemo.bg} min-w-0`}
+          className={`relative whitespace-pre-wrap break-words text-[13.5px] leading-[1.55] text-text-primary ${styleMemo.bg} min-w-0`}
         >
           <div className="absolute -top-0.5 right-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10">
             <CopyButton textGetter={fullTextGetter} size="xs" />
@@ -396,7 +398,6 @@ export const MessageBubble = memo(function MessageBubble({
               );
             }
             const { block, index: i } = item;
-            const role = message.role as "user" | "assistant";
             const isEntryMsg = message.content.some((b) => b.type === "custom");
             if (block.type === "custom" && MEMORY_HIDDEN_IN_CHAT.has(block.customType)) {
               return null;
@@ -417,9 +418,14 @@ export const MessageBubble = memo(function MessageBubble({
             ) {
               return null;
             }
-            const borderColor = getBlockBorderColor(block, role);
+            // 工具卡 / 自定义卡自己带描边和底色：在气泡卡里留出边距；文字块不留（气泡自己的内边距就够）
+            const isCardBlock =
+              block.type === "toolCall" ||
+              block.type === "toolExecution" ||
+              block.type === "custom" ||
+              block.type === "uiInteraction";
             return (
-              <div key={i} className={`border-l-[3px] ${borderColor}`}>
+              <div key={i} className={isCardBlock ? "px-2 py-1" : undefined}>
                 <BlockErrorBoundary blockId={`${message.id}-${i}`}>
                   <ContentBlockRenderer
                     block={block}
@@ -435,20 +441,17 @@ export const MessageBubble = memo(function MessageBubble({
             );
           })}
           {message.isStreaming && (
-            <div
-              className={`border-l-[3px] ${getDefaultBorderColor(message.role as "user" | "assistant")}`}
-            >
-              <span className="inline-block w-1.5 h-4 bg-accent animate-pulse ml-3 align-text-bottom" />
+            <div>
+              <span className="inline-block w-1.5 h-4 bg-accent animate-pulse ml-0.5 align-text-bottom" />
             </div>
           )}
-          {message.tokenUsage &&
+          {showMeta &&
+            message.tokenUsage &&
             (() => {
               const mode = useSettingsStore.getState().chatViewMode;
               return mode !== "clean";
             })() && (
-              <div
-                className={`border-l-[3px] ${getDefaultBorderColor(message.role as "user" | "assistant")}`}
-              >
+              <div>
                 <MessageMetaFooter message={message} />
               </div>
             )}

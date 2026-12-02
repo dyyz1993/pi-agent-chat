@@ -189,7 +189,7 @@ export const WriteFileCard = memo(function WriteFileCard({
 
   const countBadge =
     lineCounts === null ? null : (
-      <span className="shrink-0 font-mono text-[11px] tabular-nums">
+      <span className="shrink-0 font-mono text-xs tabular-nums">
         {lineCounts.added > 0 && (
           <span className="text-status-success">+{lineCounts.added}</span>
         )}
@@ -226,7 +226,7 @@ export const WriteFileCard = memo(function WriteFileCard({
           isRunning ? (
             <>
               {countBadge}
-              <span className="text-[10px] text-status-success animate-pulse shrink-0">
+              <span className="text-xs text-status-success animate-pulse shrink-0">
                 {t("writeFile.writing")}
               </span>
             </>
@@ -259,17 +259,17 @@ export const WriteFileCard = memo(function WriteFileCard({
                 <div className="px-1">
                   {editArgs.edits.map((edit, i) => (
                     <div key={i} className="mb-1 last:mb-0">
-                      <div className="text-[10px] text-status-error/70 font-mono bg-status-error/5 px-2 py-1 rounded-t">
+                      <div className="text-xs text-status-error/70 font-mono bg-status-error/5 px-2 py-1 rounded-t">
                         - {edit.oldText}
                       </div>
-                      <div className="text-[10px] text-status-success/70 font-mono bg-status-success/5 px-2 py-1 rounded-b">
+                      <div className="text-xs text-status-success/70 font-mono bg-status-success/5 px-2 py-1 rounded-b">
                         + {edit.newText}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : block.output ? (
-                <pre className="text-[11px] text-text-primary overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto bg-surface-code rounded mx-1 px-2 py-1.5">
+                <pre className="text-xs text-text-primary overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto bg-surface-code rounded mx-1 px-2 py-1.5">
                   {block.output}
                 </pre>
               ) : null}
@@ -279,7 +279,7 @@ export const WriteFileCard = memo(function WriteFileCard({
               ref={scrollContainerRef}
               className="px-3 pb-2 max-h-40 overflow-y-auto bg-surface-code rounded-sm mx-2 mb-2"
             >
-              <div className="px-2 py-2 prose prose-sm prose-gray dark:prose-invert max-w-none overflow-auto prose-p:my-1 prose-pre:bg-surface-hover dark:prose-pre:bg-black/30 prose-pre:rounded prose-pre:px-2 prose-pre:py-1.5 prose-headings:text-text-primary dark:prose-headings:text-text-secondary prose-a:text-accent prose-code:text-accent dark:prose-code:text-accent/70 prose-code:before:content-[''] prose-code:after:content-[''] prose-code:bg-surface-hover dark:prose-code:bg-surface-dim/60 prose-code:px-1 prose-code:rounded prose-code:text-[11px] prose-strong:text-text-primary dark:prose-strong:text-text-secondary prose-blockquote:border-l-accent/50 prose-blockquote:text-text-secondary dark:prose-blockquote:text-text-tertiary prose-li:my-0.5 prose-ul:my-1 prose-ol:my-1">
+              <div className="px-2 py-2 prose prose-sm prose-gray dark:prose-invert max-w-none overflow-auto prose-p:my-1 prose-pre:bg-surface-hover dark:prose-pre:bg-black/30 prose-pre:rounded prose-pre:px-2 prose-pre:py-1.5 prose-headings:text-text-primary dark:prose-headings:text-text-secondary prose-a:text-accent prose-code:text-accent dark:prose-code:text-accent/70 prose-code:before:content-[''] prose-code:after:content-[''] prose-code:bg-surface-hover dark:prose-code:bg-surface-dim/60 prose-code:px-1 prose-code:rounded prose-code:text-xs prose-strong:text-text-primary dark:prose-strong:text-text-secondary prose-blockquote:border-l-accent/50 prose-blockquote:text-text-secondary dark:prose-blockquote:text-text-tertiary prose-li:my-0.5 prose-ul:my-1 prose-ol:my-1">
                 <CachedReactMarkdown>{fileContent}</CachedReactMarkdown>
               </div>
             </div>
@@ -290,11 +290,11 @@ export const WriteFileCard = memo(function WriteFileCard({
           ) : (
             <div className="px-3 pb-2">
               {block.output ? (
-                <pre className="text-[11px] text-text-primary overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto bg-surface-code rounded px-2 py-1.5">
+                <pre className="text-xs text-text-primary overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-36 overflow-y-auto bg-surface-code rounded px-2 py-1.5">
                   {block.output}
                 </pre>
               ) : isRunning ? (
-                <div className="text-[11px] text-text-tertiary italic py-1">
+                <div className="text-xs text-text-tertiary italic py-1">
                   {t("writeFile.writingProgress")}
                 </div>
               ) : null}

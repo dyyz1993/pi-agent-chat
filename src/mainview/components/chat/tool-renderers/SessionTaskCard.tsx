@@ -10,7 +10,7 @@ import {
 } from "./SessionActivitySummary";
 
 export const SESSION_TASK_MARKDOWN_CLASS =
-  "text-[11px] text-text-primary prose dark:prose-invert prose-sm max-w-none max-h-64 overflow-y-auto prose-p:my-1 prose-pre:my-1 prose-headings:my-1 prose-headings:text-text-primary dark:prose-headings:text-text-primary prose-strong:text-text-primary dark:prose-strong:text-text-primary prose-code:text-text-primary dark:prose-code:text-text-primary";
+  "text-xs text-text-primary prose dark:prose-invert prose-sm max-w-none max-h-64 overflow-y-auto prose-p:my-1 prose-pre:my-1 prose-headings:my-1 prose-headings:text-text-primary dark:prose-headings:text-text-primary prose-strong:text-text-primary dark:prose-strong:text-text-primary prose-code:text-text-primary dark:prose-code:text-text-primary";
 
 interface SessionTaskTextSection {
   label: string;
@@ -79,7 +79,7 @@ function TextSection({
     >
       <div className="flex items-center justify-between mb-1">
         <div
-          className={`text-[10px] select-none ${
+          className={`text-xs select-none ${
             isError ? "text-status-error" : "text-text-tertiary"
           }`}
         >
@@ -92,11 +92,11 @@ function TextSection({
           <CachedReactMarkdown>{section.text}</CachedReactMarkdown>
         </div>
       ) : isError ? (
-        <pre className={`text-[11px] whitespace-pre-wrap font-mono ${textColor}`}>
+        <pre className={`text-xs whitespace-pre-wrap font-mono ${textColor}`}>
           {section.text}
         </pre>
       ) : (
-        <div className={`text-[11px] whitespace-pre-wrap leading-relaxed ${textColor}`}>
+        <div className={`text-xs whitespace-pre-wrap leading-relaxed ${textColor}`}>
           {section.text}
         </div>
       )}
@@ -156,7 +156,7 @@ export const SessionTaskCard = memo(function SessionTaskCard({
       {!collapsed && (
         <div className="border-t border-border-secondary/20">
           {meta && meta.length > 0 && (
-            <div className="px-3 py-1.5 text-[10px] text-text-tertiary flex flex-wrap gap-x-2 gap-y-1 border-b border-border-secondary/20">
+            <div className="px-3 py-1.5 text-xs text-text-tertiary flex flex-wrap gap-x-2 gap-y-1 border-b border-border-secondary/20">
               {meta.map((item) => (
                 <span key={item} className="font-mono truncate max-w-full">
                   {item}
@@ -179,10 +179,10 @@ export const SessionTaskCard = memo(function SessionTaskCard({
 
           {details && (
             <details className="group">
-              <summary className="px-3 py-1.5 text-[11px] text-text-tertiary cursor-pointer hover:text-text-primary select-none">
+              <summary className="px-3 py-1.5 text-xs text-text-tertiary cursor-pointer hover:text-text-primary select-none">
                 {details.label}
               </summary>
-              <pre className="px-3 pb-2 text-[11px] text-text-secondary overflow-x-auto whitespace-pre-wrap font-mono max-h-44 overflow-y-auto">
+              <pre className="px-3 pb-2 text-xs text-text-secondary overflow-x-auto whitespace-pre-wrap font-mono max-h-44 overflow-y-auto">
                 {details.text}
               </pre>
             </details>
