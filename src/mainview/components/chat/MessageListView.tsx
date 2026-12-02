@@ -456,8 +456,10 @@ export interface TurnRowDecision {
   } | null;
   /** 这一行里整块不渲染的下标（最终一条在「过程」收起时） */
   hiddenBlockIndexes: ReadonlySet<number>;
-  /** 助手卡是哪一段（第 4 期 K3d）：final = 最终回答（气泡卡），step = 「过程」里的中间步骤；user 行为 null */
+  /** 助手卡是哪一段（第 4 期 K3d）：final = 最终回答，step = 「过程」里的中间步骤；user 行为 null */
   part: "final" | "step" | null;
+  /** 最终一条上面还要显示「还有 N 个步骤」：过程展开着、但这一轮还有 N 条中间步骤没到展开上限 */
+  hiddenSteps: number;
 }
 
 const EMPTY_INDEX_SET: ReadonlySet<number> = new Set();
@@ -472,8 +474,12 @@ export function decideTurnRow(input: {
   processExpanded: boolean;
   olderTurnsOpen: boolean;
   status: TurnStatus;
+  /** 这条如果是中间步骤，它是这一轮中间步骤里的第几条（0 起） */
+  stepIndex?: number;
+  /** 过程一次只展开这么多条中间步骤（没给 = 不限） */
+  stepLimit?: number;
 }): TurnRowDecision | null {
-  const { info, turn, turnCount, processExpanded, olderTurnsOpen, status } = input;
+  const { info, turn, turnCount, processExpanded, olderTurnsOpen, status, stepIndex, stepLimit } = input;
   if (info.role === "standalone") return null;
   const older = isOlderTurn(info, turnCount);
   if (older && !olderTurnsOpen) {
@@ -484,6 +490,7 @@ export function decideTurnRow(input: {
       header: null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
       part: info.role === "assistant" ? (info.isFinal ? "final" : "step") : null,
+      hiddenSteps: 0,
     };
   }
   if (info.role === "user") {
@@ -494,15 +501,19 @@ export function decideTurnRow(input: {
       header: null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
       part: null,
+      hiddenSteps: 0,
     };
   }
   const stepCount = turn?.stepCount ?? 0;
   const toolCount = turn?.toolCount ?? 0;
+  // 过程一次只展开一页（第 4 期 K6b）：带交互卡的步骤（待审批 / 待选择）不受上限约束，永远露着
+  const overLimit = stepIndex !== undefined && stepLimit !== undefined && stepIndex >= stepLimit;
+  const intermediateCount = Math.max(0, (turn?.assistantMessageIds.length ?? 1) - 1);
   if (info.isIntermediate) {
     return {
       turnId: info.turnId ?? "",
       role: "assistant",
-      hideRow: !processExpanded && !info.forceVisible,
+      hideRow: (!processExpanded && !info.forceVisible) || (overLimit && !info.forceVisible),
       // 「过程」展开时头部跟到第一条中间消息上面；收起时头部在最终一条上
       header:
         info.isFirstAssistant && processExpanded
@@ -510,6 +521,7 @@ export function decideTurnRow(input: {
           : null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
       part: "step",
+      hiddenSteps: 0,
     };
   }
   const singleAssistant = (turn?.assistantMessageIds.length ?? 1) <= 1;
@@ -523,6 +535,7 @@ export function decideTurnRow(input: {
         : null,
     hiddenBlockIndexes: processExpanded ? EMPTY_INDEX_SET : info.hiddenBlockIndexes,
     part: "final",
+    hiddenSteps: processExpanded && stepLimit !== undefined ? Math.max(0, intermediateCount - stepLimit) : 0,
   };
 }
 
@@ -554,6 +567,8 @@ export const MessageListView = memo(function MessageListView({
   const olderTurnsOpen = useTurnContainerStore((s) =>
     activeSessionId ? s.olderTurnsOpenBySession[activeSessionId] === true : false,
   );
+  // 每轮展开到几条（对象每次 moreSteps 都换新，memo 靠它重算）
+  const stepLimits = useTurnContainerStore((s) => s.stepLimitByKey);
   const revealRequest = useTurnContainerStore((s) => s.revealRequest);
   // 这个会话还没处理的交互请求（待审批 / 待选择）：用签名字符串选，避免每次渲染新数组。
   // 权限审批在 method 上也是 askUserQuestion，这里记成 "permission" 让状态标签能区分"待审批 / 待选择"
@@ -726,24 +741,35 @@ export const MessageListView = memo(function MessageListView({
   const decisions = useMemo(() => {
     const map = new Map<string, TurnRowDecision | null>();
     if (!turnGrouping) return map;
+    // 中间步骤的序号（每轮从 0 起）和这一轮的展开上限：过程一次只展开一页
+    const stepIndexById = new Map<string, number>();
+    const stepLimitByTurn = new Map<string, number>();
+    for (const turn of turnGrouping.turns) {
+      const intermediates = turn.assistantMessageIds.slice(0, -1);
+      intermediates.forEach((id, index) => stepIndexById.set(id, index));
+      if (activeSessionId) stepLimitByTurn.set(turn.id, useTurnContainerStore.getState().stepLimit(activeSessionId, turn.id));
+    }
     for (const item of processedMessages) {
       const info = turnGrouping.byMessage.get(item.msg.id);
+      const turnId = info?.turnId ?? "";
       map.set(
         item.msg.id,
         info
           ? decideTurnRow({
               info,
-              turn: turnById.get(info.turnId ?? "") ?? null,
+              turn: turnById.get(turnId) ?? null,
               turnCount,
-              processExpanded: expandedProcess.has(info.turnId ?? ""),
+              processExpanded: expandedProcess.has(turnId),
               olderTurnsOpen,
-              status: turnStatusById.get(info.turnId ?? "") ?? { kind: "done" },
+              status: turnStatusById.get(turnId) ?? { kind: "done" },
+              stepIndex: stepIndexById.get(item.msg.id),
+              stepLimit: stepLimitByTurn.get(turnId),
             })
           : null,
       );
     }
     return map;
-  }, [turnGrouping, processedMessages, turnById, turnCount, expandedProcess, olderTurnsOpen, turnStatusById]);
+  }, [turnGrouping, processedMessages, turnById, turnCount, expandedProcess, olderTurnsOpen, turnStatusById, stepLimits, activeSessionId]);
 
   // virtua 不渲染视口外的行：被折掉的行量出来是 0 高，"打开"之后如果它在视口外就永远不会被挂载、
   // 也就量不到真实高度。所以上一次折着、这一次放开的行用 keepMounted 强制挂一轮，量完就正常了。
@@ -903,6 +929,19 @@ export const MessageListView = memo(function MessageListView({
                   timestamp={finalMsg?.timestamp}
                   model={finalMsg?.model}
                 />
+              )}
+              {decision?.part === "final" && decision.hiddenSteps > 0 && activeSessionId && (
+                <div className="pl-[38px]">
+                  <button
+                    type="button"
+                    data-testid="turn-more-steps"
+                    onClick={() => useTurnContainerStore.getState().moreSteps(activeSessionId, decision.turnId)}
+                    className="inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-xs text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
+                  >
+                    <ChevronDown className="h-3 w-3" />
+                    {t("turn.moreSteps", { count: decision.hiddenSteps })}
+                  </button>
+                </div>
               )}
               {/* 原型 .amsg：正文在头像右边（28px 头像 + 10px 间距 = 缩进 38px），手机上也缩 */}
               <div className={assistantInTurn ? "pl-[38px]" : undefined}>

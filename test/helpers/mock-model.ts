@@ -109,6 +109,22 @@ export const MODEL_FAIL_MARKER = "MODELFAIL";
 
 /** MULTITOOL 场景收尾时模型说的最后一句（验收按它等这一轮结束） */
 export const MULTITOOL_DONE = "MULTITOOL-DONE all three tools ran.";
+/** MANYTOOLS 场景：一轮里连着跑这么多条命令（给「过程分页」的截图和验收用：一次只展开 10 条） */
+export const MANYTOOLS_COUNT = 13;
+export const MANYTOOLS_DONE = "MANYTOOLS-DONE all commands ran.";
+
+/** MANYTOOLS：最后一条用户消息之后的工具结果数 < MANYTOOLS_COUNT 就再发一条 bash，否则收尾 */
+function decideManytools(messages: Message[]): Decision {
+  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
+  const done = messages.slice(lastUser + 1).filter((m) => m.role === "tool").length;
+  if (done >= MANYTOOLS_COUNT) return { kind: "text", text: MANYTOOLS_DONE };
+  const n = done + 1;
+  return {
+    kind: "tool",
+    name: "bash",
+    args: { command: `echo step-${n}`, description: `step ${n} of ${MANYTOOLS_COUNT}` },
+  };
+}
 /** MULTITOOL 场景：README.md 被改成这样（edit 工具的 oldText → newText） */
 export const MULTITOOL_EDIT = {
   path: "README.md",
@@ -142,6 +158,7 @@ export function decide(messages: Message[], sleepCommands?: MockSleepCommands): 
     const step = decideMultitool(messages);
     if (step) return step;
   }
+  if (text.includes("MANYTOOLS")) return decideManytools(messages);
   if (last?.role === "tool") return { kind: "text", text: FINAL_TEXT };
   // 这个会话里模型已经要过这条命令（之后模型又看到同一句用户消息，比如续跑时）→ 直接收尾
   const alreadyRequested = (command: string | undefined) =>

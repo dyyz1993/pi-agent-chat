@@ -6,6 +6,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { MANYTOOLS_DONE } from "../../test/helpers/mock-model";
 import { startAcceptanceStack, type AcceptanceStack } from "./stack";
 
 const TOKEN = "acceptance-e2e-token-parity1";
@@ -108,6 +109,28 @@ test.describe("原型对照截图", () => {
     await expect(filesBody.getByText("# header project")).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, "app-3-turn-file-opens-panel.png") });
+    // 过程分页（用户 2026-12-02：不要一次性把所有工具全部展开）：13 条命令的一轮，点开只露 10 条 + 「还有 3 个」
+    const manySettled = stack.waitForAgentEvent(sessionId, "agent_settled");
+    await stack.rpcCall("agent.send", { sessionId, content: "MANYTOOLS please" });
+    await manySettled;
+    await page.getByTestId("workspace-tab-chat").click();
+    await page.reload();
+    const lastToggle = page.getByTestId("turn-process-toggle").last();
+    await expect(lastToggle).toBeVisible({ timeout: 60_000 });
+    await lastToggle.click();
+    const lastTurnId = await lastToggle.evaluate((el) => el.closest("[data-turn-id]")?.getAttribute("data-turn-id") ?? "");
+    const pagedRows = page.locator(`[data-turn-id="${lastTurnId}"] [data-testid^="tool-row-"]`);
+    await expect(pagedRows).toHaveCount(10, { timeout: 30_000 });
+    const more = page.getByTestId("turn-more-steps");
+    await expect(more).toBeVisible();
+    await expect(more).toContainText(/3/);
+    await more.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, "app-3-turn-paged.png") });
+    await more.click();
+    await expect(pagedRows).toHaveCount(13, { timeout: 30_000 });
+    await expect(page.getByTestId("turn-more-steps")).toHaveCount(0);
+
     await context.close();
   });
 });

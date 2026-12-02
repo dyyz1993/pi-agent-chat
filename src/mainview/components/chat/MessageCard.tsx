@@ -367,7 +367,8 @@ export const MessageCard = memo(function MessageCard({
         data-chrome="body"
         data-turn-part={turnPart ?? undefined}
         className={`group/msgcard relative w-full min-w-0 transition-colors ${
-          "py-1.5"
+          // 「过程」里的步骤行贴紧（用户 2026-12-02：行高不要太大）；最终回答留一点呼吸
+          turnPart === "step" ? "py-px" : "py-1.5"
         } ${
           isSelected ? "bg-status-error/[0.06]" : ""
         }`}

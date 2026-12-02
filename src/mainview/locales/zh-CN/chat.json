@@ -565,6 +565,7 @@
   "rollbackOverlay.truncated": "截断",
   "turn.process": "过程 · {{steps}} 步",
   "turn.processTools": " · 工具 ×{{tools}}",
+  "turn.moreSteps": "还有 {{count}} 个步骤 · 再展开一页",
   "turn.kindRead": "已读 {{count}}",
   "turn.kindExec": "已执行 {{count}}",
   "turn.kindEdit": "已改 {{count}}",

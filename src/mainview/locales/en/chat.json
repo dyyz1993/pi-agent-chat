@@ -565,6 +565,7 @@
   "rollbackOverlay.truncated": "truncated",
   "turn.process": "Process · {{steps}} steps",
   "turn.processTools": " · tools ×{{tools}}",
+  "turn.moreSteps": "{{count}} more steps · show the next page",
   "turn.kindRead": "read {{count}}",
   "turn.kindExec": "ran {{count}}",
   "turn.kindEdit": "edited {{count}}",
