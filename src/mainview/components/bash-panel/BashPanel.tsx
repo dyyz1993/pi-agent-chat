@@ -86,13 +86,13 @@ function BashProcessCard({
     <div className="rounded-lg bg-surface-code border border-border-secondary/30 px-3 py-2.5 space-y-1.5">
       <div className="flex items-center gap-2">
         <span
-          className="text-[11px] font-medium text-text-primary truncate font-mono flex-1"
+          className="text-xs font-medium text-text-primary truncate font-mono flex-1"
           title={p.command}
         >
           {p.command}
         </span>
       </div>
-      <div className="flex items-center gap-3 text-[9px] text-text-tertiary">
+      <div className="flex items-center gap-3 text-xs text-text-tertiary">
         <span className={statusColor}>{statusText}</span>
         {isActive ? (
           <span>
@@ -128,7 +128,7 @@ function BashProcessCard({
         {isRunning && !isBackground && elapsed > 5000 && (
           <button
             onClick={() => sendAction("background")}
-            className="flex items-center justify-center w-auto px-2 h-7 rounded border border-status-warning/40 text-[10px] text-status-warning hover:bg-status-warning/15 transition-colors shrink-0"
+            className="flex items-center justify-center w-auto px-2 h-7 rounded border border-status-warning/40 text-xs text-status-warning hover:bg-status-warning/15 transition-colors shrink-0"
             title={t("toBackground")}
           >
             <ArrowDownToLine className="w-3 h-3 mr-1" />
@@ -411,7 +411,7 @@ function LogViewer({
       <span className="text-xs text-text-secondary font-mono truncate">
         {logPath.split("/").pop()}
       </span>
-      <span className="text-[9px] text-text-tertiary shrink-0">
+      <span className="text-xs text-text-tertiary shrink-0">
         {t("lineCountShort", { count: totalLines })}
       </span>
     </div>
@@ -419,13 +419,13 @@ function LogViewer({
 
   const footer = (
     <div className="flex items-center gap-2 w-full">
-      <span className="text-[9px] text-text-tertiary shrink-0">
+      <span className="text-xs text-text-tertiary shrink-0">
         {lines.length}/{totalLines}
       </span>
 
       <button
         onClick={jumpToBottom}
-        className={`text-[9px] shrink-0 transition-colors ${
+        className={`text-xs shrink-0 transition-colors ${
           autoScroll ? "text-status-info" : "text-text-tertiary hover:text-text-secondary"
         }`}
       >
@@ -441,7 +441,7 @@ function LogViewer({
             if (e.key === "Enter") sendStdin();
           }}
           placeholder={t("stdinPlaceholder")}
-          className="flex-1 h-7 px-2 rounded bg-surface-dim border border-border-secondary text-[11px] text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-border-secondary font-mono"
+          className="flex-1 h-7 px-2 rounded bg-surface-dim border border-border-secondary text-xs text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-border-secondary font-mono"
         />
         <button
           onClick={sendStdin}
@@ -471,16 +471,16 @@ function LogViewer({
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-4 h-4 animate-spin text-text-tertiary" />
-              <span className="ml-2 text-[11px] text-text-tertiary">{t("loadingDots")}</span>
+              <span className="ml-2 text-xs text-text-tertiary">{t("loadingDots")}</span>
             </div>
           ) : lines.length === 0 ? (
-            <div className="text-[11px] text-text-tertiary italic">{t("noOutput")}</div>
+            <div className="text-xs text-text-tertiary italic">{t("noOutput")}</div>
           ) : (
             <Virtualizer ref={vlistRef} scrollRef={scrollRef}>
               {lines.map((line, index) => (
                 <pre
                   key={index}
-                  className="text-[11px] text-text-secondary font-mono whitespace-pre-wrap break-all leading-relaxed"
+                  className="text-xs text-text-secondary font-mono whitespace-pre-wrap break-all leading-relaxed"
                 >
                   {line}
                 </pre>
@@ -492,7 +492,7 @@ function LogViewer({
         {!autoScroll && !loading && lines.length > 0 && (
           <button
             onClick={jumpToBottom}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-status-info text-white text-[10px] font-medium shadow-lg hover:bg-status-info/80 transition-all z-10"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-status-info text-white text-xs font-medium shadow-lg hover:bg-status-info/80 transition-all z-10"
           >
             <ArrowDownToLine className="w-3 h-3" />
             <span>{t("scrollToBottom")}</span>
@@ -520,12 +520,12 @@ export function BashPanel() {
     <div className="px-3 py-2 space-y-2">
       <button
         onClick={() => setCollapsed(!collapsed)}
-        className="w-full flex items-center gap-1.5 text-[11px] font-medium text-text-secondary hover:text-text-primary transition-colors"
+        className="w-full flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors"
       >
         {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
         <Terminal className="w-3 h-3" />
         <span>SHELL</span>
-        <span className="ml-auto text-[9px] text-text-tertiary">{backgroundProcesses.length}</span>
+        <span className="ml-auto text-xs text-text-tertiary">{backgroundProcesses.length}</span>
       </button>
 
       {!collapsed && (

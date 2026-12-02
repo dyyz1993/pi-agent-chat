@@ -168,11 +168,16 @@ export function AutomationsPanel({ carrierSessionId }: AutomationsPanelProps) {
       className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-4"
       data-testid="automation-panel"
     >
-      <div className="flex items-center gap-2">
-        <CalendarClock className="h-4 w-4 shrink-0 text-text-tertiary" />
-        <span className="min-w-0 flex-1 text-sm text-text-secondary">
-          {rows.length > 0 ? t("automation.count", { count: rows.length }) : t("automation.hint")}
-        </span>
+      {/* 原型 .set-h / .set-sub：18px 标题 + 一行三级灰说明（第 4 期 K5；页签条的那行标题没了，这里补上） */}
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 text-lg font-semibold tracking-tight text-text-primary">
+            {t("sidebar:workspace.panel.automations")}
+          </h2>
+          <p className="m-0 text-[13px] text-text-tertiary">
+            {rows.length > 0 ? t("automation.count", { count: rows.length }) : t("automation.hint")}
+          </p>
+        </div>
         <Button
           variant="primary"
           size="sm"
@@ -241,7 +246,7 @@ export function AutomationsPanel({ carrierSessionId }: AutomationsPanelProps) {
                 onChange={(e) => setForm({ ...form, cron: e.target.value })}
                 className="min-h-9 w-44 rounded-md border border-border-secondary bg-bg-primary px-2.5 font-mono text-xs text-text-primary focus:border-border-focus focus:outline-none"
               />
-              <span className="min-w-0 flex-1 truncate text-[11px] text-text-tertiary" data-testid="automation-form-cron-desc">
+              <span className="min-w-0 flex-1 truncate text-xs text-text-tertiary" data-testid="automation-form-cron-desc">
                 {cronLabel(form.cron.trim())}
               </span>
             </div>
@@ -275,7 +280,7 @@ export function AutomationsPanel({ carrierSessionId }: AutomationsPanelProps) {
                   }`}
                 >
                   <span className="text-sm text-text-primary">{t(`automation.deliver.${mode}`)}</span>
-                  <span className="text-[11px] text-text-tertiary">{t(`automation.deliverHint.${mode}`)}</span>
+                  <span className="text-xs text-text-tertiary">{t(`automation.deliverHint.${mode}`)}</span>
                 </button>
               ))}
             </div>
@@ -304,8 +309,9 @@ export function AutomationsPanel({ carrierSessionId }: AutomationsPanelProps) {
       )}
 
       {carrierSessionId && !loading && rows.length === 0 && !form && (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border-secondary py-10 text-[13px] text-text-tertiary">
-          <CalendarClock className="h-5 w-5" />
+        // 原型 .empty-pane：图标 + 一句话，不画虚线框
+        <div className="flex flex-col items-center justify-center gap-2 py-14 text-[13px] text-text-tertiary">
+          <CalendarClock className="h-6 w-6" />
           <span>{t("automation.empty")}</span>
         </div>
       )}
@@ -360,12 +366,12 @@ export function AutomationsPanel({ carrierSessionId }: AutomationsPanelProps) {
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary" title={loop.name}>
                     {loop.name}
                   </span>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${badgeClass}`}>
                     {badgeText}
                   </span>
                 </div>
                 <div className="truncate text-xs text-text-secondary">{cronLabel(loop.cron)}</div>
-                <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-text-tertiary">
+                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-text-tertiary">
                   <span>{t("automation.runs", { count: status?.runCount ?? 0 })}</span>
                   {status?.nextRun && (
                     <span>{t("automation.nextRun", { time: formatAbsoluteTime(status.nextRun) })}</span>
@@ -376,7 +382,7 @@ export function AutomationsPanel({ carrierSessionId }: AutomationsPanelProps) {
                   <span>{t(`automation.deliver.${loop.deliverAs}`)}</span>
                 </div>
                 {status?.lastError && (
-                  <div className="mt-1 break-words text-[11px] text-status-error" data-testid={`automation-panel-error-${loop.id}`}>
+                  <div className="mt-1 break-words text-xs text-status-error" data-testid={`automation-panel-error-${loop.id}`}>
                     {status.lastError}
                   </div>
                 )}

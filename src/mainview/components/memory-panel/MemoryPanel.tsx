@@ -66,18 +66,18 @@ function FileContentPreview({ filePath }: { filePath: string }) {
 
   if (loading) {
     return (
-      <div className="px-3 py-1.5 text-[10px] text-text-tertiary flex items-center gap-1.5">
+      <div className="px-3 py-1.5 text-xs text-text-tertiary flex items-center gap-1.5">
         <div className="w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin" />
         {t("loading")}
       </div>
     );
   }
   if (!content) {
-    return <div className="px-3 py-1.5 text-[10px] text-text-tertiary">{t("cannotRead")}</div>;
+    return <div className="px-3 py-1.5 text-xs text-text-tertiary">{t("cannotRead")}</div>;
   }
   return (
     <div className="relative mx-2 mb-1.5 rounded bg-surface-code dark:bg-surface-code/80 border border-border-secondary dark:border-surface-code">
-      <pre className="p-2 text-[10px] text-text-secondary overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
+      <pre className="p-2 text-xs text-text-secondary overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
         {content.length > 2000 ? content.slice(0, 2000) + "..." : content}
       </pre>
       <button
@@ -167,7 +167,7 @@ export function MemoryPanel() {
           {all.map((f, i) => (
             <span
               key={i}
-              className="text-[9px] text-status-success/70 truncate max-w-[160px]"
+              className="text-xs text-status-success/70 truncate max-w-[160px]"
               title={f.description || f.filename}
             >
               {f.name}
@@ -181,7 +181,7 @@ export function MemoryPanel() {
       const d = data as { files?: Array<{ filename: string }> } | undefined;
       const fileList = d?.files ?? [];
       return fileList.length > 0 ? (
-        <span className="text-[9px] text-text-tertiary truncate max-w-[120px]">
+        <span className="text-xs text-text-tertiary truncate max-w-[120px]">
           {fileList.map((f) => f.filename).join(", ")}
         </span>
       ) : null;
@@ -195,14 +195,14 @@ export function MemoryPanel() {
       if (d?.selectedFiles?.length) parts.push(`${d.selectedFiles.length} files`);
       if (d?.durationMs != null) parts.push(`${d.durationMs}ms`);
       return parts.length > 0 ? (
-        <span className="text-[9px] text-text-tertiary">{parts.join(" · ")}</span>
+        <span className="text-xs text-text-tertiary">{parts.join(" · ")}</span>
       ) : null;
     }
     if (customType === "memory_irrelevant_marked") {
       const d = data as { selectedFiles?: string[] } | undefined;
       const files = d?.selectedFiles ?? [];
       return files.length > 0 ? (
-        <span className="text-[9px] text-semantic-notify/70 truncate max-w-[120px]">
+        <span className="text-xs text-semantic-notify/70 truncate max-w-[120px]">
           {files.map((f) => f.split("/").pop() ?? f).join(", ")}
         </span>
       ) : null;
@@ -291,11 +291,11 @@ export function MemoryPanel() {
                   <div key={i} className="space-y-1">
                     <div className="flex items-center gap-1.5 px-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-status-info shrink-0" />
-                      <span className="text-[10px] font-medium text-status-info/80">
+                      <span className="text-xs font-medium text-status-info/80">
                         {item.summary}
                       </span>
                       {entries.length > 0 && (
-                        <span className="text-[9px] text-text-tertiary ml-auto">
+                        <span className="text-xs text-text-tertiary ml-auto">
                           {entries.length} {entries.length > 1 ? "files" : "file"}
                         </span>
                       )}
@@ -321,18 +321,18 @@ export function MemoryPanel() {
                                     {getBadgeLabel("")}
                                   </span>
                                 )}
-                                <span className="text-[10px] font-medium text-text-primary truncate">
+                                <span className="text-xs font-medium text-text-primary truncate">
                                   {entry.name}
                                 </span>
                               </div>
                               {entry.description && (
-                                <div className="text-[9px] text-text-tertiary mt-0.5 truncate">
+                                <div className="text-xs text-text-tertiary mt-0.5 truncate">
                                   {entry.description}
                                 </div>
                               )}
                               {entry.content && (
                                 <div
-                                  className="text-[9px] text-text-secondary/70 mt-0.5 leading-tight line-clamp-3 whitespace-pre-wrap"
+                                  className="text-xs text-text-secondary/70 mt-0.5 leading-tight line-clamp-3 whitespace-pre-wrap"
                                   title={entry.content}
                                 >
                                   {entry.content.length > 150
@@ -346,7 +346,7 @@ export function MemoryPanel() {
                       </div>
                     ) : item.snippet ? (
                       <div
-                        className="pl-3 text-[9px] text-text-tertiary leading-tight whitespace-pre-wrap line-clamp-4"
+                        className="pl-3 text-xs text-text-tertiary leading-tight whitespace-pre-wrap line-clamp-4"
                         title={item.snippet}
                       >
                         {item.snippet}
@@ -380,7 +380,7 @@ export function MemoryPanel() {
                 };
                 const layerIcons: Record<string, string> = { llm: "🔍", auto: "⚡", skip: "⏭️" };
                 return (
-                  <div className="mx-1 mt-1 px-1.5 py-1 rounded bg-surface-code/60 dark:bg-surface-code/40 text-[9px] text-text-tertiary flex items-center gap-1.5 flex-wrap">
+                  <div className="mx-1 mt-1 px-1.5 py-1 rounded bg-surface-code/60 dark:bg-surface-code/40 text-xs text-text-tertiary flex items-center gap-1.5 flex-wrap">
                     <span className={layerColors[d.layer ?? ""] ?? "text-text-tertiary"}>
                       {layerIcons[d.layer ?? ""] ?? "?"} {d.layer}
                     </span>
@@ -439,10 +439,10 @@ export function MemoryPanel() {
                           {t("typeOther")}
                         </span>
                       )}
-                      <span className="text-[10px] text-text-secondary truncate flex-1">
+                      <span className="text-xs text-text-secondary truncate flex-1">
                         {f.description ?? f.filename}
                       </span>
-                      <span className="text-[9px] text-text-tertiary shrink-0">
+                      <span className="text-xs text-text-tertiary shrink-0">
                         {relativeTimeStr(f.mtimeMs)}
                       </span>
                     </button>
@@ -454,8 +454,8 @@ export function MemoryPanel() {
           ) : (
             <div className="px-2.5 pb-2 py-2 text-center">
               <FileText className="w-4 h-4 mx-auto mb-1 text-text-tertiary" />
-              <p className="text-[10px] text-text-tertiary">{t("noMemoryFiles")}</p>
-              <p className="text-[9px] text-text-tertiary mt-0.5">{t("autoExtract")}</p>
+              <p className="text-xs text-text-tertiary">{t("noMemoryFiles")}</p>
+              <p className="text-xs text-text-tertiary mt-0.5">{t("autoExtract")}</p>
             </div>
           ))}
       </div>
@@ -472,7 +472,7 @@ export function MemoryPanel() {
           {!collapsedSections.has("entrypoint") && (
             <div className="px-2.5 pb-1.5">
               <div className="relative rounded bg-surface-code dark:bg-surface-code/80 border border-border-secondary dark:border-surface-code">
-                <pre className="p-2 text-[10px] text-text-secondary overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
+                <pre className="p-2 text-xs text-text-secondary overflow-x-auto whitespace-pre-wrap max-h-40 overflow-y-auto">
                   {(entrypoint || "").length > 2000
                     ? (entrypoint || "").slice(0, 2000) + "..."
                     : entrypoint}
@@ -518,14 +518,14 @@ export function MemoryPanel() {
             {/* Exclude Keywords */}
             {(memoryStatus?.excludeKeywords?.length ?? 0) > 0 && (
               <div>
-                <div className="text-[9px] font-medium text-text-tertiary mb-0.5">
+                <div className="text-xs font-medium text-text-tertiary mb-0.5">
                   📌 {t("excludeKeywords")} ({memoryStatus?.excludeKeywords?.length ?? 0})
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {memoryStatus?.excludeKeywords?.map((kw) => (
                     <span
                       key={kw}
-                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-status-error/10 text-[9px] text-status-error group"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-status-error/10 text-xs text-status-error group"
                     >
                       {kw}
                       <button
@@ -546,14 +546,14 @@ export function MemoryPanel() {
             {/* Custom Skip Rules */}
             {(memoryStatus?.skipRules?.custom?.length ?? 0) > 0 && (
               <div>
-                <div className="text-[9px] font-medium text-text-tertiary mb-0.5">
+                <div className="text-xs font-medium text-text-tertiary mb-0.5">
                   ⏭️ {t("customSkipRules")} ({memoryStatus?.skipRules?.custom?.length ?? 0})
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {memoryStatus?.skipRules?.custom?.map((rule, i) => (
                     <span
                       key={`${rule.pattern}-${rule.mode}-${i}`}
-                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-surface-code dark:bg-surface-code/60 text-[9px] text-text-secondary group"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-surface-code dark:bg-surface-code/60 text-xs text-text-secondary group"
                     >
                       {rule.mode}: "{rule.pattern}"
                       <button
@@ -577,14 +577,14 @@ export function MemoryPanel() {
             {/* Custom Guard Rules */}
             {(memoryStatus?.guardRules?.custom?.length ?? 0) > 0 && (
               <div>
-                <div className="text-[9px] font-medium text-text-tertiary mb-0.5">
+                <div className="text-xs font-medium text-text-tertiary mb-0.5">
                   ✅ {t("customGuardRules")} ({memoryStatus?.guardRules?.custom?.length ?? 0})
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {memoryStatus?.guardRules?.custom?.map((rule, i) => (
                     <span
                       key={`${rule.pattern}-${rule.mode}-${i}`}
-                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-status-success/10 text-[9px] text-status-success group"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-status-success/10 text-xs text-status-success group"
                     >
                       {rule.mode}: "{rule.pattern}"
                       <button
@@ -609,7 +609,7 @@ export function MemoryPanel() {
             <div>
               <button
                 onClick={() => setBuiltinExpanded(!builtinExpanded)}
-                className="text-[9px] text-text-tertiary hover:text-text-secondary transition-colors w-full text-left"
+                className="text-xs text-text-tertiary hover:text-text-secondary transition-colors w-full text-left"
               >
                 ──{" "}
                 {builtinExpanded
@@ -650,7 +650,7 @@ export function MemoryPanel() {
             {(memoryStatus?.skipRules?.custom?.length ?? 0) === 0 &&
               (memoryStatus?.guardRules?.custom?.length ?? 0) === 0 &&
               (memoryStatus?.excludeKeywords?.length ?? 0) === 0 && (
-                <div className="py-2 text-center text-[10px] text-text-tertiary">
+                <div className="py-2 text-center text-xs text-text-tertiary">
                   {t("noCustomRules")}
                 </div>
               )}
@@ -683,8 +683,8 @@ export function MemoryPanel() {
                     key={i}
                     className="px-1.5 py-1 rounded hover:bg-surface-hover/30 dark:hover:bg-surface-code/30"
                   >
-                    <div className="text-[10px] text-text-primary truncate">"{q.query}"</div>
-                    <div className="flex items-center gap-1.5 mt-0.5 text-[9px] text-text-tertiary flex-wrap">
+                    <div className="text-xs text-text-primary truncate">"{q.query}"</div>
+                    <div className="flex items-center gap-1.5 mt-0.5 text-xs text-text-tertiary flex-wrap">
                       <span className={layerColors[q.skipped ? "skip" : "llm"]}>
                         {layerIcons[q.skipped ? "skip" : "llm"]} {q.skipped ? "skip" : "matched"}
                       </span>
@@ -692,7 +692,7 @@ export function MemoryPanel() {
                       <span className="ml-auto">{relativeTimeStr(q.timestamp)}</span>
                     </div>
                     {q.guard_hits?.length > 0 && (
-                      <div className="text-[9px] text-status-success mt-0.5">
+                      <div className="text-xs text-status-success mt-0.5">
                         ✅ guard:{" "}
                         {q.guard_hits
                           .map((h: string | { pattern?: string; mode?: string }) =>
@@ -702,7 +702,7 @@ export function MemoryPanel() {
                       </div>
                     )}
                     {q.skip_hits?.length > 0 && (
-                      <div className="text-[9px] text-status-warning mt-0.5">
+                      <div className="text-xs text-status-warning mt-0.5">
                         ⏭️ skip: {q.skip_hits.join(", ")}
                       </div>
                     )}
@@ -710,7 +710,7 @@ export function MemoryPanel() {
                 );
               })
             ) : (
-              <div className="py-2 text-center text-[10px] text-text-tertiary">
+              <div className="py-2 text-center text-xs text-text-tertiary">
                 {t("noSearchHistory")}
               </div>
             )}
@@ -747,9 +747,9 @@ export function MemoryPanel() {
                     <Icon
                       className={`w-3 h-3 shrink-0 ${config.color} ${config.pulse ? "animate-spin" : ""}`}
                     />
-                    <span className={`text-[10px] font-medium ${config.color}`}>{label}</span>
+                    <span className={`text-xs font-medium ${config.color}`}>{label}</span>
                     {detailEl}
-                    <span className="ml-auto text-[9px] text-text-tertiary shrink-0">
+                    <span className="ml-auto text-xs text-text-tertiary shrink-0">
                       {timeStr}
                     </span>
                   </div>
@@ -759,7 +759,7 @@ export function MemoryPanel() {
           ) : (
             <div className="px-2.5 pb-2 py-2 text-center">
               <Brain className="w-4 h-4 mx-auto mb-1 text-text-tertiary" />
-              <p className="text-[10px] text-text-tertiary">{t("noOperations")}</p>
+              <p className="text-xs text-text-tertiary">{t("noOperations")}</p>
             </div>
           ))}
       </div>

@@ -5,7 +5,7 @@
  */
 import { memo, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, FolderOpen, Terminal } from "lucide-react";
+import { CircleCheck, File, Terminal } from "lucide-react";
 import { BashPanel } from "../bash-panel/BashPanel";
 import { FileOverlay } from "../file-preview/FileOverlay";
 import { AutomationsPanel } from "../automations/AutomationsPanel";
@@ -66,15 +66,16 @@ export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: A
       className="flex h-full min-h-0 flex-col bg-bg-primary"
       data-testid={`workspace-panel-${panel}`}
     >
-      <div className="flex min-h-[42px] shrink-0 items-center gap-2 border-b border-border-primary bg-bg-secondary px-3 text-[13px]">
-        <Icon className="h-3.5 w-3.5 text-text-tertiary" />
-        <span className="min-w-0 flex-1 truncate font-medium text-text-secondary">{label}</span>
-        {isPlugin && (
-          <span className="shrink-0 rounded-full border border-border-secondary px-2 py-0.5 text-[10px] text-text-tertiary">
+      {/* 原型 v7 的面板没有自己的标题行——页签就是标题（第 4 期 K5）；只有插件面板留一行说明是哪个扩展的 */}
+      {isPlugin && (
+        <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-border-primary bg-bg-secondary px-3 text-xs text-text-tertiary">
+          <Icon className="h-3.5 w-3.5" />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span className="shrink-0 rounded-full border border-border-secondary px-2 py-0.5 text-xs">
             {t("workspace.pluginPanelBadge")}
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-hidden">
         {isPlugin ? (
           <PluginPanelFrame sessionId={activeSessionId} panelId={panel} />
@@ -121,8 +122,9 @@ function ApprovalsPanel({ activeSessionId }: { activeSessionId: string | null })
     <div className="h-full overflow-y-auto" data-testid="workspace-panel-approvals-body">
       <ProjectRuntimePendingRequests activeSessionId={activeSessionId} placement="inline" />
       {count === 0 && (
+        // 原型 .empty-pane：对勾图标 + 一句话
         <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 text-[13px] text-text-tertiary">
-          <AlertCircle className="h-5 w-5" />
+          <CircleCheck className="h-6 w-6" />
           <span>{t("workspace.emptyApprovals")}</span>
         </div>
       )}
@@ -158,13 +160,8 @@ function FilesPanel() {
   const currentPath = useExplorerStore((s) => s.currentPath);
   return (
     <div className="flex h-full min-h-0" data-testid="workspace-panel-files-body">
-      <div className="w-64 shrink-0 overflow-y-auto border-r border-border-primary">
-        <div className="flex items-center gap-1.5 px-2 pb-1 pt-2 text-[11px] text-text-tertiary">
-          <FolderOpen className="h-3 w-3 shrink-0" />
-          <span className="truncate" title={currentPath}>
-            {currentPath || t("workspace.filesHint")}
-          </span>
-        </div>
+      {/* 原型 .panelview .tree-pane：270 宽、bg-secondary、内边距 8 */}
+      <div className="w-[270px] shrink-0 overflow-y-auto border-r border-border-primary bg-bg-secondary p-2">
         <PanelContent tab="files" />
       </div>
       <div className="min-w-0 flex-1 overflow-hidden">
@@ -180,9 +177,11 @@ function FilesPanel() {
             embedded
           />
         ) : (
+          // 原型 .empty-pane：图标 + 一句话 + 等宽路径
           <div className="flex h-full flex-col items-center justify-center gap-2 text-[13px] text-text-tertiary">
+            <File className="h-5 w-5" />
             <span>{t("workspace.emptyFiles")}</span>
-            {currentPath && <span className="font-mono text-xs">{currentPath}</span>}
+            {currentPath && <span className="max-w-full truncate font-mono text-xs">{currentPath}</span>}
           </div>
         )}
       </div>

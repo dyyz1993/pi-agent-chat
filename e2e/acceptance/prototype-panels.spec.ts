@@ -1,0 +1,110 @@
+/**
+ * 原型对照截图 · 面板（第 4 期 K5）：zh-CN、1280×720 下把「＋」里能加的每个面板各截一张，
+ * 和 docs/ui/prototypes/session-first-home/index.html 的面板（evidence/shoot-prototype.mjs 的 proto-6-panel-*）并排看。
+ * 设了 PI_ACCEPTANCE_EVIDENCE_DIR 才截；隔离 server + 假模型，零 token。
+ */
+import { test, expect, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { startAcceptanceStack, type AcceptanceStack } from "./stack";
+
+const TOKEN = "acceptance-e2e-token-panels1";
+let stack: AcceptanceStack;
+
+const PANELS = ["files", "review", "bash", "git", "status", "automations", "plugins"] as const;
+
+async function shot(page: Page, name: string, selector?: string): Promise<void> {
+  const dir = process.env.PI_ACCEPTANCE_EVIDENCE_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const target = selector ? page.locator(selector).first() : page;
+  await target.screenshot({ path: path.join(dir, name) }).catch(() => {});
+}
+
+async function addPanel(page: Page, panel: string): Promise<void> {
+  await page.getByTestId("workspace-tab-add").click();
+  await page.getByTestId(`workspace-tab-option-${panel}`).click();
+  await expect(page.getByTestId(`workspace-panel-${panel}`)).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(500);
+}
+
+test.describe("原型对照截图 · 面板", () => {
+  test.beforeAll(async () => {
+    test.setTimeout(240_000);
+    stack = await startAcceptanceStack({ token: TOKEN });
+    const projectPath = path.join(stack.api.tmpDir, "panels-project");
+    mkdirSync(path.join(projectPath, "src"), { recursive: true });
+    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n");
+    writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 42;\n");
+    // Git 面板要有东西看：初始化仓库、提交一次、再改一个文件
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: projectPath, stdio: "pipe" });
+    git("init", "-q", "-b", "main");
+    git("-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com", "add", ".");
+    git("-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com", "commit", "-q", "-m", "init: panels project");
+    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n\n改过一行。\n");
+  });
+
+  test.afterAll(async () => {
+    await stack?.stop();
+  });
+
+  test("every panel (zh-CN, 1280x720)", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 1280, height: 720 } });
+    await context.addInitScript(() => {
+      try {
+        localStorage.setItem("pi-language", "zh-CN");
+      } catch {
+        /* ignore */
+      }
+    });
+    const page = await context.newPage();
+    const projectPath = path.join(stack.api.tmpDir, "panels-project");
+    const created = await stack.rpcCall<{ sessionId: string; sessionPath: string }>("session.create", { projectPath });
+    const sessionId = created.sessionId;
+    await stack.rpcCall("agent.start", { sessionId, projectPath, sessionPath: created.sessionPath });
+    await stack.rpcCall("agent.setPermissionMode", { sessionId, mode: "yolo" });
+    await stack.rpcCall("session.rename", { sessionId, sessionPath: created.sessionPath, newName: "把首页改成点一下就能聊" });
+    // 一轮带工具调用的对话：Bash 面板 / 审查面板里才有东西
+    const settled = stack.waitForAgentEvent(sessionId, "agent_settled");
+    await stack.rpcCall("agent.send", { sessionId, content: "TOOLCALL please" });
+    await settled;
+
+    await page.goto(`${stack.appUrl}/?token=${encodeURIComponent(TOKEN)}#/s/${sessionId}`);
+    await page.reload();
+    await expect(page.getByTestId("chat-input")).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+
+    for (const panel of PANELS) {
+      await addPanel(page, panel);
+      await shot(page, `app-4-panel-${panel}.png`, `[data-testid="workspace-panel-${panel}"]`);
+    }
+    // 文件面板：点一个文件，右边看内容
+    await page.getByTestId("workspace-tab-files").click();
+    const filesBody = page.getByTestId("workspace-panel-files-body");
+    await filesBody.getByText("README.md").click();
+    await expect(filesBody.getByText("panels project")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    await shot(page, "app-4-panel-files-open.png", '[data-testid="workspace-panel-files"]');
+
+    // 审批面板：权限切回询问，发危险命令 → 「待处理」
+    await stack.rpcCall("agent.setPermissionMode", { sessionId, mode: "normal" });
+    await page.getByTestId("workspace-tab-chat").click();
+    await page.getByTestId("chat-input").fill("DANGEROUS please");
+    await page.getByTestId("chat-input").press("Enter");
+    const chip = page.getByTestId("workspace-pending");
+    await expect(chip).toBeVisible({ timeout: 60_000 });
+    await chip.click();
+    await expect(page.getByTestId("workspace-panel-approvals")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(500);
+    await shot(page, "app-4-panel-approvals.png", '[data-testid="workspace-panel-approvals"]');
+
+    // 设置页
+    await page.getByTestId("settings-open-btn").click();
+    await expect(page.getByTestId("settings-panel")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    await shot(page, "app-5-settings.png");
+    await context.close();
+  });
+});

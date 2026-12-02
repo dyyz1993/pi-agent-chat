@@ -380,7 +380,7 @@ export function AgentPanel() {
               agentFilePath={currentAgentSummary?.filePath}
               color={currentAgentSummary?.color}
               fallbackIcon={Bot}
-              className="w-4 h-4 rounded-full shrink-0 text-[11px]"
+              className="w-4 h-4 rounded-full shrink-0 text-xs"
               fallbackClassName="text-[var(--color-text-secondary)]"
               title={currentAgentName}
             />
@@ -435,7 +435,7 @@ export function AgentPanel() {
             agentFilePath={agent.filePath}
             color={agent.color}
             fallbackIcon={Bot}
-            className="w-4 h-4 rounded-full shrink-0 text-[11px]"
+            className="w-4 h-4 rounded-full shrink-0 text-xs"
             fallbackClassName="text-[var(--color-text-secondary)]"
             title={agent.name}
           />
@@ -495,7 +495,7 @@ export function AgentPanel() {
             <span className="text-[var(--color-text-secondary)] min-w-[80px]">File path:</span>
             {agent.filePath ? (
               <span
-                className="text-[var(--color-text-primary)] font-mono text-[11px] truncate"
+                className="text-[var(--color-text-primary)] font-mono text-xs truncate"
                 title={agent.filePath}
               >
                 {formatFilePath(agent.filePath)}

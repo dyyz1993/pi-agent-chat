@@ -54,7 +54,7 @@ function DecisionBadge({ decision }: { decision: string }) {
   const Icon = config.icon;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 text-[9px] px-1 py-0.5 rounded font-medium ${config.cls}`}
+      className={`inline-flex items-center gap-0.5 text-xs px-1 py-0.5 rounded font-medium ${config.cls}`}
     >
       <Icon className="w-2.5 h-2.5" />
       {decision}
@@ -241,23 +241,23 @@ function EntryRow({
           ) : (
             <ChevronRight className="w-3 h-3 shrink-0 text-text-tertiary" />
           )}
-          <span className="text-[9px] px-1 py-0.5 rounded bg-surface-code dark:bg-surface-dim/60 text-text-secondary font-medium shrink-0">
+          <span className="text-xs px-1 py-0.5 rounded bg-surface-code dark:bg-surface-dim/60 text-text-secondary font-medium shrink-0">
             {EVENT_SHORT[entry.event] || entry.event}
           </span>
-          <span className="text-[11px] text-text-primary truncate flex-1 min-w-0">
+          <span className="text-xs text-text-primary truncate flex-1 min-w-0">
             {entry.toolName}
           </span>
           <DecisionBadge decision={entry.decision} />
-          <span className="text-[9px] text-text-tertiary shrink-0">
+          <span className="text-xs text-text-tertiary shrink-0">
             {formatDuration(entry.durationMs)}
           </span>
         </div>
         <div className="flex items-center gap-1.5 mt-0.5 pl-6">
-          <code className="text-[9px] text-accent/70 truncate min-w-0">
+          <code className="text-xs text-accent/70 truncate min-w-0">
             {entry.matcher}
           </code>
           <span className="text-text-secondary dark:text-text-tertiary shrink-0">|</span>
-          <span className="text-[9px] text-text-tertiary shrink-0">
+          <span className="text-xs text-text-tertiary shrink-0">
             {new Date(entry.timestamp).toLocaleTimeString()}
           </span>
         </div>
@@ -265,13 +265,13 @@ function EntryRow({
 
       {expanded && (
         <div className="px-2.5 pb-2 pt-0.5 pl-9 space-y-1">
-          {entry.reason && <div className="text-[10px] text-text-secondary">{entry.reason}</div>}
+          {entry.reason && <div className="text-xs text-text-secondary">{entry.reason}</div>}
           {entry.snippet && (
-            <div className="p-2 bg-surface-code dark:bg-surface-dim/50 rounded text-[10px] text-text-secondary leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto font-mono">
+            <div className="p-2 bg-surface-code dark:bg-surface-dim/50 rounded text-xs text-text-secondary leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto font-mono">
               {entry.snippet}
             </div>
           )}
-          <div className="flex items-center gap-2 text-[9px] text-text-tertiary">
+          <div className="flex items-center gap-2 text-xs text-text-tertiary">
             <span>{entry.hookType}</span>
             {entry.command && (
               <>
@@ -315,19 +315,19 @@ function RuleRow({
       className={`px-2.5 py-1.5 border-b border-border-secondary dark:border-surface-code/50 last:border-b-0 ${isSkipped ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-1.5 min-w-0">
-        <span className="text-[9px] px-1 py-0.5 rounded bg-surface-code dark:bg-surface-dim/60 text-text-secondary font-medium shrink-0">
+        <span className="text-xs px-1 py-0.5 rounded bg-surface-code dark:bg-surface-dim/60 text-text-secondary font-medium shrink-0">
           {EVENT_SHORT[stat.event] || stat.event}
         </span>
-        <span className="text-[11px] text-text-primary truncate flex-1 min-w-0">
+        <span className="text-xs text-text-primary truncate flex-1 min-w-0">
           {stat.matcher}
         </span>
         {isSkipped && (
-          <span className="text-[9px] px-1 py-0.5 rounded bg-status-warning/10 text-status-warning font-medium shrink-0 flex items-center gap-0.5">
+          <span className="text-xs px-1 py-0.5 rounded bg-status-warning/10 text-status-warning font-medium shrink-0 flex items-center gap-0.5">
             <SkipForward className="w-2.5 h-2.5" />
             skipped
           </span>
         )}
-        <span className={`text-[9px] px-1 py-0.5 rounded font-medium shrink-0 ${sourceCls}`}>
+        <span className={`text-xs px-1 py-0.5 rounded font-medium shrink-0 ${sourceCls}`}>
           {stat.source}
         </span>
         {onToggleSkip && (
@@ -346,9 +346,9 @@ function RuleRow({
           projectPath={projectPath}
           homePath={homePath}
           onOpen={onOpenPath}
-          className="text-[9px] min-w-0 flex-1"
+          className="text-xs min-w-0 flex-1"
         />
-        <div className="flex items-center gap-1.5 text-[9px] shrink-0">
+        <div className="flex items-center gap-1.5 text-xs shrink-0">
           {stat.allowCount > 0 && (
             <span className="text-status-success">{stat.allowCount} allow</span>
           )}
@@ -377,7 +377,7 @@ function ConfigSources({
   if (config.sources.length === 0) return null;
   return (
     <div className="border-t border-border-secondary dark:border-surface-code/50">
-      <div className="px-2.5 py-1.5 text-[10px] font-medium text-text-secondary">
+      <div className="px-2.5 py-1.5 text-xs font-medium text-text-secondary">
         Config Sources
       </div>
       {config.sources.map((src, i) => {
@@ -385,7 +385,7 @@ function ConfigSources({
         return (
           <div
             key={`${src.path}-${i}`}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-[10px]"
+            className="flex items-center gap-1.5 px-2.5 py-1 text-xs"
           >
             {src.exists ? (
               <FileText className="w-2.5 h-2.5 text-status-success shrink-0" />
@@ -398,11 +398,11 @@ function ConfigSources({
               onOpen={onOpenPath}
               className="text-text-tertiary truncate min-w-0 flex-1"
             />
-            <span className="text-[9px] px-1 py-0.5 rounded bg-surface-code dark:bg-surface-dim/60 text-text-secondary shrink-0">
+            <span className="text-xs px-1 py-0.5 rounded bg-surface-code dark:bg-surface-dim/60 text-text-secondary shrink-0">
               {src.scope}
             </span>
             {src.disabled && (
-              <span className="text-[9px] text-status-warning shrink-0">disabled</span>
+              <span className="text-xs text-status-warning shrink-0">disabled</span>
             )}
           </div>
         );
@@ -425,21 +425,21 @@ function ConfigEvents({
   if (config.events.length === 0) return null;
   return (
     <div className="border-t border-border-secondary dark:border-surface-code/50">
-      <div className="px-2.5 py-1.5 text-[10px] font-medium text-text-secondary">
+      <div className="px-2.5 py-1.5 text-xs font-medium text-text-secondary">
         Configured Events
       </div>
       {config.events.map((evt) => (
         <div key={evt.name} className="px-2.5 pb-1.5">
-          <div className="text-[10px] font-medium text-text-primary mb-0.5">{evt.name}</div>
+          <div className="text-xs font-medium text-text-primary mb-0.5">{evt.name}</div>
           {evt.groups.map((group, gi) => (
             <div key={`${group.matcher}-${gi}`} className="pl-3 space-y-0.5">
-              <div className="flex items-center gap-1 text-[9px]">
+              <div className="flex items-center gap-1 text-xs">
                 <code className="text-accent/70 truncate">{group.matcher}</code>
                 <span className="text-text-tertiary">|</span>
                 <span className="text-text-tertiary">{group.source}</span>
               </div>
               {group.hooks.map((hook, hi) => (
-                <div key={`${hook.type}-${hi}`} className="pl-3 text-[9px] text-text-tertiary">
+                <div key={`${hook.type}-${hi}`} className="pl-3 text-xs text-text-tertiary">
                   [{hook.type}]
                   {hook.command && (
                     <HookCommandCode
@@ -447,7 +447,7 @@ function ConfigEvents({
                       projectPath={projectPath}
                       homePath={homePath}
                       onOpen={onOpenPath}
-                      className="ml-1 text-[9px]"
+                      className="ml-1 text-xs"
                     />
                   )}
                   {hook.url && (
@@ -548,7 +548,7 @@ export function HooksPanel() {
         title="Hooks"
         trailing={
           <>
-            <span className="text-[9px] text-text-tertiary">{totalExecutions} executions</span>
+            <span className="text-xs text-text-tertiary">{totalExecutions} executions</span>
             {configSnapshot && (
               <button
                 onClick={() => {
@@ -579,7 +579,7 @@ export function HooksPanel() {
       <div className="flex items-center border-b border-border-secondary dark:border-surface-code shrink-0">
         <button
           onClick={() => setActiveTab("activity")}
-          className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors border-b-2 ${
+          className={`px-2.5 py-1.5 text-xs font-medium transition-colors border-b-2 ${
             activeTab === "activity"
               ? "text-accent border-accent"
               : "text-text-tertiary border-transparent hover:text-text-primary"
@@ -589,7 +589,7 @@ export function HooksPanel() {
         </button>
         <button
           onClick={() => setActiveTab("rules")}
-          className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors border-b-2 ${
+          className={`px-2.5 py-1.5 text-xs font-medium transition-colors border-b-2 ${
             activeTab === "rules"
               ? "text-accent border-accent"
               : "text-text-tertiary border-transparent hover:text-text-primary"
@@ -604,8 +604,8 @@ export function HooksPanel() {
                 value={filterEvent ?? ""}
                 onChange={(next) => setFilterEvent(next || undefined)}
                 ariaLabel="Filter hook events"
-                className="h-6 w-[7.25rem] rounded px-1.5 py-0 text-[9px] dark:bg-surface-dim/50"
-                menuClassName="text-[9px]"
+                className="h-6 w-[7.25rem] rounded px-1.5 py-0 text-xs dark:bg-surface-dim/50"
+                menuClassName="text-xs"
                 options={[
                   { value: "", label: "All events" },
                   { value: "PreToolUse", label: "PreToolUse" },
@@ -647,7 +647,7 @@ export function HooksPanel() {
             <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
               <Activity className="w-8 h-8 text-text-secondary dark:text-text-tertiary mb-3" />
               <p className="text-xs text-text-tertiary font-medium">No hook activity</p>
-              <p className="text-[10px] text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
+              <p className="text-xs text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
                 Hook executions will appear here as the agent runs tools.
               </p>
             </div>
@@ -667,7 +667,7 @@ export function HooksPanel() {
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
                 <Shield className="w-8 h-8 text-text-secondary dark:text-text-tertiary mb-3" />
                 <p className="text-xs text-text-tertiary font-medium">No rules configured</p>
-                <p className="text-[10px] text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
+                <p className="text-xs text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
                   Configure hooks in your settings files to see rule stats here.
                 </p>
               </div>
@@ -675,7 +675,7 @@ export function HooksPanel() {
               <>
                 {ruleStats.length > 0 && (
                   <div>
-                    <div className="px-2.5 py-1.5 text-[10px] font-medium text-text-secondary border-b border-border-secondary dark:border-surface-code/50">
+                    <div className="px-2.5 py-1.5 text-xs font-medium text-text-secondary border-b border-border-secondary dark:border-surface-code/50">
                       Rule Stats
                     </div>
                     {ruleStats.map((stat, i) => {

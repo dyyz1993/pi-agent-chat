@@ -23,7 +23,6 @@ import { useSessionStore } from "../../stores/use-session-store";
 import { ContextMenu, type MenuItem } from "../explorer/ContextMenu";
 import { GitCommitInput } from "./GitCommitInput";
 import { GitBranchSelector } from "./GitBranchSelector";
-import { PinButton } from "../sidebar/PinButton";
 import { formatFilePath } from "../../lib/format-path";
 import { AnchoredPopover, useCopyFeedback } from "../primitives";
 
@@ -150,12 +149,12 @@ const FileItem = memo(function FileItem({
         {formatFilePath(path)}
       </span>
       {showStats && (
-        <span className="flex items-center gap-0.5 text-[10px] font-mono shrink-0">
+        <span className="flex items-center gap-0.5 text-xs font-mono shrink-0">
           {(additions ?? 0) > 0 && <span className="text-status-success">+{additions}</span>}
           {(deletions ?? 0) > 0 && <span className="text-status-error">-{deletions}</span>}
         </span>
       )}
-      <span className={`px-1.5 rounded text-[10px] font-medium ${statusColor(status)}`}>
+      <span className={`px-1.5 rounded text-xs font-medium ${statusColor(status)}`}>
         {statusLabel(status)}
       </span>
       <button
@@ -207,7 +206,7 @@ const UntrackedItem = memo(function UntrackedItem({
     >
       <FileQuestion className="w-3 h-3 text-text-tertiary" />
       <span className="truncate flex-1">{path.split("/").pop()}</span>
-      <span className="px-1.5 rounded text-[10px] font-medium text-text-tertiary bg-text-tertiary/10">
+      <span className="px-1.5 rounded text-xs font-medium text-text-tertiary bg-text-tertiary/10">
         U
       </span>
       <button
@@ -251,7 +250,7 @@ const CommitFileItem = memo(function CommitFileItem({
       <span className="truncate flex-1" title={path}>
         {formatFilePath(path)}
       </span>
-      <span className={`px-1.5 rounded text-[10px] font-medium ${statusColor(status)}`}>
+      <span className={`px-1.5 rounded text-xs font-medium ${statusColor(status)}`}>
         {statusLabel(status)}
       </span>
     </div>
@@ -297,7 +296,7 @@ const CommitItem = memo(function CommitItem({
         )}
         <div className="flex-1 min-w-0">
           <div className="text-text-secondary truncate">{commit.message}</div>
-          <div className="text-text-tertiary text-[10px] flex items-center gap-1.5 mt-0.5">
+          <div className="text-text-tertiary text-xs flex items-center gap-1.5 mt-0.5">
             <span className="text-accent font-mono">{commit.shortHash}</span>
             <span>{commit.author}</span>
             <span>{relativeTime(commit.date)}</span>
@@ -307,7 +306,7 @@ const CommitItem = memo(function CommitItem({
       {expanded && (
         <div className="ml-1">
           {loading ? (
-            <div className="text-text-tertiary text-[10px] pl-7 py-1">Loading files...</div>
+            <div className="text-text-tertiary text-xs pl-7 py-1">Loading files...</div>
           ) : files && files.length > 0 ? (
             files.map((f) => (
               <CommitFileItem
@@ -319,7 +318,7 @@ const CommitItem = memo(function CommitItem({
               />
             ))
           ) : (
-            <div className="text-text-tertiary text-[10px] pl-7 py-1">No files</div>
+            <div className="text-text-tertiary text-xs pl-7 py-1">No files</div>
           )}
         </div>
       )}
@@ -522,26 +521,14 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
   const totalChanges = staged.length + changed.length + untracked.length;
   const selectedFilePath = currentDiff?.filePath ?? null;
 
-  const pinButton = <PinButton />;
-
   if (!isGitRepo) {
+    // 原型 v7 的 .empty-pane：图标 + 一句话（第 4 期 K5）；页签已经是标题，不再画里面那行 "Git" 和右栏的图钉
     const notGitContent = (
-      <>
-        <div className="px-2 py-1.5 text-xs text-text-tertiary flex items-center gap-1.5 border-b border-border-secondary">
-          <GitBranch className="w-3.5 h-3.5 shrink-0 text-text-tertiary" />
-          <span className="font-medium text-text-primary">Git</span>
-          <span className="ml-auto">{pinButton}</span>
-        </div>
-        <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 text-center">
-          <div className="w-10 h-10 rounded-full bg-surface-code dark:bg-surface-dim flex items-center justify-center mb-3">
-            <FileQuestion className="w-5 h-5 text-text-tertiary" />
-          </div>
-          <p className="text-xs text-text-tertiary font-medium mb-1">Not a Git repository</p>
-          <p className="text-[10px] text-text-tertiary leading-relaxed">
-            Initialize a Git repository to enable version control features.
-          </p>
-        </div>
-      </>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-[13px] text-text-tertiary">
+        <FileQuestion className="h-6 w-6" />
+        <p>Not a Git repository</p>
+        <p className="text-xs leading-relaxed">Initialize a Git repository to enable version control features.</p>
+      </div>
     );
     if (hideOuterShell) {
       return <div className="flex flex-col flex-1 overflow-hidden">{notGitContent}</div>;
@@ -559,48 +546,47 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
   const panelContent = (
     <>
       {/* Header: title + branch selector + actions in one row */}
-      <div className="px-2 py-1.5 text-xs text-text-tertiary flex items-center gap-1.5 border-b border-border-secondary">
-        <GitBranch className="w-3.5 h-3.5 shrink-0 text-text-tertiary" />
+      <div className="flex min-h-10 items-center gap-2 border-b border-border-primary bg-bg-secondary px-3 text-[13px] text-text-secondary">
+        <GitBranch className="h-3.5 w-3.5 shrink-0 text-text-tertiary" />
         <button
           ref={branchBtnRef}
-          className="flex items-center gap-1 hover:text-text-primary dark:hover:text-white transition-colors"
+          className="flex min-w-0 items-center gap-1.5 rounded-md transition-colors hover:text-text-primary"
           onClick={() => setShowBranches(!showBranches)}
         >
-          <span className="font-medium text-text-primary">{branch}</span>
-          {ahead > 0 && <span className="text-status-success">↑{ahead}</span>}
-          {behind > 0 && <span className="text-semantic-notify">↓{behind}</span>}
-          <BranchChevron className="w-3 h-3 text-text-tertiary" />
+          <span className="truncate font-semibold text-text-primary">{branch}</span>
+          {ahead > 0 && <span className="shrink-0 text-xs text-status-success">↑{ahead}</span>}
+          {behind > 0 && <span className="shrink-0 text-xs text-semantic-notify">↓{behind}</span>}
+          <BranchChevron className="h-3 w-3 shrink-0 text-text-tertiary" />
         </button>
 
-        <span className="ml-auto flex items-center gap-1">
+        <span className="ml-auto flex items-center gap-0.5">
           {totalChanges > 0 && (
-            <span className="bg-accent text-white px-1.5 py-0.5 rounded-full text-[10px] leading-none">
+            <span className="mr-1 rounded-full bg-accent-muted px-2 py-0.5 text-xs leading-none text-accent-text">
               {totalChanges}
             </span>
           )}
-          {pinButton}
           <button
             onClick={handlePull}
-            className="text-text-tertiary hover:text-text-primary dark:hover:text-white"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-50"
             disabled={loadingAction === "pull"}
             title="Pull"
           >
-            <Download className="w-3 h-3" />
+            <Download className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={handlePush}
-            className="text-text-tertiary hover:text-text-primary dark:hover:text-white"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary disabled:opacity-50"
             disabled={loadingAction === "push"}
             title="Push"
           >
-            <Upload className="w-3 h-3" />
+            <Upload className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={refresh}
-            className="text-text-tertiary hover:text-text-primary dark:hover:text-white"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
             title="Refresh"
           >
-            <RefreshCw className="w-3 h-3" />
+            <RefreshCw className="h-3.5 w-3.5" />
           </button>
         </span>
       </div>
@@ -612,7 +598,7 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
         {/* Staged */}
         {staged.length > 0 && (
           <div className="mt-1">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold flex items-center flex-wrap gap-x-2">
+            <div className="flex flex-wrap items-center gap-x-2 px-2 py-1.5 text-xs text-text-tertiary">
               <span>Staged Changes ({staged.length})</span>
               {formatChangeSummary(staged) && (
                 <span className="text-text-tertiary font-normal normal-case tracking-normal">
@@ -647,7 +633,7 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
         {/* Changed */}
         {changed.length > 0 && (
           <div className="mt-2">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold flex items-center flex-wrap gap-x-2">
+            <div className="flex flex-wrap items-center gap-x-2 px-2 py-1.5 text-xs text-text-tertiary">
               <span>Changes ({changed.length})</span>
               {formatChangeSummary(changed) && (
                 <span className="text-text-tertiary font-normal normal-case tracking-normal">
@@ -681,7 +667,7 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
         {/* Untracked */}
         {untracked.length > 0 && (
           <div className="mt-2">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold">
+            <div className="px-2 py-1.5 text-xs text-text-tertiary">
               Untracked ({untracked.length})
             </div>
             {untracked.map((f) => (
@@ -702,9 +688,9 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
         )}
 
         {/* Commit History */}
-        <div className="mt-2 border-t border-border-secondary pt-1">
+        <div className="mt-2 border-t border-border-primary pt-1">
           <button
-            className="w-full px-2 py-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold flex items-center gap-1 hover:text-text-secondary dark:hover:text-text-secondary transition-colors"
+            className="flex w-full items-center gap-1 px-2 py-1.5 text-xs text-text-tertiary transition-colors hover:text-text-secondary"
             onClick={toggleCommits}
           >
             {commitsExpanded ? (
@@ -762,7 +748,7 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
           className="fixed z-popover min-w-[200px] bg-bg-elevated dark:bg-surface-dim border border-border-secondary rounded-md shadow-xl py-1"
           style={{ top: 80, left: 48 }}
         >
-          <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold">
+          <div className="px-3 py-1 text-xs uppercase tracking-wide text-text-tertiary font-semibold">
             Worktrees
           </div>
           {worktrees.map((wt) => (
@@ -775,13 +761,13 @@ export function GitPanel({ hideOuterShell }: GitPanelProps) {
               <FolderTree className="w-3 h-3 shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="truncate">{wt.branch}</div>
-                <div className="text-text-tertiary text-[10px] truncate">{wt.path}</div>
+                <div className="text-text-tertiary text-xs truncate">{wt.path}</div>
               </div>
-              {wt.isMain && <span className="text-text-tertiary text-[10px]">main</span>}
+              {wt.isMain && <span className="text-text-tertiary text-xs">main</span>}
             </div>
           ))}
           <button
-            className="w-full text-left px-3 py-1 text-[10px] text-text-tertiary hover:text-text-secondary dark:hover:text-text-secondary border-t border-border-secondary mt-1 pt-1"
+            className="w-full text-left px-3 py-1 text-xs text-text-tertiary hover:text-text-secondary dark:hover:text-text-secondary border-t border-border-secondary mt-1 pt-1"
             onClick={() => setShowWorktrees(false)}
           >
             Close

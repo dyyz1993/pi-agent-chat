@@ -66,7 +66,7 @@ export function GitBranchSelector({ onClose }: GitBranchSelectorProps) {
         <>
           {localBranches.length > 0 && (
             <>
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold">
+              <div className="px-3 py-1 text-xs uppercase tracking-wide text-text-tertiary font-semibold">
                 Local
               </div>
               {localBranches.map(renderBranch)}
@@ -74,7 +74,7 @@ export function GitBranchSelector({ onClose }: GitBranchSelectorProps) {
           )}
           {remoteBranches.length > 0 && (
             <>
-              <div className="px-3 py-1 mt-1 text-[10px] uppercase tracking-wide text-text-tertiary font-semibold border-t border-border-secondary pt-1">
+              <div className="px-3 py-1 mt-1 text-xs uppercase tracking-wide text-text-tertiary font-semibold border-t border-border-secondary pt-1">
                 Remote
               </div>
               {remoteBranches.map(renderBranch)}

@@ -104,30 +104,30 @@ function RuleCard({
           ) : (
             <Clock className="w-2.5 h-2.5 text-text-tertiary shrink-0" />
           )}
-          <span className="text-[11px] text-text-primary truncate flex-1 min-w-0">
+          <span className="text-xs text-text-primary truncate flex-1 min-w-0">
             {rule.title}
           </span>
-          <span className={`text-[9px] px-1 py-0.5 rounded shrink-0 ${sev.cls}`}>{t(sev.key)}</span>
+          <span className={`text-xs px-1 py-0.5 rounded shrink-0 ${sev.cls}`}>{t(sev.key)}</span>
         </div>
         <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-1.5 gap-y-0 mt-0.5">
-          <span className="text-[9px] text-text-tertiary dark:text-text-secondary truncate col-start-1">
+          <span className="text-xs text-text-tertiary dark:text-text-secondary truncate col-start-1">
             {rule.name}
           </span>
-          <span className="text-[9px] text-text-secondary dark:text-text-tertiary col-start-2">
+          <span className="text-xs text-text-secondary dark:text-text-tertiary col-start-2">
             |
           </span>
-          <span className="text-[9px] text-text-tertiary dark:text-text-secondary truncate col-start-3 min-w-0">
+          <span className="text-xs text-text-tertiary dark:text-text-secondary truncate col-start-3 min-w-0">
             {t(SCOPE_KEYS[rule.scope] || rule.scope)}
             {!rule.isUnconditional && rule.globs.length > 0 && (
               <>
                 <span className="text-text-secondary dark:text-text-tertiary mx-1">·</span>
-                <code className="text-[9px] text-accent/70 truncate">
+                <code className="text-xs text-accent/70 truncate">
                   {rule.globs.join(", ")}
                 </code>
               </>
             )}
             {rule.isUnconditional && (
-              <span className="text-[9px] text-status-success/70 ml-1">{t("alwaysActive")}</span>
+              <span className="text-xs text-status-success/70 ml-1">{t("alwaysActive")}</span>
             )}
           </span>
         </div>
@@ -136,27 +136,27 @@ function RuleCard({
       {expanded && (
         <div className="px-2.5 pb-2 pt-0.5 space-y-1">
           {rule.description && (
-            <div className="text-[10px] text-text-tertiary">{rule.description}</div>
+            <div className="text-xs text-text-tertiary">{rule.description}</div>
           )}
           {rule.source && (
-            <div className="text-[10px] text-text-tertiary dark:text-text-secondary">
+            <div className="text-xs text-text-tertiary dark:text-text-secondary">
               {t("source")}: {rule.source}
             </div>
           )}
           {!rule.isUnconditional && rule.globs.length > 0 && (
-            <div className="text-[10px] text-text-tertiary dark:text-text-secondary">
+            <div className="text-xs text-text-tertiary dark:text-text-secondary">
               {t("globPattern")}{" "}
-              <code className="text-[9px] text-accent/70">{rule.globs.join(", ")}</code>
+              <code className="text-xs text-accent/70">{rule.globs.join(", ")}</code>
             </div>
           )}
           {loading && (
-            <div className="flex items-center gap-1.5 mt-1.5 text-[10px] text-text-tertiary">
+            <div className="flex items-center gap-1.5 mt-1.5 text-xs text-text-tertiary">
               <Loader2 className="w-2.5 h-2.5 animate-spin" />
               <span>{t("loading", { ns: "common" })}</span>
             </div>
           )}
           {!loading && content && (
-            <div className="mt-1.5 p-2 bg-surface-code dark:bg-surface-dim/50 rounded text-[10px] text-text-secondary leading-relaxed whitespace-pre-wrap max-h-60 overflow-y-auto font-mono">
+            <div className="mt-1.5 p-2 bg-surface-code dark:bg-surface-dim/50 rounded text-xs text-text-secondary leading-relaxed whitespace-pre-wrap max-h-60 overflow-y-auto font-mono">
               {content}
             </div>
           )}
@@ -169,7 +169,7 @@ function RuleCard({
 function MatchRecordCard({ record }: { record: MatchRecord }) {
   const details = record.matchedRuleDetails ?? [];
   return (
-    <div className="px-2.5 py-1 text-[10px] space-y-0.5">
+    <div className="px-2.5 py-1 text-xs space-y-0.5">
       <div className="flex items-center gap-1.5">
         <Zap className="w-2.5 h-2.5 text-status-warning shrink-0" />
         <span className="text-text-tertiary">
@@ -185,7 +185,7 @@ function MatchRecordCard({ record }: { record: MatchRecord }) {
       {details.map((d) => (
         <div key={d.name} className="flex items-center gap-1 pl-5">
           <span className="text-text-tertiary truncate">{d.title || d.name}</span>
-          <code className="text-[9px] text-accent/70 truncate">{d.matchedGlob}</code>
+          <code className="text-xs text-accent/70 truncate">{d.matchedGlob}</code>
         </div>
       ))}
     </div>
@@ -202,7 +202,7 @@ function LifecycleEntryCard({ entry }: { entry: LifecycleEntry }) {
   };
   const Icon = iconMap[entry.event] || Clock;
   return (
-    <div className="px-2.5 py-1 text-[10px]">
+    <div className="px-2.5 py-1 text-xs">
       <div className="flex items-center gap-1.5">
         <Icon className="w-2.5 h-2.5 text-text-tertiary shrink-0" />
         <span className="text-text-tertiary">{new Date(entry.timestamp).toLocaleTimeString()}</span>
@@ -223,7 +223,7 @@ function LifecycleEntryCard({ entry }: { entry: LifecycleEntry }) {
                 </span>
               </div>
               {d.ruleNames.length > 0 && (
-                <div className="pl-3 text-[9px] text-accent/70 truncate">
+                <div className="pl-3 text-xs text-accent/70 truncate">
                   {d.ruleNames.join(", ")}
                 </div>
               )}
@@ -279,8 +279,8 @@ export function RulesPanel() {
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-2 px-2.5 py-2 border-b border-border-secondary dark:border-surface-code shrink-0">
         <Shield className="w-3.5 h-3.5 text-accent" />
-        <span className="text-[11px] font-medium text-text-secondary">{t("rulesEngine")}</span>
-        <span className="text-[9px] text-text-tertiary ml-auto">
+        <span className="text-xs font-medium text-text-secondary">{t("rulesEngine")}</span>
+        <span className="text-xs text-text-tertiary ml-auto">
           {t("totalRules", { count: totalRules })}
         </span>
       </div>
@@ -290,7 +290,7 @@ export function RulesPanel() {
           <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
             <Shield className="w-8 h-8 text-text-secondary dark:text-text-tertiary mb-3" />
             <p className="text-xs text-text-tertiary font-medium">{t("noRulesLoaded")}</p>
-            <p className="text-[10px] text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
+            <p className="text-xs text-text-tertiary mt-1 max-w-[200px] leading-relaxed">
               {t("noRulesHint")}
             </p>
           </div>
@@ -371,7 +371,7 @@ export function RulesPanel() {
               </div>
             )}
             {showHistory && matchHistory.length === 0 && (
-              <div className="px-2.5 py-3 text-[10px] text-text-tertiary text-center">
+              <div className="px-2.5 py-3 text-xs text-text-tertiary text-center">
                 {t("noTriggerHistory")}
               </div>
             )}

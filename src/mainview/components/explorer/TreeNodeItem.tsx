@@ -58,10 +58,10 @@ function TreeNodeItemInner({
     <li role="treeitem" aria-expanded={isDir ? node.expanded : undefined}>
       <div
         tabIndex={0}
-        className={`flex items-center gap-1.5 px-2 py-0.5 text-xs rounded cursor-pointer transition-colors outline-none focus:ring-1 focus:ring-accent/50 ${
-          isSelected ? "bg-accent/30 text-white" : "hover:bg-surface-hover"
+        className={`flex min-h-[30px] items-center gap-1.5 pr-1.5 text-[13px] rounded-md cursor-pointer transition-colors outline-none focus:ring-1 focus:ring-accent/50 ${
+          isSelected ? "bg-accent-muted text-text-primary" : "hover:bg-bg-tertiary"
         }`}
-        style={{ paddingLeft: `${depth * 16 + 8}px` }}
+        style={{ paddingLeft: `${depth * 16 + 6}px` }}
         onClick={() => (isDir ? onToggle(node.path) : onOpenFile(node))}
         onKeyDown={handleKeyDown}
         onContextMenu={(e) => {
@@ -89,7 +89,7 @@ function TreeNodeItemInner({
           />
         ) : (
           <span
-            className={`truncate ${isDir ? "text-status-info font-medium" : "text-text-secondary"} ${isIgnored ? "!text-text-tertiary !font-normal" : ""}`}
+            className={`truncate ${isDir ? "text-text-secondary" : "text-text-primary"} ${isIgnored ? "!text-text-tertiary !font-normal" : ""}`}
           >
             {node.name}
           </span>

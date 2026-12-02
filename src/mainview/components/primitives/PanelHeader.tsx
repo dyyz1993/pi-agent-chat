@@ -4,18 +4,21 @@ export interface PanelHeaderProps {
   icon: ComponentType<{ className?: string }>;
   iconCls?: string;
   title: ReactNode;
-  /** Optional content rendered on the right side (ml-auto) */
   trailing?: ReactNode;
   className?: string;
 }
 
+/**
+ * 面板里的一行标题栏（原型 v7 的 .pane-h：46px、bg-secondary、底边线、13px；第 4 期 K5）。
+ * 工作区页签条上已经有面板名，这一行只放面板自己的动作（刷新 / 全部通过…），标题是 13px 的正文色。
+ */
 export function PanelHeader({ icon: Icon, iconCls, title, trailing, className }: PanelHeaderProps) {
   return (
     <div
-      className={`flex items-center gap-2 px-2.5 py-2 border-b border-border-secondary dark:border-surface-code shrink-0 ${className ?? ""}`}
+      className={`flex min-h-[46px] shrink-0 items-center gap-2 border-b border-border-primary bg-bg-secondary px-3 text-[13px] ${className ?? ""}`}
     >
-      <Icon className={`w-3.5 h-3.5 shrink-0 ${iconCls ?? "text-accent"}`} />
-      <span className="text-[11px] font-medium text-text-secondary">{title}</span>
+      <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls ?? "text-text-tertiary"}`} />
+      <span className="min-w-0 truncate font-medium text-text-primary">{title}</span>
       {trailing && <div className="ml-auto flex items-center gap-1">{trailing}</div>}
     </div>
   );

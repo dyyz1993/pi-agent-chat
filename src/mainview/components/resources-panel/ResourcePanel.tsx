@@ -106,7 +106,7 @@ function ScopeBadge({ scope }: { scope: ResourceScope }) {
   return (
     <span
       data-testid={`resource-scope-${scope}`}
-      className={`text-[9px] px-1 py-0.5 rounded shrink-0 ${SCOPE_TONE[scope] ?? SCOPE_TONE.unknown}`}
+      className={`text-xs px-1 py-0.5 rounded shrink-0 ${SCOPE_TONE[scope] ?? SCOPE_TONE.unknown}`}
     >
       {t(`scope.${scope}`)}
     </span>
@@ -128,7 +128,7 @@ function Counts({ item }: { item: ResourceItem }) {
   if (counts.channels > 0) parts.push(t("counts.channels", { count: counts.channels }));
   if (counts.disabled) parts.push(t("counts.disabled"));
   if (parts.length === 0) return null;
-  return <span className="text-[10px] text-text-tertiary shrink-0">{parts.join(" · ")}</span>;
+  return <span className="text-xs text-text-tertiary shrink-0">{parts.join(" · ")}</span>;
 }
 
 function ResourceRow({ item, onOpen }: { item: ResourceItem; onOpen: (item: ResourceItem) => void }) {
@@ -142,18 +142,18 @@ function ResourceRow({ item, onOpen }: { item: ResourceItem; onOpen: (item: Reso
     >
       <div className="flex items-center gap-1.5 min-w-0">
         <MaybeScopeBadge scope={item.scope} />
-        <span className="text-[11px] text-text-primary truncate min-w-0" title={item.name}>
+        <span className="text-xs text-text-primary truncate min-w-0" title={item.name}>
           {item.name}
         </span>
         <Counts item={item} />
       </div>
       {item.description && (
-        <div className="pl-0.5 text-[10px] text-text-tertiary truncate" title={item.description}>
+        <div className="pl-0.5 text-xs text-text-tertiary truncate" title={item.description}>
           {item.description}
         </div>
       )}
       {path && (
-        <div className="pl-0.5 text-[10px] text-text-tertiary/70 truncate" title={item.path}>
+        <div className="pl-0.5 text-xs text-text-tertiary/70 truncate" title={item.path}>
           {path}
         </div>
       )}
@@ -185,11 +185,11 @@ function ResourceSectionView({
       />
       {expanded &&
         (section.items.length === 0 ? (
-          <div className="px-5 py-1 text-[10px] text-text-tertiary">{t("emptySection")}</div>
+          <div className="px-5 py-1 text-xs text-text-tertiary">{t("emptySection")}</div>
         ) : (
           <>
             {section.id === "contextFiles" && section.items.length > 1 && (
-              <div className="px-5 pt-0.5 text-[10px] text-text-tertiary/70">
+              <div className="px-5 pt-0.5 text-xs text-text-tertiary/70">
                 {t("section.orderHint")}
               </div>
             )}
@@ -220,19 +220,19 @@ function ResourceViewer({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <MaybeScopeBadge scope={item.scope} />
-            <span className="text-[11px] text-text-primary truncate" title={item.name}>
+            <span className="text-xs text-text-primary truncate" title={item.name}>
               {item.name}
             </span>
           </div>
           {item.path && (
-            <div className="text-[10px] text-text-tertiary truncate" title={item.path}>
+            <div className="text-xs text-text-tertiary truncate" title={item.path}>
               {formatFilePath(item.path)}
             </div>
           )}
         </div>
         {state.status === "ready" && (
           <div className="flex items-center gap-0.5 shrink-0">
-            <span className="text-[10px] text-text-tertiary pr-1">{state.size} B</span>
+            <span className="text-xs text-text-tertiary pr-1">{state.size} B</span>
             <CopyAction
               textGetter={() => state.content}
               title={t("viewer.copyContent")}
@@ -244,10 +244,10 @@ function ResourceViewer({
       </div>
       <div className="flex-1 min-h-0 overflow-auto">
         {state.status === "loading" && (
-          <div className="px-3 py-2 text-[11px] text-text-tertiary">{t("viewer.loading")}</div>
+          <div className="px-3 py-2 text-xs text-text-tertiary">{t("viewer.loading")}</div>
         )}
         {state.status === "error" && (
-          <div className="px-3 py-2 text-[11px] text-status-error" role="alert">
+          <div className="px-3 py-2 text-xs text-status-error" role="alert">
             {state.message === "notReadable"
               ? t("viewer.notReadable")
               : /no such file|ENOENT/i.test(state.message)
@@ -257,7 +257,7 @@ function ResourceViewer({
         )}
         {state.status === "ready" && (
           <pre
-            className="px-3 py-2 text-[11px] leading-relaxed font-mono whitespace-pre-wrap break-words text-text-primary"
+            className="px-3 py-2 text-xs leading-relaxed font-mono whitespace-pre-wrap break-words text-text-primary"
             data-testid="resource-viewer-content"
           >
             {state.content}
@@ -309,14 +309,14 @@ export function ResourcePanel() {
 
   const renderList = () => {
     if (!activeSessionId) {
-      return <div className="px-3 py-2 text-[11px] text-text-tertiary">{t("needSession")}</div>;
+      return <div className="px-3 py-2 text-xs text-text-tertiary">{t("needSession")}</div>;
     }
     if (inventory.loading && inventory.sections.length === 0) {
-      return <div className="px-3 py-2 text-[11px] text-text-tertiary">{t("loading")}</div>;
+      return <div className="px-3 py-2 text-xs text-text-tertiary">{t("loading")}</div>;
     }
     if (inventory.error === "notStarted" && !inventory.loaded) {
       return (
-        <div className="px-3 py-2 text-[11px] text-text-tertiary" role="status">
+        <div className="px-3 py-2 text-xs text-text-tertiary" role="status">
           {t("notStarted")}
         </div>
       );
@@ -333,7 +333,7 @@ export function ResourcePanel() {
           />
         ))}
         <div className="border-b border-border-secondary dark:border-surface-code/50 last:border-b-0">
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-text-secondary">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-text-secondary">
             <ListChecks className="w-3 h-3 shrink-0 text-text-tertiary" />
             <span>{t("links.title")}</span>
           </div>
@@ -344,7 +344,7 @@ export function ResourcePanel() {
                 type="button"
                 data-testid={`resource-link-${tab}`}
                 onClick={() => openStatusPanel(tab)}
-                className="inline-flex items-center gap-1 px-2 h-7 rounded-md text-[11px] text-text-secondary bg-surface-hover hover:bg-surface-hover/60 transition-colors"
+                className="inline-flex items-center gap-1 px-2 h-7 rounded-md text-xs text-text-secondary bg-surface-hover hover:bg-surface-hover/60 transition-colors"
               >
                 <Icon className="w-3 h-3" />
                 {label}
