@@ -337,7 +337,7 @@ export function StatusPanel() {
 
   return (
     <>
-      <div className="px-1.5 py-1.5 space-y-1">
+      <div className="mx-auto w-full max-w-[760px] space-y-1 px-2.5 py-1.5">
         {/* 第 4 期 K5：页签已经是「状态」，这里不再写一遍标题；刷新键挪到右上角 */}
         <div className="flex items-center justify-end px-1 py-0.5">
           <button
@@ -353,7 +353,7 @@ export function StatusPanel() {
         </div>
         {/* 第 4 期 K9：照原型先给 4 行摘要（模型 / 扩展 / MCP / 机器），细节分区照旧在下面 */}
         <StatusSummary sessionId={activeSessionId} />
-        <div className="mx-auto w-full max-w-[760px] border-b border-border-primary" />
+        <div className="border-b border-border-primary" />
         {SECTIONS.map(({ id, label, icon: Icon }) => {
           const collapsed = collapsedSections.has(id);
           return (

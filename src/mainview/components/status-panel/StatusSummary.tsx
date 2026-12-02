@@ -44,31 +44,33 @@ export function StatusSummary({ sessionId }: { sessionId: string | null }) {
 
   return (
     <div
-      className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-2.5 py-2 text-[13px]"
+      className="flex w-full flex-col gap-1.5 px-1 py-1.5 text-[13px]"
       data-testid="status-summary"
     >
       <SummaryRow icon={<Zap className="h-3.5 w-3.5" />} label={t("summary.model")} testId="status-summary-model">
-        <b>{modelLabel}</b>
-        <span className="font-mono text-xs text-text-tertiary">
+        <b className="shrink-0 whitespace-nowrap font-semibold">{modelLabel}</b>
+        <span className="min-w-0 truncate font-mono text-xs text-text-tertiary">
           {tierLabel ? t("summary.tier", { tier: tierLabel }) : t("summary.noTier")}
         </span>
       </SummaryRow>
       <SummaryRow icon={<Boxes className="h-3.5 w-3.5" />} label={t("summary.extensions")} testId="status-summary-extensions">
-        <b>{t("summary.count", { count: pluginNames.length })}</b>
-        <span className="truncate font-mono text-xs text-text-tertiary">
+        <b className="shrink-0 whitespace-nowrap font-semibold">{t("summary.count", { count: pluginNames.length })}</b>
+        <span className="min-w-0 truncate font-mono text-xs text-text-tertiary">
           {pluginNames.slice(0, 4).join(" · ")}
           {pluginNames.length > 4 ? "…" : ""}
         </span>
       </SummaryRow>
       <SummaryRow icon={<Plug className="h-3.5 w-3.5" />} label="MCP" testId="status-summary-mcp">
-        <b>{t(connectedMcp.length > 0 ? "summary.mcpConnected" : "summary.mcpNone", { count: connectedMcp.length })}</b>
-        <span className="truncate font-mono text-xs text-text-tertiary">
+        <b className="shrink-0 whitespace-nowrap font-semibold">
+          {t(connectedMcp.length > 0 ? "summary.mcpConnected" : "summary.mcpNone", { count: connectedMcp.length })}
+        </b>
+        <span className="min-w-0 truncate font-mono text-xs text-text-tertiary">
           {connectedMcp.map((srv) => srv.name).join(" · ") || t("summary.mcpNoServers")}
         </span>
       </SummaryRow>
       <SummaryRow icon={<Server className="h-3.5 w-3.5" />} label={t("summary.machine")} testId="status-summary-machine">
-        <b>{remoteHost?.host ?? t("home:machine.local")}</b>
-        <span className="truncate font-mono text-xs text-text-tertiary">
+        <b className="shrink-0 whitespace-nowrap font-semibold">{remoteHost?.host ?? t("home:machine.local")}</b>
+        <span className="min-w-0 truncate font-mono text-xs text-text-tertiary">
           {isolated ? t("summary.isolatedWorktree") : t("summary.projectDir")} · {projectPath ?? t("summary.noProject")}
         </span>
       </SummaryRow>
