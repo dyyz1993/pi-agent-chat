@@ -20,6 +20,8 @@ async function shot(page: Page, name: string, selector?: string): Promise<void> 
   mkdirSync(dir, { recursive: true });
   const target = selector ? page.locator(selector).first() : page;
   await target.screenshot({ path: path.join(dir, name) }).catch(() => {});
+  // 整窗也留一张（和原型的整窗截图配对看：用户要的是「原型 vs 现在」，不是改前改后）
+  if (selector) await page.screenshot({ path: path.join(dir, name.replace(/\.png$/, "") + "--full.png") }).catch(() => {});
 }
 
 async function addPanel(page: Page, panel: string): Promise<void> {
@@ -80,6 +82,12 @@ test.describe("原型对照截图 · 面板", () => {
       await addPanel(page, panel);
       await shot(page, `app-4-panel-${panel}.png`, `[data-testid="workspace-panel-${panel}"]`);
     }
+    // 侧栏「分组」段（和原型的分组视图配对）
+    await page.getByTestId("workspace-tab-chat").click();
+    await page.getByTestId("sidebar-segment-groups").click();
+    await page.waitForTimeout(400);
+    await shot(page, "app-6-groups.png");
+    await page.getByTestId("sidebar-segment-recent").click();
     // 文件面板：点一个文件，右边看内容
     await page.getByTestId("workspace-tab-files").click();
     const filesBody = page.getByTestId("workspace-panel-files-body");
@@ -100,11 +108,52 @@ test.describe("原型对照截图 · 面板", () => {
     await page.waitForTimeout(500);
     await shot(page, "app-4-panel-approvals.png", '[data-testid="workspace-panel-approvals"]');
 
-    // 设置页
+    // 设置页：默认页 + 模型 / 机器 / 默认空间 / 外部 Agent（和原型的设置页配对）
     await page.getByTestId("settings-open-btn").click();
     await expect(page.getByTestId("settings-panel")).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(400);
     await shot(page, "app-5-settings.png");
+    // 设置是两级导航：先点分组（settings-group-*），再点里面的页（settings-tab-*）
+    const settingsPages: Array<[group: string, tab: string]> = [
+      ["agent", "models"],
+      ["workspace", "machines"],
+      ["workspace", "project"],
+      ["connection", "external"],
+    ];
+    for (const [group, tab] of settingsPages) {
+      await page.getByTestId(`settings-group-${group}`).click();
+      await page.getByTestId(`settings-tab-${tab}`).click();
+      await page.waitForTimeout(400);
+      await shot(page, `app-5-settings-${tab}.png`);
+    }
+    await page.keyboard.press("Escape");
     await context.close();
+
+    // 手机：会话视图 + 首页（和原型的手机视图配对）
+    const mobile = await browser.newContext({
+      locale: "zh-CN",
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    });
+    await mobile.addInitScript(() => {
+      try {
+        localStorage.setItem("pi-language", "zh-CN");
+      } catch {
+        /* ignore */
+      }
+    });
+    const mpage = await mobile.newPage();
+    await mpage.goto(`${stack.appUrl}/?token=${encodeURIComponent(TOKEN)}#/s/${sessionId}`);
+    await mpage.reload();
+    await expect(mpage.getByTestId("chat-input")).toBeVisible({ timeout: 60_000 });
+    await mpage.waitForTimeout(800);
+    await shot(mpage, "app-7-mobile-session.png");
+    await mpage.getByTestId("session-header-new").click();
+    await expect(mpage.getByTestId("home-view")).toBeVisible({ timeout: 30_000 });
+    await mpage.waitForTimeout(800);
+    await shot(mpage, "app-7-mobile-home.png");
+    await mobile.close();
   });
 });

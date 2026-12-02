@@ -5,8 +5,7 @@
  */
 import { memo, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { CircleCheck, File, Terminal } from "lucide-react";
-import { BashPanel } from "../bash-panel/BashPanel";
+import { CircleCheck, File } from "lucide-react";
 import { FileOverlay } from "../file-preview/FileOverlay";
 import { AutomationsPanel } from "../automations/AutomationsPanel";
 import {
@@ -18,7 +17,6 @@ import { PANEL_TO_TAB, PanelContent, WORKSPACE_PANEL_ICONS } from "../right-side
 import { PluginPanelFrame } from "./PluginPanelFrame";
 import { panelPresentation } from "./panel-presentation";
 import { useEffectiveSessionId } from "../../hooks/use-effective-session-id";
-import { useBashStore } from "../../stores/use-bash-store";
 import { useChangeReviewStore } from "../../stores/use-change-review-store";
 import { useExplorerStore } from "../../stores/use-explorer-store";
 import { useGitStore } from "../../stores/use-git-store";
@@ -32,7 +30,6 @@ import {
   type AnyPanelId,
 } from "../../stores/use-workspace-tabs-store";
 
-const EMPTY: unknown[] = [];
 const EMPTY_PLUGIN_PANELS: Parameters<typeof panelPresentation>[1] = undefined;
 
 export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: AnyPanelId }) {
@@ -81,8 +78,6 @@ export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: A
           <PluginPanelFrame sessionId={activeSessionId} panelId={panel} />
         ) : panel === "approvals" ? (
           <ApprovalsPanel activeSessionId={activeSessionId} />
-        ) : panel === "bash" ? (
-          <BashPanelHost activeSessionId={activeSessionId} />
         ) : panel === "automations" ? (
           <div className="h-full overflow-y-auto">
             <AutomationsPanel carrierSessionId={activeSessionId} />
@@ -126,24 +121,6 @@ function ApprovalsPanel({ activeSessionId }: { activeSessionId: string | null })
         <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 text-[13px] text-text-tertiary">
           <CircleCheck className="h-6 w-6" />
           <span>{t("workspace.emptyApprovals")}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BashPanelHost({ activeSessionId }: { activeSessionId: string | null }) {
-  const { t } = useTranslation("sidebar");
-  const processesBySession = useBashStore((s) => s.processesBySession);
-  const processes = activeSessionId ? (processesBySession[activeSessionId] ?? EMPTY) : EMPTY;
-  return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      {processes.length > 0 ? (
-        <BashPanel />
-      ) : (
-        <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 text-[13px] text-text-tertiary">
-          <Terminal className="h-5 w-5" />
-          <span>{t("workspace.emptyBash")}</span>
         </div>
       )}
     </div>

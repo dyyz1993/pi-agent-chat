@@ -107,10 +107,42 @@ function anyUserTextIncludes(messages: Message[], keyword: string): boolean {
 /** 用户消息含 MODELFAIL：这一轮的模型请求一律 500（上游不重试，以 error 收尾）。续跑后标记取代它成为最后一条 user 消息，就恢复正常 */
 export const MODEL_FAIL_MARKER = "MODELFAIL";
 
+/** MULTITOOL 场景收尾时模型说的最后一句（验收按它等这一轮结束） */
+export const MULTITOOL_DONE = "MULTITOOL-DONE all three tools ran.";
+/** MULTITOOL 场景：README.md 被改成这样（edit 工具的 oldText → newText） */
+export const MULTITOOL_EDIT = {
+  path: "README.md",
+  oldText: "改过一行。",
+  newText: "改过一行。\n\n工具一行式验收加的一行。",
+};
+
+/**
+ * MULTITOOL：一轮里连着调三种工具（read → bash → edit），给「过程」一行一行的截图和验收用。
+ * 按最后一条用户消息之后已经有几个工具结果决定下一步：0 读文件、1 跑命令、2 改文件、3 收尾。
+ */
+function decideMultitool(messages: Message[]): Decision | null {
+  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
+  const toolResults = messages.slice(lastUser + 1).filter((m) => m.role === "tool").length;
+  if (toolResults === 0) return { kind: "tool", name: "read", args: { path: "README.md" } };
+  if (toolResults === 1) {
+    return {
+      kind: "tool",
+      name: "bash",
+      args: { command: "echo mock-tool-ran && wc -l README.md", description: "count lines in README" },
+    };
+  }
+  if (toolResults === 2) return { kind: "tool", name: "edit", args: MULTITOOL_EDIT };
+  return { kind: "text", text: MULTITOOL_DONE };
+}
+
 export function decide(messages: Message[], sleepCommands?: MockSleepCommands): Decision {
   const last = messages.at(-1);
-  if (last?.role === "tool") return { kind: "text", text: FINAL_TEXT };
   const text = lastUserText(messages);
+  if (text.includes("MULTITOOL")) {
+    const step = decideMultitool(messages);
+    if (step) return step;
+  }
+  if (last?.role === "tool") return { kind: "text", text: FINAL_TEXT };
   // 这个会话里模型已经要过这条命令（之后模型又看到同一句用户消息，比如续跑时）→ 直接收尾
   const alreadyRequested = (command: string | undefined) =>
     command !== undefined && JSON.stringify(messages).includes(command);

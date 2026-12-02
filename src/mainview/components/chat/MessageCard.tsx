@@ -397,6 +397,7 @@ export const MessageCard = memo(function MessageCard({
             mergedResultData={mergedResultData}
             hiddenBlockIndexes={hiddenBlockIndexes}
             showMeta={false}
+            compact={turnPart === "step"}
           />
         )}
       </div>

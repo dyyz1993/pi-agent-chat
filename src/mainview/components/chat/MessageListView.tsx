@@ -29,6 +29,7 @@ import {
   type TurnStatus,
   type TurnSummary,
 } from "../../lib/turn-grouping";
+import { emptyToolKindCounts, type ToolKindCounts } from "../../lib/tool-row";
 
 const EMPTY_MSGS: ChatMessage[] = [];
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
@@ -449,6 +450,8 @@ export interface TurnRowDecision {
     status: TurnStatus;
     stepCount: number;
     toolCount: number;
+    /** 按类别的工具计数（过程开关上的「已读 N · 已执行 N · 已改 N」） */
+    kinds: ToolKindCounts;
     processExpanded: boolean;
   } | null;
   /** 这一行里整块不渲染的下标（最终一条在「过程」收起时） */
@@ -503,7 +506,7 @@ export function decideTurnRow(input: {
       // 「过程」展开时头部跟到第一条中间消息上面；收起时头部在最终一条上
       header:
         info.isFirstAssistant && processExpanded
-          ? { status, stepCount, toolCount, processExpanded }
+          ? { status, stepCount, toolCount, kinds: turn?.toolKinds ?? emptyToolKindCounts(), processExpanded }
           : null,
       hiddenBlockIndexes: EMPTY_INDEX_SET,
       part: "step",
@@ -516,7 +519,7 @@ export function decideTurnRow(input: {
     hideRow: false,
     header:
       !processExpanded || singleAssistant
-        ? { status, stepCount, toolCount, processExpanded }
+        ? { status, stepCount, toolCount, kinds: turn?.toolKinds ?? emptyToolKindCounts(), processExpanded }
         : null,
     hiddenBlockIndexes: processExpanded ? EMPTY_INDEX_SET : info.hiddenBlockIndexes,
     part: "final",
@@ -890,6 +893,7 @@ export const MessageListView = memo(function MessageListView({
                   status={decision.header.status}
                   stepCount={decision.header.stepCount}
                   toolCount={decision.header.toolCount}
+                  kinds={decision.header.kinds}
                   processExpanded={decision.header.processExpanded}
                   onToggleProcess={() =>
                     useTurnContainerStore
@@ -900,8 +904,8 @@ export const MessageListView = memo(function MessageListView({
                   model={finalMsg?.model}
                 />
               )}
-              {/* 原型 .amsg：正文在头像右边（28px 头像 + 10px 间距 = 缩进 38px）；手机上不缩 */}
-              <div className={assistantInTurn ? "sm:pl-[38px]" : undefined}>
+              {/* 原型 .amsg：正文在头像右边（28px 头像 + 10px 间距 = 缩进 38px），手机上也缩 */}
+              <div className={assistantInTurn ? "pl-[38px]" : undefined}>
                 <MessageCard
                   message={item.msg}
                   cardLabel={meta?.cardLabel}

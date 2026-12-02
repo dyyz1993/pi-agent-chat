@@ -77,10 +77,10 @@ test.describe("工作区页签 · 右上角只留 +", () => {
     await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
     await screenshot(page, "tabs-1-chat.png");
 
-    // 加 5 种：文件 → 审查 → Bash → Git → 状态
-    for (const panel of ["files", "review", "bash", "git", "status"]) await addPanel(page, panel);
-    await expect(strip.locator('[role="tab"]')).toHaveCount(6);
-    for (const panel of ["files", "review", "bash", "git", "status"]) {
+    // 加 4 种：文件 → 审查 → Git → 状态（没有 Bash 了：工具调用是「过程」里的一行行）
+    for (const panel of ["files", "review", "git", "status"]) await addPanel(page, panel);
+    await expect(strip.locator('[role="tab"]')).toHaveCount(5);
+    for (const panel of ["files", "review", "git", "status"]) {
       await expect(page.getByTestId(`workspace-tab-${panel}`)).toBeVisible();
     }
     // 最后加的是当前：面板占满内容区，聊天区被盖住

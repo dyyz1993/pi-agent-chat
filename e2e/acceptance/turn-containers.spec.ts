@@ -68,7 +68,7 @@ test.describe("一问一答 · 轮容器", () => {
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toContainText("TOOLCALL please");
     await expect(page.locator(`${turnSelector} [data-testid="turn-process-toggle"]`)).toContainText(
-      /Process · 1 steps · tools ×1/,
+      /Process · 1 steps · ran 1/,
     );
     // 工具卡现在不在 DOM 里（整行不渲染），不是 CSS 藏起来的
     await expect(page.getByText("mock-tool-ran")).toHaveCount(0);
@@ -90,6 +90,13 @@ test.describe("一问一答 · 轮容器", () => {
     await page.locator(`${turnSelector} [data-testid="turn-process-toggle"]`).click();
     await expect(cards).toHaveCount(3);
     await expect(page.locator(`${turnSelector} [data-testid="turn-process-toggle"]`)).toHaveAttribute("aria-expanded", "true");
+    // 第 4 期 K6（工具一行式）：每个工具一行「Ran · print a marker string」，输出要点开那一行才看得到
+    const toolRow = page.locator(`${turnSelector} [data-testid^="tool-row-"]`).first();
+    await expect(toolRow).toBeVisible();
+    await expect(toolRow).toContainText(/Ran/);
+    await expect(toolRow).toContainText("print a marker string");
+    await expect(page.getByText("mock-tool-ran")).toHaveCount(0);
+    await toolRow.locator("button").first().click();
     await expect(page.getByText("mock-tool-ran").last()).toBeVisible();
     // 展开后头像跟到第一条中间消息上面，整轮仍然只有一个 π
     await expect(page.locator(`${turnSelector} [data-testid="turn-avatar"]`)).toHaveCount(1);

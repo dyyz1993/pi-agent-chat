@@ -363,6 +363,12 @@ button {
     );
 }
 
+/* 工具一行式（第 4 期 K6）：点开一行后在下面画整张工具卡，卡头不要再画一遍（行就是头） */
+.tool-row-detail [data-tool-card-header],
+.tool-row-detail [data-bash-input] {
+  display: none;
+}
+
 html[data-theme="dark"] {
   --color-bg-primary: #0b111a;
   --color-bg-secondary: #111827;

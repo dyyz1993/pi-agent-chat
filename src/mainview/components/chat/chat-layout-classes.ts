@@ -1,4 +1,5 @@
-export const CHAT_LIST_ITEM_CLASS = "py-px pl-1 pr-1.5";
+/** 消息行：原型 .amsg 是 max-width 860 + 居中（第 4 期 K4）；窄屏自动撑满 */
+export const CHAT_LIST_ITEM_CLASS = "mx-auto w-full max-w-[860px] py-px pl-1 pr-1.5";
 
 export const CHAT_CARD_SHELL_CLASS = "relative w-full py-px";
 

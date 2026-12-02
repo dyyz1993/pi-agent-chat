@@ -16,7 +16,17 @@ import { getToolRenderer } from "./tool-renderers";
 import type { ToolRendererProps } from "./tool-renderers";
 import { MEMORY_HIDDEN_IN_CHAT, isLspCustomType, isLspVisibleInChat } from "./lsp-constants";
 import { useSettingsStore } from "../../stores/use-settings-store";
+import { ToolRow, ThinkingRow } from "./turns/ToolRow";
+import { summarizeToolBlock } from "../../lib/tool-row";
 import type { ContentBlock, UIInteractionBlock } from "../../types";
+
+/** 渲染器自己的卡（renderExecution）；抽出来是为了工具一行式能把它塞进「点开后的详情」里 */
+function CustomToolCard({ rendererProps }: { rendererProps: ToolRendererProps }) {
+  const renderer = getToolRenderer(rendererProps.block.toolName);
+  if (!shouldUseToolRenderer(renderer, rendererProps)) return null;
+  const CustomCard = renderer.renderExecution;
+  return <CustomCard {...rendererProps} />;
+}
 
 function shouldUseToolRenderer(
   renderer: ReturnType<typeof getToolRenderer>,
@@ -35,6 +45,11 @@ export interface ContentBlockRendererProps {
   isEntry?: boolean;
   uiBlockMap: Map<string, UIInteractionBlock>;
   mergedResultData?: unknown;
+  /**
+   * 一行式（第 4 期 K6，用户 2026-12-02 的方向）：「过程」里的工具调用和思考各压成一行，点开才看整张卡。
+   * 文本 / 自定义卡 / 交互卡照旧。
+   */
+  compact?: boolean;
 }
 
 export const ContentBlockRenderer = memo(function ContentBlockRenderer({
@@ -45,6 +60,7 @@ export const ContentBlockRenderer = memo(function ContentBlockRenderer({
   isEntry,
   uiBlockMap,
   mergedResultData,
+  compact = false,
 }: ContentBlockRendererProps) {
   const blockId = `${msgId}-${blockIndex}`;
   const showToolCalls = useSettingsStore((s) => s.showToolCalls);
@@ -65,6 +81,15 @@ export const ContentBlockRenderer = memo(function ContentBlockRenderer({
       return <TextContentCard text={block.text} isStreaming={isStreaming} blockId={blockId} />;
     case "thinking":
       if (!showThinking) return null;
+      if (compact) {
+        return (
+          <ThinkingRow
+            thinking={block.thinking}
+            blockId={blockId}
+            detail={<ThinkingCard thinking={block.thinking} isStreaming={!!isStreaming} blockId={blockId} />}
+          />
+        );
+      }
       return (
         <ThinkingCard thinking={block.thinking} isStreaming={!!isStreaming} blockId={blockId} />
       );
@@ -80,11 +105,12 @@ export const ContentBlockRenderer = memo(function ContentBlockRenderer({
         };
         const renderer = getToolRenderer(execBlock.toolName);
         const rendererProps = { block: execBlock, blockId, uiBlock };
-        if (shouldUseToolRenderer(renderer, rendererProps)) {
-          const CustomCard = renderer.renderExecution;
-          return <CustomCard {...rendererProps} />;
-        }
-        return <ToolExecutionCard block={execBlock} blockId={blockId} uiBlock={uiBlock} />;
+        const card = shouldUseToolRenderer(renderer, rendererProps) ? (
+          <CustomToolCard rendererProps={rendererProps} />
+        ) : (
+          <ToolExecutionCard block={execBlock} blockId={blockId} uiBlock={uiBlock} />
+        );
+        return compact ? <ToolRow summary={summarizeToolBlock(execBlock)!} blockId={blockId} detail={card} /> : card;
       }
     case "toolResult":
       if (!showToolResults) return null;
@@ -104,11 +130,12 @@ export const ContentBlockRenderer = memo(function ContentBlockRenderer({
         }
         const renderer = getToolRenderer(execBlock.toolName);
         const rendererProps = { block: execBlock, blockId, uiBlock };
-        if (shouldUseToolRenderer(renderer, rendererProps)) {
-          const CustomCard = renderer.renderExecution;
-          return <CustomCard {...rendererProps} />;
-        }
-        return <ToolExecutionCard block={execBlock} blockId={blockId} uiBlock={uiBlock} />;
+        const card = shouldUseToolRenderer(renderer, rendererProps) ? (
+          <CustomToolCard rendererProps={rendererProps} />
+        ) : (
+          <ToolExecutionCard block={execBlock} blockId={blockId} uiBlock={uiBlock} />
+        );
+        return compact ? <ToolRow summary={summarizeToolBlock(execBlock)!} blockId={blockId} detail={card} /> : card;
       }
     case "toolExecution":
       if (!showToolCalls) return null;
@@ -119,11 +146,12 @@ export const ContentBlockRenderer = memo(function ContentBlockRenderer({
         }
         const renderer = getToolRenderer(block.toolName);
         const rendererProps = { block, blockId, uiBlock };
-        if (shouldUseToolRenderer(renderer, rendererProps)) {
-          const CustomCard = renderer.renderExecution;
-          return <CustomCard {...rendererProps} />;
-        }
-        return <ToolExecutionCard block={block} blockId={blockId} uiBlock={uiBlock} />;
+        const card = shouldUseToolRenderer(renderer, rendererProps) ? (
+          <CustomToolCard rendererProps={rendererProps} />
+        ) : (
+          <ToolExecutionCard block={block} blockId={blockId} uiBlock={uiBlock} />
+        );
+        return compact ? <ToolRow summary={summarizeToolBlock(block)!} blockId={blockId} detail={card} /> : card;
       }
     case "custom":
       if (isLspCustomType(block.customType)) {
