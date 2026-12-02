@@ -211,7 +211,7 @@ test.describe("L5 acceptance · interrupted-run resume in the UI", () => {
 
     const input = page.locator('[data-testid="chat-input"]');
     const sendButton = page.locator('button[aria-label="Send"]');
-    // 输入框旁边的停止键是常驻的：空闲时禁用、流式时可用（不会消失）——所以断言用 enabled / disabled
+    // 停止键只在流式时出现（第 4 期 K3b 照原型：空闲时不画一个灰掉的停止键）——所以空闲断言用 count 0、流式断言用 enabled
     const stopButton = page.locator('button[aria-label="Stop"]');
     const playButton = page.locator('button[aria-label="Continue"]');
 
@@ -225,7 +225,7 @@ test.describe("L5 acceptance · interrupted-run resume in the UI", () => {
 
     // A1：流式中点停止 → 发送键变成播放键
     await stopButton.click();
-    await expect(stopButton).toBeDisabled({ timeout: 30_000 });
+    await expect(stopButton).toHaveCount(0, { timeout: 30_000 });
     await expect(playButton).toBeVisible({ timeout: 30_000 });
     await screenshot(page, "ui-01-play-button-after-stop.png");
 
@@ -246,7 +246,7 @@ test.describe("L5 acceptance · interrupted-run resume in the UI", () => {
     await expect(page.getByText("Resumed", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Previous run was stopped by you")).toBeVisible();
     await expect(page.getByText(RESUMED_TEXT, { exact: false })).toBeVisible({ timeout: 60_000 });
-    await expect(stopButton).toBeDisabled({ timeout: 30_000 });
+    await expect(stopButton).toHaveCount(0, { timeout: 30_000 });
     // 用户消息只有一条；胶囊也只有一条（实时事件一条，不重复）。
     // 用户消息按消息卡数：刷新后侧栏的会话标题也是这句话，整页 getByText 会数到两个
     const userMessage = page
