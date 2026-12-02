@@ -4,7 +4,7 @@
  * 设了 PI_ACCEPTANCE_EVIDENCE_DIR 才截；隔离 server + 假模型，零 token。
  */
 import { test, expect, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { startAcceptanceStack, type AcceptanceStack } from "./stack";
 
@@ -26,6 +26,8 @@ test.describe("原型对照截图", () => {
     stack = await startAcceptanceStack({ token: TOKEN });
     const projectPath = path.join(stack.api.tmpDir, "header-project");
     mkdirSync(projectPath, { recursive: true });
+    // MULTITOOL 那一轮要读 / 改这个文件（没有它 read / edit 会真的失败——那也该显示成「执行失败」）
+    writeFileSync(path.join(projectPath, "README.md"), "# header project\n\n改过一行。\n");
     const created = await stack.rpcCall<{ sessionId: string; sessionPath: string }>("session.create", { projectPath });
     sessionId = created.sessionId;
     await stack.rpcCall("agent.start", { sessionId, projectPath, sessionPath: created.sessionPath });
@@ -78,19 +80,27 @@ test.describe("原型对照截图", () => {
     await shot(page, "app-2-session--tabs.png", '[data-testid="workspace-tabs"]');
     await shot(page, "app-2-session--composer.png", '[data-testid="chat-composer"]');
 
-    // 一轮带工具调用的对话（K3c 轮头部 / K3d 消息卡的对照）：经 RPC 跑一轮，界面上点开「过程」
+    // 一轮连着调三种工具（read → bash → edit）的对话（K3c 轮头部 / K3d 消息卡 / K6 工具一行式的对照）：
+    // 经 RPC 跑一轮，界面上点开「过程」= 每个工具一行；再点开其中一行看详情
     const settled = stack.waitForAgentEvent(sessionId, "agent_settled");
-    await stack.rpcCall("agent.send", { sessionId, content: "TOOLCALL please" });
+    await stack.rpcCall("agent.send", { sessionId, content: "MULTITOOL please" });
     await settled;
     await page.reload();
-    // 折着的「过程」里工具卡整行不渲染：先点开再等它出现
     const toggle = page.getByTestId("turn-process-toggle").first();
     await expect(toggle).toBeVisible({ timeout: 60_000 });
     await toggle.click();
-    await expect(page.getByText("mock-tool-ran").last()).toBeVisible({ timeout: 30_000 });
+    const rows = page.locator('[data-testid^="tool-row-"]');
+    await expect(rows).toHaveCount(3, { timeout: 30_000 });
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(out, "app-3-turn.png") });
     await shot(page, "app-3-turn--turn.png", "[data-turn-id]");
+    // 点开第二行（bash）：详情里能看到命令输出；卡头不重复画
+    await rows.nth(1).locator("button").first().click();
+    await expect(page.getByText("mock-tool-ran").last()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".tool-row-detail [data-tool-card-header]").first()).toBeHidden();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, "app-3-turn-row-open.png") });
+    await shot(page, "app-3-turn-row-open--turn.png", "[data-turn-id]");
     await context.close();
   });
 });

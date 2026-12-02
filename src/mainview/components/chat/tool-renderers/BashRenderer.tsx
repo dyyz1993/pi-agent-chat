@@ -374,7 +374,8 @@ export const BashExecutionCard = memo(function BashExecutionCard({
 
       {collapsed ? null : (
         <>
-          <details className="group">
+          {/* data-bash-input：工具一行式点开后，命令已经画成「$ 命令」一行了，这一段在 .tool-row-detail 里藏掉 */}
+          <details className="group" data-bash-input="">
             <summary className="px-3 py-1 text-xs text-text-tertiary cursor-pointer hover:text-text-secondary select-none flex items-center gap-1.5 border-t border-border-secondary/30">
               <svg
                 className="w-3 h-3 transition-transform group-open:rotate-90 shrink-0"

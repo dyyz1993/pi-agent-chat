@@ -4,12 +4,15 @@ import { AlertCircle, ChevronRight, Loader2, RotateCcw } from "lucide-react";
 import type { TurnStatus } from "../../../lib/turn-grouping";
 import { formatTime } from "../message-card-helpers";
 import { cx } from "../../../lib/classes";
+import type { ToolKindCounts } from "../../../lib/tool-row";
 
 interface TurnHeaderProps {
   status: TurnStatus;
   /** 「过程」里折着的步数（0 = 没有过程可展开） */
   stepCount: number;
   toolCount: number;
+  /** 按类别的工具计数：开关上写「已读 N · 已执行 N · 已改 N」（第 4 期 K6） */
+  kinds?: ToolKindCounts;
   processExpanded: boolean;
   onToggleProcess: () => void;
   /** 轮结束的时间 / 用的模型（画在右边；最终一条助手卡在轮容器模式下不画自己的头） */
@@ -38,10 +41,33 @@ function StatusIcon({ kind }: { kind: TurnStatus["kind"] }) {
  * + 状态胶囊（运行中 / 待审批 / 待选择 / 已中断 · 可继续 / 出错 · 可继续）+ 「过程 · N 步 · 工具 ×M」开关
  * + 右边时间 / 模型。没有状态、也没有过程时只有头像和时间。
  */
+const KIND_ORDER: Array<keyof ToolKindCounts> = ["read", "exec", "edit", "write", "search", "web", "ask"];
+const KIND_KEY: Record<keyof ToolKindCounts, string> = {
+  read: "turn.kindRead",
+  exec: "turn.kindExec",
+  edit: "turn.kindEdit",
+  write: "turn.kindWrite",
+  search: "turn.kindSearch",
+  web: "turn.kindWeb",
+  ask: "turn.kindAsk",
+};
+
+/** 「已读 2 · 已执行 3 · 已改 1」——只列非零的类别；没有分类信息就退回「工具 ×N」 */
+export function formatKindCounts(
+  kinds: ToolKindCounts | undefined,
+  toolCount: number,
+  t: (key: string, vars?: Record<string, unknown>) => string,
+): string {
+  if (!kinds) return toolCount > 0 ? t("turn.processTools", { tools: toolCount }) : "";
+  const parts = KIND_ORDER.filter((kind) => kinds[kind] > 0).map((kind) => t(KIND_KEY[kind], { count: kinds[kind] }));
+  return parts.length > 0 ? ` · ${parts.join(" · ")}` : "";
+}
+
 export const TurnHeader = memo(function TurnHeader({
   status,
   stepCount,
   toolCount,
+  kinds,
   processExpanded,
   onToggleProcess,
   timestamp,
@@ -99,7 +125,7 @@ export const TurnHeader = memo(function TurnHeader({
           <ChevronRight className={cx("h-[13px] w-[13px] shrink-0 transition-transform", processExpanded && "rotate-90")} />
           <span className="truncate">
             {t("turn.process", { steps: stepCount })}
-            {toolCount > 0 ? t("turn.processTools", { tools: toolCount }) : ""}
+            {formatKindCounts(kinds, toolCount, t)}
             {!processExpanded ? ` · ${t("turn.processHint")}` : ""}
           </span>
         </button>

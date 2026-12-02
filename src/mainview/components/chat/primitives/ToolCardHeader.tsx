@@ -59,7 +59,9 @@ export const ToolCardHeader = memo(function ToolCardHeader({
   const displayTime = timeProp ?? (autoDuration ? <TimeLabel text={autoDuration} /> : undefined);
 
   return (
+    // data-tool-card-header：工具一行式（ToolRow）点开后画整张卡时，用它把卡头藏掉——行已经是头了
     <div
+      data-tool-card-header=""
       className={`flex min-h-8 items-center gap-2 px-2.5 py-1.5 text-xs transition-colors select-none overflow-hidden ${onClick ? "cursor-pointer hover:bg-bg-tertiary" : ""} ${className}`}
       onClick={onClick}
       role={onClick ? "button" : undefined}

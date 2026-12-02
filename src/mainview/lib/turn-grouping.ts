@@ -12,6 +12,7 @@
  *   - 只有最近 KEEP_RECENT_TURNS 轮默认展开，更早的轮整轮折起来（按钮"前 N 轮对话 · 点开"）。
  */
 import type { ChatMessage, ContentBlock } from "../types";
+import { addToolBlockToCounts, emptyToolKindCounts, type ToolKindCounts } from "./tool-row";
 
 /** 默认展开的最近轮数（更早的整轮折叠） */
 export const KEEP_RECENT_TURNS = 2;
@@ -51,6 +52,8 @@ export interface TurnSummary {
   /** 「过程」里的步数 = 中间消息数 + 最终一条里被折掉的块数 */
   stepCount: number;
   toolCount: number;
+  /** 过程开关上按类别的计数（已读 N · 已执行 N · 已改 N；第 4 期 K6） */
+  toolKinds: ToolKindCounts;
 }
 
 export interface TurnGrouping {
@@ -120,6 +123,7 @@ export function assignTurns(messages: ChatMessage[]): TurnGrouping {
       assistantMessageIds,
       stepCount: 0,
       toolCount: 0,
+      toolKinds: emptyToolKindCounts(),
     };
     turns.push(turn);
     if (userMessageId) {
@@ -141,9 +145,14 @@ export function assignTurns(messages: ChatMessage[]): TurnGrouping {
       if (!isFinal) {
         turn.stepCount += 1;
         turn.toolCount += content.filter(isToolLike).length;
+        for (const block of content) if (isToolLike(block)) turn.toolKinds = addToolBlockToCounts(turn.toolKinds, block);
       } else {
         turn.stepCount += hidden.size;
-        for (const i of hidden) if (isToolLike(content[i])) turn.toolCount += 1;
+        for (const i of hidden) {
+          if (!isToolLike(content[i])) continue;
+          turn.toolCount += 1;
+          turn.toolKinds = addToolBlockToCounts(turn.toolKinds, content[i]);
+        }
       }
       byMessage.set(messageId, {
         turnId,

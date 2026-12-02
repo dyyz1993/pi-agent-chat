@@ -228,6 +228,8 @@ export interface MessageBubbleProps {
   hiddenBlockIndexes?: ReadonlySet<number>;
   /** 消息底下那行 token 徽标（第 4 期 K3d：轮里的助手卡不画，token 用量在「状态」页签）；默认画 */
   showMeta?: boolean;
+  /** 一行式（第 4 期 K6）：「过程」里的步骤——工具调用 / 思考各压成一行，点开才看整张卡 */
+  compact?: boolean;
 }
 
 export const MessageBubble = memo(function MessageBubble({
@@ -235,6 +237,7 @@ export const MessageBubble = memo(function MessageBubble({
   mergedResultData,
   hiddenBlockIndexes,
   showMeta = true,
+  compact = false,
 }: MessageBubbleProps) {
   const sessionId = useSessionStore((s) => s.activeSessionId);
 
@@ -425,7 +428,7 @@ export const MessageBubble = memo(function MessageBubble({
               block.type === "custom" ||
               block.type === "uiInteraction";
             return (
-              <div key={i} className={isCardBlock ? "px-2 py-1" : undefined}>
+              <div key={i} className={isCardBlock && !compact ? "px-2 py-1" : undefined}>
                 <BlockErrorBoundary blockId={`${message.id}-${i}`}>
                   <ContentBlockRenderer
                     block={block}
@@ -435,6 +438,7 @@ export const MessageBubble = memo(function MessageBubble({
                     isEntry={isEntryMsg}
                     uiBlockMap={uiBlockMap}
                     mergedResultData={mergedResultData}
+                    compact={compact}
                   />
                 </BlockErrorBoundary>
               </div>

@@ -46,12 +46,15 @@ export function parsePluginPanelId(id: PluginPanelId): { extension: string; pane
   return { extension: rest.slice(0, colon), panelId: rest.slice(colon + 1) };
 }
 
-/** 「+」里排在前面的 8 个（用户点名的）；其余在"更多"里 */
+/**
+ * 「+」里排在前面的（用户点名的）；其余在"更多"里。
+ * 没有 "bash"（用户 2026-12-02：「它没有所谓的 bash 了，它应该就是工具了」）：工具调用是「过程」里的一行行，
+ * 点开看输出；后台进程也在那里。id 还留在类型里是为了老配置里持久化过的页签不至于炸。
+ */
 export const PRIMARY_PANELS: readonly WorkspacePanelId[] = [
   "files",
   "review",
   "approvals",
-  "bash",
   "git",
   "automations",
   "plugins",
