@@ -163,6 +163,15 @@ describe("buildTestServerEnv", () => {
       expect(env.LOG_DIR).toBe(path.join(tmpDir, "logs"));
       expect(env.PORT).toBe("3999");
       expect(env.AUTH_TOKEN).toBe("t0ken");
+      expect(env.PI_WARM_POOL).toBe("off");
+
+      const warmOn = buildTestServerEnv({
+        tmpDir,
+        port: 3999,
+        authToken: "t0ken",
+        extra: { PI_WARM_POOL: "on" },
+      });
+      expect(warmOn.PI_WARM_POOL).toBe("on");
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];

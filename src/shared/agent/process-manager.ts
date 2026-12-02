@@ -409,6 +409,8 @@ export class AgentProcessManager {
   private pendingReloadSessions = new Set<string>();
   /** Prevents duplicate concurrent prefork spawns for the same poolKey. */
   private warmPending = new Set<string>();
+  /** 进程退出收口中：阻止新的预热 spawn，并把正在路上的预热子进程立刻停掉。 */
+  private shuttingDown = false;
   private servers = new Set<RPCServer>();
   /** Per-session start de-dupe: repeated UI/subscription starts share the same client startup. */
   private _startPromises = new Map<string, Promise<AgentStartResult>>();
@@ -502,6 +504,7 @@ export class AgentProcessManager {
    * poolKey while a spawn is in flight or a warm entry already exists.
    */
   preforkForProject(projectPath: string): void {
+    if (this.shuttingDown) return;
     if (!config.piCliPath) return;
     if (!config.warmProcessPoolEnabled) return;
     const poolKey = this.getPoolKey(projectPath);
@@ -515,6 +518,11 @@ export class AgentProcessManager {
         const { client, pid } = await createRpcClient(config.piCliPath, projectPath, "", false, {
           PI_WARM_STANDBY: "1",
         });
+        if (this.shuttingDown) {
+          client.stop().catch(() => {});
+          void this.reapManagedChild({ _childPid: pid, client });
+          return;
+        }
         const managed = {
           client,
           info: {
@@ -1171,6 +1179,43 @@ export class AgentProcessManager {
     }
 
     return stopped;
+  }
+
+  /**
+   * 进程退出（SIGTERM / SIGINT）时的统一收口：停掉全部活跃会话与预热池里的 CLI 子进程并兜底 reap，
+   * 避免父 server 退出后留下孤儿 `pi` 进程占 CPU / 内存。
+   */
+  async shutdown(): Promise<void> {
+    this.shuttingDown = true;
+    const unique = new Set<ManagedClient>();
+    for (const managed of this.clients.values()) unique.add(managed);
+    for (const set of this.processByCwd.values()) {
+      for (const managed of set) unique.add(managed);
+    }
+    for (const entries of this.warmPool.values()) {
+      for (const entry of entries) unique.add(entry.managed);
+    }
+    this.clients.clear();
+    this.processByCwd.clear();
+    this.warmPool.clear();
+    this.lastLspState.clear();
+    this.leafIds.clear();
+
+    await Promise.allSettled(
+      [...unique].map(async (managed) => {
+        try {
+          managed.unsubscribe();
+        } catch {
+          // best effort
+        }
+        try {
+          await managed.client.stop();
+        } catch {
+          // fall through to pid reap
+        }
+        await this.reapManagedChild(managed);
+      }),
+    );
   }
 
   getStatus(sessionId: string): { status: "idle" | "streaming" | "stopped"; pid?: number } {

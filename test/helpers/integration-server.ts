@@ -26,6 +26,12 @@ import { createServer } from "net";
 import { homedir, tmpdir } from "os";
 import { join } from "path";
 import WebSocket from "ws";
+import {
+  defaultTreeDependencies,
+  descendantsOf,
+  mergeRecorded,
+  reapRecorded,
+} from "../../src/shared/agent/upstream-backend/cli-session";
 
 export interface TestServerConfig {
   /** 监听端口；省略时自动挑一个空闲端口 */
@@ -146,7 +152,13 @@ export function buildTestServerEnv(options: {
     PI_APP_CONFIG_DIR: join(options.tmpDir, "app-config"),
     PI_CLI_PATH: resolvePiCliPath(),
   };
-  return { ...(process.env as Record<string, string>), ...(options.extra ?? {}), ...isolated };
+  // 测试 server 默认关掉预热池，避免每次测试额外拉起空闲的 pi CLI（专门测预热池的可经 extra.PI_WARM_POOL 覆盖）
+  return {
+    ...(process.env as Record<string, string>),
+    PI_WARM_POOL: "off",
+    ...(options.extra ?? {}),
+    ...isolated,
+  };
 }
 
 export async function startTestServer(config: TestServerConfig): Promise<TestServerResult> {
@@ -215,7 +227,17 @@ export async function startTestServer(config: TestServerConfig): Promise<TestSer
 
 export async function stopTestServer(result: TestServerResult): Promise<void> {
   const { proc, tmpDir } = result;
-  if (proc.exitCode === null) {
+  const treeDeps = defaultTreeDependencies();
+  const descendants = new Map<number, string>();
+  if (proc.exitCode === null && proc.signalCode === null) {
+    // 退出前先记下 server 的子进程树（pi CLI 等）；即使 server 被 SIGKILL 或优雅退出漏掉，也能按 PID 兜底清干净
+    if (treeDeps && typeof proc.pid === "number") {
+      try {
+        mergeRecorded(descendants, descendantsOf(proc.pid, await treeDeps.tree()));
+      } catch {
+        // best effort
+      }
+    }
     proc.kill("SIGTERM");
     await new Promise<void>((resolve) => {
       const timeout = setTimeout(() => {
@@ -227,6 +249,9 @@ export async function stopTestServer(result: TestServerResult): Promise<void> {
         resolve();
       });
     });
+  }
+  if (treeDeps && descendants.size > 0) {
+    await reapRecorded(descendants, treeDeps.reap).catch(() => {});
   }
   await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
 }

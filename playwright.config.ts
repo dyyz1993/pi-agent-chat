@@ -27,6 +27,8 @@ const webServer = [
     env: {
       PORT: apiPort,
       AUTH_TOKEN: authToken,
+      // smoke 用到的共享 server 没必要在后台预起一条用不上的 pi CLI
+      PI_WARM_POOL: "off",
       // Isolate the agent dir per CI run so specs see a deterministic,
       // empty session store instead of the host machine's real sessions.
       ...(process.env.E2E_AGENT_DIR ? { PI_CODING_AGENT_DIR: process.env.E2E_AGENT_DIR } : {}),
