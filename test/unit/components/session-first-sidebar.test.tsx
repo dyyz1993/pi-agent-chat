@@ -404,8 +404,11 @@ describe("SessionFirstSidebar", () => {
     expect(within(row).getByText("每天跑测试")).toBeInTheDocument();
     expect(within(row).getByText("home:automation.cron.daily")).toBeInTheDocument();
     expect(row.getAttribute("data-enabled")).toBe("true");
-    expect(row.textContent).toContain("home:automation.runs");
-    expect(row.textContent).toContain("home:automation.nextRun");
+    // 第 4 期 K3c：状态不写字（颜色 + 图标），跑过几次 / 上次什么时候收进整行的 title
+    expect(row.getAttribute("title")).toContain("home:automation.runs");
+    expect(row.getAttribute("title")).toContain("home:automation.enabled");
+    expect(within(row).getByTestId("automation-state-loop-1").className).toContain("text-status-success");
+    expect(row.textContent).not.toContain("home:automation.enabled");
     expect(screen.getByTestId("automation-create")).toBeInTheDocument();
   });
 

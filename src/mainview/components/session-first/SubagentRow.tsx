@@ -5,7 +5,7 @@
  * `data-testid="subagent-item-<id>"` 是 DelegationBadge「定位高亮」找的目标。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, Check, Copy, Pencil, Trash2, X } from "lucide-react";
+import { Bot, Check, CircleAlert, Copy, Hand, Loader2, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { SubagentSessionInfo } from "../../types";
 import { useLayoutStore } from "../../layouts/use-layout-store";
@@ -19,6 +19,17 @@ import { useClipboard } from "../chat/preview/use-clipboard";
 import { useSessionStore } from "../../stores/use-session-store";
 import { useSubagentStore } from "../../stores/use-subagent-store";
 import { ConfirmDialog } from "../explorer/ConfirmDialog";
+import { cx } from "../../lib/classes";
+
+type ActiveStatus = Exclude<ReturnType<typeof getSubagentSidebarStatus>, "idle">;
+
+/** 状态不写字，用图标 + 颜色：在跑 = 转圈（info），要帮忙 / 重试中 = 黄，出错 = 红；文字放进 title */
+const STATUS_ICON: Record<ActiveStatus, { icon: typeof Loader2; cls: string; spin?: boolean }> = {
+  running: { icon: Loader2, cls: "text-status-info", spin: true },
+  permission: { icon: Hand, cls: "text-status-warning" },
+  retrying: { icon: RotateCcw, cls: "text-status-warning" },
+  error: { icon: CircleAlert, cls: "text-status-error" },
+};
 
 function SubagentStatusBadge({ sub }: { sub: SubagentSessionInfo }) {
   const { t } = useTranslation("common");
@@ -26,23 +37,25 @@ function SubagentStatusBadge({ sub }: { sub: SubagentSessionInfo }) {
   const sessionRuntimeStatus = useSessionStore((s) => s.sessionStatusMap[sub.sessionId]);
   const status = getSubagentSidebarStatus(sub, runtimeStatus, sessionRuntimeStatus);
   if (status === "idle") return null;
-  const tone =
+  const meta = STATUS_ICON[status];
+  const label =
     status === "running"
-      ? "bg-status-warning/15 text-status-warning border-status-warning/20"
-      : "bg-status-error/15 text-status-error border-status-error/20";
-  const pulse = status === "running" || status === "retrying";
+      ? t("running")
+      : status === "permission"
+        ? t("needHelp")
+        : status === "retrying"
+          ? t("retrying")
+          : t("error");
+  const Icon = meta.icon;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${tone}`}
+      data-testid={`subagent-status-${sub.sessionId}`}
+      data-status={status}
+      title={label}
+      aria-label={label}
+      className={cx("inline-flex h-4 w-4 items-center justify-center", meta.cls)}
     >
-      <span className={`h-1 w-1 rounded-full bg-current ${pulse ? "animate-pulse" : ""}`} />
-      {status === "running"
-        ? t("running")
-        : status === "permission"
-          ? t("needHelp")
-          : status === "retrying"
-            ? t("retrying")
-            : t("error")}
+      <Icon className={cx("h-3.5 w-3.5", meta.spin && "animate-spin")} />
     </span>
   );
 }
@@ -55,7 +68,7 @@ function SubagentDuration({ sub }: { sub: SubagentSessionInfo }) {
     return () => clearInterval(interval);
   }, [sub.completedAt]);
   return (
-    <span className="text-[10px] tabular-nums text-text-tertiary">
+    <span className="text-xs tabular-nums text-text-tertiary">
       {formatDuration(sub.startedAt, sub.completedAt ?? now)}
     </span>
   );
@@ -125,9 +138,9 @@ export function SubagentRow({ sub, parentSessionId, flashed }: SubagentRowProps)
       <span className="absolute bottom-0 left-[22px] top-0 w-px bg-border-primary/70" aria-hidden />
       <div
         data-testid={`subagent-item-${sub.sessionId}`}
-        className={`group relative ml-2 flex min-h-[36px] cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left transition-colors ${
+        className={`group relative ml-2 flex min-h-[36px] cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors ${
           flashed ? "bg-status-info/10 ring-1 ring-status-info" : ""
-        } ${isActive ? "bg-accent/10" : "hover:bg-surface-hover"}`}
+        } ${isActive ? "bg-accent-muted" : "hover:bg-bg-tertiary"}`}
         onClick={handleOpen}
         onKeyDown={(e) => {
           if (e.key === "Enter") handleOpen();
@@ -137,7 +150,7 @@ export function SubagentRow({ sub, parentSessionId, flashed }: SubagentRowProps)
       >
         <span
           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
-            isActive ? "bg-accent/20 text-accent-text" : "bg-surface-hover/70 text-text-tertiary"
+            isActive ? "bg-accent/20 text-accent" : "bg-bg-tertiary text-text-tertiary"
           }`}
         >
           <Bot className="h-3 w-3" />
@@ -155,7 +168,7 @@ export function SubagentRow({ sub, parentSessionId, flashed }: SubagentRowProps)
                 if (e.key === "Enter") confirmRename();
                 if (e.key === "Escape") setIsEditing(false);
               }}
-              className="min-w-0 flex-1 rounded border border-border-focus bg-bg-elevated px-1.5 py-0.5 text-[11px] text-text-primary outline-none"
+              className="min-w-0 flex-1 rounded border border-border-focus bg-bg-elevated px-1.5 py-0.5 text-xs text-text-primary outline-none"
             />
             <button
               type="button"
@@ -176,7 +189,7 @@ export function SubagentRow({ sub, parentSessionId, flashed }: SubagentRowProps)
           </span>
         ) : (
           <span
-            className={`min-w-0 flex-1 truncate text-[11px] leading-tight ${isActive ? "text-accent-text" : "text-text-secondary"}`}
+            className={`min-w-0 flex-1 truncate text-xs leading-tight ${isActive ? "text-accent" : "text-text-secondary"}`}
           >
             {displayName}
           </span>
@@ -186,7 +199,7 @@ export function SubagentRow({ sub, parentSessionId, flashed }: SubagentRowProps)
           <SubagentDuration sub={sub} />
           {sub.agent && (
             <span
-              className="hidden rounded bg-accent/10 px-1 py-0.5 font-mono text-[9px] text-accent-text sm:inline"
+              className="hidden rounded bg-accent/10 px-1 py-0.5 font-mono text-xs text-accent sm:inline"
               title={sub.agent}
             >
               {sub.agent}

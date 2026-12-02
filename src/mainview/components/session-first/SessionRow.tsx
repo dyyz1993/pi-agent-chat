@@ -18,8 +18,10 @@ import {
   Copy,
   Folder,
   GitBranch,
+  GitFork,
   Laptop,
   Loader2,
+  Network,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -197,6 +199,14 @@ export const SessionRow = memo(function SessionRow({
   };
 
   const sep = <span aria-hidden className="text-text-tertiary">·</span>;
+  // 委派（Network）/ 分叉（GitFork）的会话：标题后面一个图标，不写字
+  const isDelegate = Boolean(session.delegateParentSessionId) && !session.sessionId.startsWith("sess_sub_");
+  const delegateMark = !isDelegate
+    ? null
+    : session.sessionId.startsWith("sess_coord_")
+      ? t("home:sidebar.delegate")
+      : t("home:sidebar.fork");
+  const DelegateMarkIcon = isDelegate && session.sessionId.startsWith("sess_coord_") ? Network : GitFork;
   // 原型 v7 的 .sess：grid 18px | 标题 | 时间；两行元数据各占第 2~3 列（项目 · 分支 / 目录 · 隔离 · 机器）
   const defaultSpaceDate = session.projectPath.match(/\/pi-space\/(\d{4})-(\d{2})-(\d{2})\/?$/);
   const projectName = defaultSpaceDate ? t("home:space.default") : label;
@@ -287,6 +297,13 @@ export const SessionRow = memo(function SessionRow({
               )}
               <span data-testid="session-title">{title}</span>
               {session.pinned && <Pin className="ml-1 inline h-3 w-3 text-accent" aria-label={t("sidebar:pin")} />}
+              {delegateMark && (
+                <DelegateMarkIcon
+                  className="ml-1 inline h-3 w-3 text-text-tertiary"
+                  aria-label={delegateMark}
+                  data-testid="session-delegate-mark"
+                />
+              )}
             </span>
           )}
           <button
@@ -328,11 +345,6 @@ export const SessionRow = memo(function SessionRow({
               <span className="align-middle">{defaultSpaceDate[2]}-{defaultSpaceDate[3]}</span>
             </>
           ) : null}
-          {session.delegateParentSessionId && !session.sessionId.startsWith("sess_sub_") && (
-            <span className="ml-1.5 inline-flex shrink-0 align-middle rounded bg-surface-dim px-1 text-[10px] text-text-tertiary">
-              {session.sessionId.startsWith("sess_coord_") ? t("home:sidebar.delegate") : t("home:sidebar.fork")}
-            </span>
-          )}
           {hasSubagents && (
             <button
               type="button"
@@ -340,7 +352,7 @@ export const SessionRow = memo(function SessionRow({
                 e.stopPropagation();
                 actions.onToggleSubagents?.(session);
               }}
-              className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-[11px] text-text-tertiary hover:text-text-primary"
+              className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-xs text-text-tertiary hover:text-text-primary"
               aria-expanded={subagentsExpanded}
               aria-label={t("home:sidebar.subtasksCount", { count: subagents?.length ?? 0 })}
               title={t("home:sidebar.subtasksCount", { count: subagents?.length ?? 0 })}
@@ -381,13 +393,13 @@ export const SessionRow = memo(function SessionRow({
           className="pointer-events-none absolute left-full top-0 z-30 hidden w-72 rounded-lg border border-border-primary bg-bg-elevated p-2.5 text-xs text-text-secondary shadow-lg shadow-black/10 group-hover:block group-focus-within:block"
         >
           <div className="mb-1 break-words font-medium text-text-primary">{title}</div>
-          <div className="break-all text-[11px]">{session.projectPath}</div>
-          <div className="mt-1 text-[11px]">
+          <div className="break-all text-xs">{session.projectPath}</div>
+          <div className="mt-1 text-xs">
             {t("home:sidebar.messages", { count: session.messageCount })}
             {" · "}
             {t("home:sidebar.updated", { time: formatAbsoluteTime(session.updatedAt) })}
           </div>
-          <div className="text-[11px]">
+          <div className="text-xs">
             {t("home:sidebar.created", { time: formatAbsoluteTime(session.createdAt) })}
           </div>
         </div>

@@ -122,7 +122,7 @@ export function HomeChip({
       >
         <div role="listbox" className="p-1">
           {menuTitle && (
-            <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-text-tertiary">
+            <div className="px-2.5 pb-1 pt-1.5 text-xs font-medium uppercase tracking-wide text-text-tertiary">
               {menuTitle}
             </div>
           )}
@@ -146,7 +146,7 @@ export function HomeChip({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-text-primary">{option.label}</span>
                   {option.description && (
-                    <span className="block truncate text-[11px] text-text-tertiary">
+                    <span className="block truncate text-xs text-text-tertiary">
                       {option.description}
                     </span>
                   )}

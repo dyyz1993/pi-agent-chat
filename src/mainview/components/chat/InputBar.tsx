@@ -353,7 +353,7 @@ export const InputBar = memo(
           {sendBlockedHint > 0 && Date.now() - sendBlockedHint < 4000 && (
             <div
               data-testid="send-blocked-hint"
-              className="absolute -top-7 left-2 z-10 text-[11px] text-text-tertiary bg-bg-secondary border border-border-primary rounded px-2 py-0.5 pointer-events-none"
+              className="absolute -top-7 left-2 z-10 text-xs text-text-tertiary bg-bg-secondary border border-border-primary rounded px-2 py-0.5 pointer-events-none"
             >
               {t("chat:sendBlockedHint")}
             </div>
