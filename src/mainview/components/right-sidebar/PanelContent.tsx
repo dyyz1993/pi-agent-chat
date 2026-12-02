@@ -19,6 +19,8 @@ import {
 import type { PanelTabId } from "../../layouts/types";
 import type { WorkspacePanelId } from "../../stores/use-workspace-tabs-store";
 import { StatusPanel } from "../status-panel/StatusPanel";
+import { TokenStatusBar } from "../chat/TokenStatusBar";
+import { useEffectiveSessionId } from "../../hooks/use-effective-session-id";
 import { GoalPanel } from "../goal-panel/GoalPanel";
 import { ExplorerSidebar } from "../explorer/ExplorerSidebar";
 import { GitPanel } from "../git/GitPanel";
@@ -83,6 +85,12 @@ export const WORKSPACE_PANEL_ICONS: Record<WorkspacePanelId, React.ComponentType
  * 右栏某个 tab 的内容（从 RightSidebar 的 renderContent 抽出来，工作区页签也用它——两边渲染同一套面板组件）。
  * 激活时的副作用（拉审核列表 / 列目录 / 刷 git）由各自的宿主负责。
  */
+function StatusTabTokenBar() {
+  const sessionId = useEffectiveSessionId();
+  if (!sessionId) return null;
+  return <TokenStatusBar sessionId={sessionId} />;
+}
+
 export function PanelContent({ tab }: { tab: PanelTabId }) {
   const treeNodes = useExplorerStore((s) => s.treeNodes);
   const currentPath = useExplorerStore((s) => s.currentPath);
@@ -123,7 +131,13 @@ export function PanelContent({ tab }: { tab: PanelTabId }) {
         />
       );
     case "status":
-      return <StatusPanel />;
+      return (
+        <>
+          {/* 聊天区顶上的 token 用量条挪到这里（第 4 期 K3：原型聊天区没有工具条） */}
+          <StatusTabTokenBar />
+          <StatusPanel />
+        </>
+      );
     case "goal":
       return <GoalPanel />;
     case "agent":

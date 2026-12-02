@@ -72,6 +72,15 @@ test.describe("会话头 · 顶部以会话为单位", () => {
     const tabsBox = (await page.getByTestId("workspace-tabs").boundingBox())!;
     expect(headerBox.y).toBeLessThan(tabsBox.y);
 
+    // 侧栏照原型 v7（K1）：品牌头 + ＋新会话、搜索框常驻、分段切换、底部一行；老的底部控件（主题 / 模型那坨）没了
+    await expect(page.getByTestId("new-session-button")).toContainText(/New chat|新会话/);
+    await expect(page.getByTestId("session-search")).toBeVisible();
+    await expect(page.getByTestId("sidebar-segment-recent")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("sidebar-machines")).toHaveAttribute("data-online", "1");
+    await expect(page.getByTestId("session-sidebar")).not.toContainText(/Theme:|Model:/);
+    // 会话列表来自服务端扫描，机器忙时要等一下
+    await expect(page.getByTestId(`recent-session-${sessionId}`).getByTestId("session-title")).toHaveText("Fix the login bug", { timeout: 30_000 });
+
     // 标题 + 六个胶囊（按原型 ctxChips）
     await expect(page.getByTestId("session-header-title")).toHaveText("Fix the login bug");
     await expect(page.getByTestId("session-chip-space")).toContainText("header-project");

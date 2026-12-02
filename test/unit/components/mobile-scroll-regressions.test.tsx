@@ -65,7 +65,9 @@ const retryStoreState = {
   resetRetryConfig: vi.fn(),
 };
 
-vi.mock("react-i18next", () => ({
+// 只换 useTranslation，真 initReactI18next 留着：SettingsPanel → ThemeMenu → use-theme-store 会 import lib/i18n
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: (ns?: string) => ({
     t: (key: string) => `${ns ?? "common"}:${key}`,
   }),

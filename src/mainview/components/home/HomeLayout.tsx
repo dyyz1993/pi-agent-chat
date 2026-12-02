@@ -18,7 +18,8 @@ import { HomeView } from "./HomeView";
 
 interface HomeLayoutProps {
   onOpenProjectPicker: () => void;
-  onOpenSettings: () => void;
+  /** 可带一个 tab：首页底部「档位」「MCP」胶囊直接落到那一页 */
+  onOpenSettings: (tab?: "models" | "resources") => void;
   /** 机器胶囊里的「其它机器…」/ 远程项目的「浏览目录…」：打开 SSH 机器向导 */
   onOpenSshDialog?: () => void;
 }
@@ -98,6 +99,7 @@ export function HomeLayout({
             statuses={statuses}
             onOpenSession={openRecent}
             onOpenProjectPicker={onOpenProjectPicker}
+            onOpenSettingsTab={onOpenSettings}
             onOpenSshDialog={onOpenSshDialog}
           />
         </div>

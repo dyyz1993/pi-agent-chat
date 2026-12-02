@@ -44,6 +44,8 @@ function App() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sshPickerOpen, setSshPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 首页底部的「档位」「MCP」胶囊：打开设置并直接落到那一页
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"models" | "resources" | undefined>(undefined);
   const [projectLoading, setProjectLoading] = useState(false);
   const restoredFlag = useAppStore((s) => s.restored);
   const [restoring, setRestoring] = useState(!useAppStore.getState().restored);
@@ -431,14 +433,28 @@ function App() {
         {showHome ? (
           <HomeLayout
             onOpenProjectPicker={() => setPickerOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={(tab) => {
+              setSettingsInitialTab(tab);
+              setSettingsOpen(true);
+            }}
             onOpenSshDialog={() => setSshPickerOpen(true)}
           />
         ) : (
-          <MainLayout onOpenSettings={() => setSettingsOpen(true)} />
+          <MainLayout
+            onOpenSettings={() => {
+              setSettingsInitialTab(undefined);
+              setSettingsOpen(true);
+            }}
+          />
         )}
         {/* 设置面板两个视图共用一份状态（入口在侧栏表头）；顶部没有项目页签，加项目走首页的项目胶囊 */}
-        {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && (
+          <SettingsPanel
+            onClose={() => setSettingsOpen(false)}
+            initialTab={settingsInitialTab}
+            key={settingsInitialTab ?? "default"}
+          />
+        )}
         <ProjectPickerDialog
           open={pickerOpen}
           onClose={() => setPickerOpen(false)}

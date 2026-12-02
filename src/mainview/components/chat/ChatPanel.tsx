@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
-  PanelLeft,
   Network,
-  PanelRight,
   Bot,
   ArrowLeft,
   Square,
@@ -27,13 +25,11 @@ import { normalizeToolBlocks, useChatStore } from "../../stores/use-chat-store";
 import type { MessageViewMode } from "../../stores/use-chat-store";
 import { useSessionStore } from "../../stores/use-session-store";
 import { useNotificationStore } from "../../stores/use-notification-store";
-import { NotificationCenter } from "./NotificationCenter";
-import { ProjectRuntimePendingRequests, UIPendingCenter } from "./UIPendingCenter";
+import { ProjectRuntimePendingRequests } from "./UIPendingCenter";
 import { useChangeReviewStore } from "../../stores/use-change-review-store";
 import { RetryNotification } from "./RetryNotification";
 import { useSubagentStore } from "../../stores/use-subagent-store";
 import { useLayoutStore } from "../../layouts/use-layout-store";
-import { useShallow } from "zustand/react/shallow";
 import { useChatNavStore } from "../../stores/use-chat-nav-store";
 import { useTurnStore, EMPTY_SET } from "../../stores/use-turn-store";
 import { useTurnContainerStore } from "../../stores/use-turn-container-store";
@@ -47,7 +43,6 @@ import { useAsyncGuard } from "../../hooks/use-async-guard";
 import type { VirtualizerHandle } from "virtua";
 import { SideNav, getCachedFlatItems, type SideNavPagination, type SideNavTarget } from "./SideNav";
 import { InputBar, type InputBarHandle } from "./InputBar";
-import { TokenStatusBar } from "./TokenStatusBar";
 import { getProcessedMessagesForSession, MessageListView } from "./MessageListView";
 import { MessageSelectionBar } from "./MessageSelectionBar";
 import { QuickActionToolbar } from "./QuickActionToolbar";
@@ -88,7 +83,6 @@ import { useChatOverlayStore } from "../../stores/use-chat-overlay-store";
 import {
   getProjectDisplayName,
   getSessionIdentity,
-  type SessionIdentity,
 } from "../../lib/session-identity";
 import type { SessionMeta } from "../../types";
 
@@ -109,9 +103,6 @@ const MAX_MSG_IDS_CACHE = 10;
 
 const _messageIdsCache = new Map<string, { ref: ChatMessage[]; result: string[] }>();
 
-// Stable empty snapshots for store selectors (must never be recreated).
-const EMPTY_SUBSESSIONS: never[] = [];
-const EMPTY_DELEGATE_SESSIONS: never[] = [];
 
 export { ChatReloadButton, shouldShowChatReloadButton };
 
@@ -125,16 +116,6 @@ function findSessionMeta(
     if (match) return match;
   }
   return null;
-}
-
-function sessionIdentityClass(identity: SessionIdentity): string {
-  if (identity.kind === "subagent") {
-    return "border-status-info/30 bg-status-info/10 text-status-info";
-  }
-  if (identity.kind === "fork") {
-    return "border-accent/30 bg-accent/10 text-accent";
-  }
-  return "border-status-warning/30 bg-status-warning/10 text-status-warning";
 }
 
 export function shouldStartTopLoad({
@@ -953,57 +934,6 @@ export function ChatPanel() {
   // building new objects/arrays inside a store selector trips React's
   // getSnapshot caching check and crashes with Maximum update depth.
   // Derivation happens in useMemo below instead.
-  const activeSubsessions = useSubagentStore(
-    useShallow((s) => s.subsessionsByParent[activeSessionPath ?? ""] ?? EMPTY_SUBSESSIONS),
-  );
-  const delegateChildSessions = useSessionStore(
-    useShallow((s) => {
-      const tab = s.projectTabs.find((t) => t.id === s.activeProjectId);
-      if (!tab || !activeSessionId) return EMPTY_DELEGATE_SESSIONS;
-      // filter keeps the original session object references → stable
-      // under useShallow comparison.
-      return (s.sessionsByProject[tab.path] || []).filter(
-        (session) =>
-          session.delegateParentSessionId === activeSessionId &&
-          (session.delegateType === "coordinator" || session.sessionId.startsWith("sess_coord_")),
-      );
-    }),
-  );
-  const sessionStatusMapForBadge = useSessionStore((s) => s.sessionStatusMap);
-  const delegationStats = useMemo(() => {
-    const delegates = delegateChildSessions.map((session) => ({
-      sessionId: session.sessionId,
-      delegateType: session.delegateType,
-      status: sessionStatusMapForBadge[session.sessionId] ?? session.status,
-    }));
-    return computeDelegationBadge(activeSubsessions, delegates);
-  }, [delegateChildSessions, sessionStatusMapForBadge, activeSubsessions]);
-  const handleDelegationBadgeClick = useCallback(() => {
-    const store = useSessionStore.getState();
-    const tab = store.projectTabs.find((t) => t.id === store.activeProjectId);
-    const delegates = (tab ? store.sessionsByProject[tab.path] || [] : [])
-      .filter(
-        (session) =>
-          session.delegateParentSessionId === activeSessionId &&
-          (session.delegateType === "coordinator" || session.sessionId.startsWith("sess_coord_")),
-      )
-      .map((session) => ({
-        sessionId: session.sessionId,
-        status: store.sessionStatusMap[session.sessionId] ?? session.status,
-      }));
-    const subs = useSubagentStore.getState().subsessionsByParent[activeSessionPath ?? ""];
-    const target = pickRevealSubagent(subs) ?? pickRevealDelegate(delegates);
-    if (!target || !activeSessionPath) return;
-    // Open the session panel (desktop collapsed → un-collapse; otherwise
-    // show the drawer/panel), then ask the sidebar to reveal the row.
-    const layout = useLayoutStore.getState();
-    if (layout.sessionCollapsed && layout.breakpoint !== "mobile") {
-      layout.toggleSessionCollapse();
-    } else if (layout.sessionPanel !== "pinned") {
-      layout.showSession();
-    }
-    useSubagentStore.getState().revealSubagent(activeSessionPath, target.sessionId);
-  }, [activeSessionPath, activeSessionId]);
 
   useEffect(() => {
     setInitialScrollCompleteSessionId(null);
@@ -1668,12 +1598,6 @@ export function ChatPanel() {
   ]);
 
   const isFilePreviewOpen = overlay === "file" && !!filePreview;
-  const chatIdentityTitle = chatIdentity
-    ? chatProjectPath
-      ? `${chatIdentity.title} · ${chatProjectPath}`
-      : chatIdentity.title
-    : "";
-  const chatIdentityClassName = chatIdentity ? sessionIdentityClass(chatIdentity) : "";
 
   return (
     <div
@@ -1684,37 +1608,8 @@ export function ChatPanel() {
       <RollbackOverlay />
       <ForkDialog />
       <>
-        <div className="flex items-center gap-2 px-2 py-1.5 bg-bg-secondary/90 border-b border-border-primary text-[11px] text-text-tertiary flex-shrink-0 sm:gap-4 sm:px-4">
-          <SessionToggleIcon />
-          {activeSessionId && <TokenStatusBar sessionId={activeSessionId} />}
-          {!isViewingSubagent && (
-            <DelegationBadge stats={delegationStats} onClick={handleDelegationBadgeClick} />
-          )}
-          {chatIdentity && (
-            <span
-              data-testid="chat-session-identity-badge"
-              data-session-kind={chatIdentity.kind}
-              className={`inline-flex min-w-0 max-w-[220px] items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${chatIdentityClassName}`}
-              title={chatIdentityTitle}
-            >
-              {chatIdentity.kind === "fork" ? (
-                <GitFork className="h-3 w-3 shrink-0" />
-              ) : (
-                <Bot className="h-3 w-3 shrink-0" />
-              )}
-              <span className="shrink-0">{chatIdentity.label}</span>
-              {chatProjectName && (
-                <span className="min-w-0 truncate text-current/75">{chatProjectName}</span>
-              )}
-            </span>
-          )}
-          <div className="ml-auto flex items-center gap-1">
-            <UIPendingCenter />
-            <NotificationCenter />
-            <ChangeReviewBell />
-            <StatusToggleIcon />
-          </div>
-        </div>
+        {/* 原型 v7 的聊天区顶上没有工具条（第 4 期 K3）：token 用量进「状态」页签；侧栏开关（手机）/ 委派徽标 /
+            待处理 / 通知 / 审查铃铛 挪到会话头右上角 */}
 
         <RetryNotification />
 
@@ -2157,84 +2052,9 @@ export function BackToMainSessionButton({
   );
 }
 
-function SessionToggleIcon() {
-  const { t } = useTranslation("chat");
-  const sessionPanel = useLayoutStore((s) => s.sessionPanel);
-  const sessionCollapsed = useLayoutStore((s) => s.sessionCollapsed);
-  const toggleSessionCollapse = useLayoutStore((s) => s.toggleSessionCollapse);
-  const showSession = useLayoutStore((s) => s.showSession);
-  const hideSession = useLayoutStore((s) => s.hideSession);
-  const isMobile = useLayoutStore((s) => s.breakpoint) === "mobile";
 
-  if (sessionCollapsed && !isMobile) {
-    return (
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleSessionCollapse();
-        }}
-        className="p-1 rounded transition-colors text-text-tertiary hover:text-text-primary hover:bg-surface-hover max-sm:-ml-1"
-        title={t("openSessionPanel")}
-      >
-        <PanelLeft className="w-3.5 h-3.5" />
-      </button>
-    );
-  }
-
-  if (sessionPanel === "pinned" && !isMobile) return null;
-
-  const isVisible = sessionPanel === "visible";
-
-  return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        if (isVisible) {
-          hideSession();
-        } else {
-          showSession();
-        }
-      }}
-      className={`p-1 rounded transition-colors max-sm:-ml-1 ${isVisible ? "text-accent hover:text-accent bg-accent/10" : "text-text-tertiary hover:text-text-primary hover:bg-surface-hover"}`}
-      title={isVisible ? t("closeSessionPanel") : t("openSessionPanel")}
-    >
-      <PanelLeft className="w-3.5 h-3.5" />
-    </button>
-  );
-}
-
-function StatusToggleIcon() {
-  const { t } = useTranslation("chat");
-  const statusPanel = useLayoutStore((s) => s.statusPanel);
-  const showStatus = useLayoutStore((s) => s.showStatus);
-  const hideStatus = useLayoutStore((s) => s.hideStatus);
-  const breakpoint = useLayoutStore((s) => s.breakpoint);
-  const isMobile = breakpoint === "mobile";
-  const isTablet = breakpoint === "tablet";
-
-  if (statusPanel === "pinned" && !isMobile && !isTablet) return null;
-
-  const isVisible = statusPanel === "visible";
-
-  return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        if (isVisible) {
-          hideStatus();
-        } else {
-          showStatus();
-        }
-      }}
-      className={`p-1 rounded transition-colors max-sm:-mr-1 ${isVisible ? "text-accent hover:text-accent bg-accent/10" : "text-text-tertiary hover:text-text-primary hover:bg-surface-hover"}`}
-      title={isVisible ? t("closeStatusPanel") : t("openStatusPanel")}
-    >
-      <PanelRight className="w-3.5 h-3.5" />
-    </button>
-  );
-}
-
-function ChangeReviewBell() {
+/** 会话头右上角的审查铃铛（第 4 期 K3 从聊天工具条挪过去）；从 ChatPanel 导出给 SessionHeader 用 */
+export function ChangeReviewBell() {
   const pendingReviewCount = useChangeReviewStore(
     (s) => s.changes.filter((c) => c.status === "pending").length,
   );

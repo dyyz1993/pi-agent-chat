@@ -41,6 +41,7 @@ import {
 } from "../../lib/api-client";
 import { useSessionStore } from "../../stores/use-session-store";
 import { useTierStore, TIER_KEYS, type TierKey } from "../../stores/use-tier-store";
+import { useThemeStore } from "../../stores/use-theme-store";
 import { ModelPickerButton } from "../model-picker/ModelPickerButton";
 import { Button, DropdownSelect, IconButton } from "../primitives";
 import { UsagePanel } from "../usage-panel/UsagePanel";
@@ -63,6 +64,8 @@ const log = createLogger("settings");
 
 interface SettingsPanelProps {
   onClose: () => void;
+  /** 打开时落到哪一页（首页底部的「档位」「MCP」胶囊用） */
+  initialTab?: SettingsTabId;
 }
 
 const TOGGLE_ITEMS: {
@@ -149,12 +152,16 @@ type TierSaveMessage = {
   text: string;
 };
 
-export function SettingsPanel({ onClose }: SettingsPanelProps) {
+export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
   const { t } = useTranslation("settings");
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState<SettingsTabId>("display");
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? "display");
   const settings = useSettingsStore();
+  const appTheme = useThemeStore((s) => s.theme);
+  const setAppTheme = useThemeStore((s) => s.setTheme);
+  const appLanguage = useThemeStore((s) => s.language);
+  const setAppLanguage = useThemeStore((s) => s.setLanguage);
   const toggle = useSettingsStore((s) => s.toggle);
   const reset = useSettingsStore((s) => s.reset);
   const chatViewMode = useSettingsStore((s) => s.chatViewMode);
@@ -404,6 +411,47 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   );
 
   const displayContent = (
+    <>
+    <SettingsSection title={t("appearanceTitle", "外观")}>
+      {/* 主题 / 语言：老侧栏底部那坨控件删掉后（第 4 期 K1，照原型）挪到这里 */}
+      <div className="rounded-lg border border-border-secondary bg-bg-primary/45 p-3" data-testid="settings-appearance">
+        <div className="mb-2 text-[13px] font-medium text-text-primary">{t("appearanceTitle", "外观")}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          {(["light", "dark"] as const).map((theme) => (
+            <button
+              key={theme}
+              type="button"
+              data-testid={`settings-theme-${theme}`}
+              aria-pressed={appTheme === theme}
+              onClick={() => setAppTheme(theme)}
+              className={`min-h-9 rounded-lg border px-3 text-xs transition-colors ${
+                appTheme === theme
+                  ? "border-accent bg-accent-muted text-accent-text"
+                  : "border-border-primary text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              {theme === "light" ? t("themeLight", "浅色") : t("themeDark", "深色")}
+            </button>
+          ))}
+          {(["zh-CN", "en"] as const).map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              data-testid={`settings-language-${lang}`}
+              aria-pressed={appLanguage === lang}
+              onClick={() => setAppLanguage(lang)}
+              className={`min-h-9 rounded-lg border px-3 text-xs transition-colors ${
+                appLanguage === lang
+                  ? "border-accent bg-accent-muted text-accent-text"
+                  : "border-border-primary text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              {lang === "zh-CN" ? "中文" : "English"}
+            </button>
+          ))}
+        </div>
+      </div>
+    </SettingsSection>
     <SettingsSection title={t("chatDisplay")}>
       <div className="rounded-lg border border-border-secondary bg-bg-primary/45 p-3">
         <div className="mb-2 flex items-start justify-between gap-3">
@@ -474,6 +522,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
         ))}
       </div>
     </SettingsSection>
+    </>
   );
 
   const retryContent = (

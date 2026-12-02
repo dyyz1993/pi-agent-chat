@@ -82,7 +82,8 @@ describe("SessionHeader", () => {
     expect(screen.getByTestId("session-chip-agent").textContent).toContain("home:agent.default");
     expect(screen.getByTestId("session-chip-model").textContent).toContain("mock model");
     expect(screen.getByTestId("session-chip-permission").textContent).toContain("home:more.permissionYolo");
-    expect(screen.getByTestId("session-chip-thinking").textContent).toContain("medium");
+    // 思考胶囊显示的是文案（status:thinkingMedium），点开能换
+    expect(screen.getByTestId("session-chip-thinking").textContent).toContain("status:thinkingMedium");
     // 不是隔离 worktree → 没有隔离胶囊
     expect(screen.queryByTestId("session-chip-isolated")).toBeNull();
     expect(screen.queryByTestId("tab-add-project")).toBeNull();
@@ -144,5 +145,41 @@ describe("SessionHeader", () => {
     expect(screen.getByTestId("session-header-title").textContent).toContain("sessionHeader.untitled");
     expect(screen.queryByTestId("session-chip-space")).toBeNull();
     expect(screen.queryByTestId("session-chip-agent")).toBeNull();
+  });
+});
+
+describe("SessionHeader · switchable chips (relocated from the old sidebar bottom controls, K1)", () => {
+  it("agent chip opens a list and switching calls agent.switchAgent + updates the chip", async () => {
+    useAgentStore.setState({
+      currentAgentBySession: { s1: "build" },
+      agents: [{ name: "explore", description: "Read-only exploration", source: "user", filePath: "/x/explore.md" }],
+    } as never);
+    render(<SessionHeader />);
+    fireEvent.click(screen.getByTestId("session-chip-agent"));
+    const opt = await screen.findByTestId("session-chip-agent-option-explore");
+    expect(opt.textContent).toContain("explore");
+    fireEvent.click(opt);
+    await waitFor(() =>
+      expect(
+        mockApiCall.mock.calls.some(
+          (c) => c[0] === "agent.switchAgent" && (c[1] as { agentName: string }).agentName === "explore",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(screen.getByTestId("session-chip-agent").textContent).toContain("explore"));
+  });
+
+  it("thinking chip lists the levels and calls agent.setThinkingLevel", async () => {
+    render(<SessionHeader />);
+    fireEvent.click(screen.getByTestId("session-chip-thinking"));
+    const opt = await screen.findByTestId("session-chip-thinking-option-high");
+    fireEvent.click(opt);
+    await waitFor(() =>
+      expect(
+        mockApiCall.mock.calls.some(
+          (c) => c[0] === "agent.setThinkingLevel" && (c[1] as { level: string }).level === "high",
+        ),
+      ).toBe(true),
+    );
   });
 });

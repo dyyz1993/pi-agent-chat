@@ -1,6 +1,8 @@
 {
   "title": "What do you want to do?",
   "subtitle": "Open and chat. To change where it runs, tap “Machine”, “Space” or “Model” under the box.",
+  "hintProjectPrefix": "New sessions land in ",
+  "hintDefaultPrefix": "No session picked → lands in ",
   "placeholder": "Ask anything, have it read files, run commands, write code…",
   "starting": "Starting the session…",
   "startFailed": "Could not start the session: {{error}}",
@@ -83,7 +85,7 @@
     "sessions": "Sessions",
     "segments": "Sidebar sections",
     "search": "Search sessions",
-    "searchPlaceholder": "Search title, project, path…",
+    "searchPlaceholder": "Search sessions, projects, branches, machines…",
     "clearSearch": "Clear search",
     "filterAll": "All",
     "filterPending": "Needs you",
@@ -96,6 +98,12 @@
     "reload": "Reload agent",
     "rowMenu": "Session actions",
     "collapseSidebar": "Collapse to icon rail",
+    "groupByProject": "By project",
+    "groupByMachine": "By machine",
+    "liveAutomations": "running",
+    "machinesTitle": "This Mac is online; SSH machines count as online while one of their sessions is connected",
+    "machinesStatus": "{{online}} online · {{offline}} offline",
+    "project": "Project",
     "expandSidebar": "Expand sidebar"
   },
   "automation": {

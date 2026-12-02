@@ -1,6 +1,8 @@
 {
   "title": "想做点什么？",
   "subtitle": "打开就能聊。要换地方，点输入框下面的「机器」「空间」或「模型」",
+  "hintProjectPrefix": "新会话落在项目 ",
+  "hintDefaultPrefix": "没选中会话 → 落在 ",
   "placeholder": "随便问、让它读文件、跑命令、写代码…",
   "starting": "正在起会话…",
   "startFailed": "起会话失败：{{error}}",
@@ -83,7 +85,7 @@
     "sessions": "会话",
     "segments": "侧栏分段",
     "search": "搜索会话",
-    "searchPlaceholder": "搜标题、项目、路径…",
+    "searchPlaceholder": "搜会话、项目、分支、机器…",
     "clearSearch": "清空搜索",
     "filterAll": "全部",
     "filterPending": "待处理",
@@ -96,6 +98,12 @@
     "reload": "重新加载",
     "rowMenu": "会话操作",
     "collapseSidebar": "折叠成图标栏",
+    "groupByProject": "按项目",
+    "groupByMachine": "按机器",
+    "liveAutomations": "个在跑",
+    "machinesTitle": "本机在线；SSH 机器上有会话连着就算在线",
+    "machinesStatus": "{{online}} 台在线 · {{offline}} 台离线",
+    "project": "项目",
     "expandSidebar": "展开侧栏"
   },
   "automation": {

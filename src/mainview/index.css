@@ -240,6 +240,7 @@ button {
   --color-accent-hover: #6358e0;
   --color-accent-muted: rgba(116, 108, 255, 0.12);
   --color-accent-text: #5b47d4;
+  --color-accent-strong: #5b47d4;
 
   --color-success: #16845f;
   --color-warning: #b36b00;
@@ -382,6 +383,7 @@ html[data-theme="dark"] {
   --color-accent-hover: #8d88ff;
   --color-accent-muted: rgba(116, 108, 255, 0.18);
   --color-accent-text: #a8b0ff;
+  --color-accent-strong: #6358e0;
 
   --color-success: #46dd89;
   --color-warning: #eab308;

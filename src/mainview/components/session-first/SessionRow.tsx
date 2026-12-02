@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Folder,
   GitBranch,
   Laptop,
   Loader2,
@@ -25,6 +26,7 @@ import {
   RefreshCw,
   RotateCw,
   Server,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -35,7 +37,6 @@ import {
   formatAbsoluteTime,
   formatRelativeTime,
   relativeTimeStringsFromT,
-  shortenPath,
 } from "../../lib/relative-time";
 import { rowStatusOf } from "../../lib/session-list";
 import { cx } from "../../lib/classes";
@@ -66,6 +67,20 @@ export function projectLabel(
   if (match) return defaultSpaceLabel(match[1]);
   const name = projectPath.split("/").filter(Boolean).pop() ?? projectPath;
   return name;
+}
+
+/**
+ * 行里第二行元数据开头的那个目录（原型 shortDir）：默认空间 → `pi-space/12-02`；
+ * 项目目录最后一节就是项目名 → 只给上一级 `…/父目录`，否则给最后两节 `…/a/b`。
+ */
+export function shortDirOf(projectPath: string, projectName: string): string {
+  const space = projectPath.match(/\/pi-space\/\d{4}-(\d{2})-(\d{2})\/?$/);
+  if (space) return `pi-space/${space[1]}-${space[2]}`;
+  const segs = projectPath.replace(/^~\//, "").replace(/\/+$/, "").split("/");
+  if (segs.length === 1) return segs[0];
+  const last = segs[segs.length - 1];
+  if (last === projectName) return `…/${segs[segs.length - 2]}`;
+  return `…/${segs.slice(-2).join("/")}`;
 }
 
 export function sessionRowTitle(session: SessionMeta, emptyLabel: string): string {
@@ -135,25 +150,13 @@ export const SessionRow = memo(function SessionRow({
 
   const statusIcon =
     rowStatus === "running" ? (
-      <Loader2
-        className="h-3.5 w-3.5 animate-spin text-accent"
-        aria-label={t("home:status.running")}
-      />
+      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-label={t("home:status.running")} />
     ) : rowStatus === "pending" ? (
-      <AlertTriangle
-        className="h-3.5 w-3.5 text-status-warning"
-        aria-label={t("home:status.pending")}
-      />
+      <AlertTriangle className="h-3.5 w-3.5" aria-label={t("home:status.pending")} />
     ) : rowStatus === "retrying" ? (
-      <RefreshCw
-        className="h-3.5 w-3.5 text-status-warning"
-        aria-label={t("home:status.retrying")}
-      />
+      <RefreshCw className="h-3.5 w-3.5" aria-label={t("home:status.retrying")} />
     ) : (
-      <span
-        className="inline-block h-1.5 w-1.5 rounded-full bg-text-tertiary"
-        aria-label={t("home:status.idle")}
-      />
+      <Check className="h-3.5 w-3.5" aria-label={t("home:status.idle")} />
     );
 
   const startRename = () => {
@@ -193,6 +196,26 @@ export const SessionRow = memo(function SessionRow({
     useSessionStore.getState().deleteSession(session.sessionId);
   };
 
+  const sep = <span aria-hidden className="text-text-tertiary">·</span>;
+  // 原型 v7 的 .sess：grid 18px | 标题 | 时间；两行元数据各占第 2~3 列（项目 · 分支 / 目录 · 隔离 · 机器）
+  const defaultSpaceDate = session.projectPath.match(/\/pi-space\/(\d{4})-(\d{2})-(\d{2})\/?$/);
+  const projectName = defaultSpaceDate ? t("home:space.default") : label;
+  // 左侧图标颜色照原型：运行中青（info）、等你处理黄（warning）、其余灰
+  const statusClass =
+    rowStatus === "running"
+      ? "text-status-info"
+      : rowStatus === "pending" || rowStatus === "retrying"
+        ? "text-status-warning"
+        : "text-text-tertiary";
+  const statusLabel =
+    rowStatus === "running"
+      ? t("home:status.running")
+      : rowStatus === "pending"
+        ? t("home:status.pending")
+        : rowStatus === "retrying"
+          ? t("home:status.retrying")
+          : t("home:status.idle");
+
   return (
     <div className="relative">
       <div
@@ -212,131 +235,144 @@ export const SessionRow = memo(function SessionRow({
           }
         }}
         className={cx(
-          "group relative flex w-full cursor-pointer items-start gap-2 rounded-md px-2 text-left outline-none",
-          "min-h-[44px] py-2 sm:min-h-0 sm:py-1.5",
-          "hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent/60",
-          active && "bg-accent/10 hover:bg-accent/15",
+          "group relative grid w-full cursor-pointer grid-cols-[18px_1fr_auto] items-start gap-x-2 gap-y-0.5 rounded-lg px-2 py-[7px] text-left outline-none",
+          "min-h-[44px] sm:min-h-0",
+          "hover:bg-bg-tertiary focus-visible:ring-2 focus-visible:ring-accent/60",
+          active && "bg-accent-muted hover:bg-accent-muted",
         )}
       >
-        <span className="relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+        <span className={cx("flex h-[18px] items-start justify-center pt-[3px]", statusClass)} title={statusLabel}>
           {statusIcon}
-          {unread && !active && (
-            <span
-              className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-bg-secondary"
-              title={t("home:sidebar.unread")}
-              data-testid="unread-dot"
-            />
-          )}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2">
-            {editing ? (
-              <span
-                className="flex min-w-0 flex-1 items-center gap-1"
-                onClick={(e) => e.stopPropagation()}
+        <span className="flex min-w-0 items-center gap-1.5">
+          {editing ? (
+            <span className="flex min-w-0 flex-1 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <input
+                ref={inputRef}
+                value={draft}
+                autoFocus
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") confirmRename();
+                  if (e.key === "Escape") setEditing(false);
+                }}
+                className="min-w-0 flex-1 rounded border border-border-focus bg-bg-elevated px-1.5 py-0.5 text-[13.5px] text-text-primary outline-none"
+                aria-label={t("common:rename")}
+              />
+              <button
+                type="button"
+                onClick={confirmRename}
+                className="rounded p-0.5 text-status-success hover:bg-surface-hover"
+                aria-label={t("common:confirm")}
               >
-                <input
-                  ref={inputRef}
-                  value={draft}
-                  autoFocus
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") confirmRename();
-                    if (e.key === "Escape") setEditing(false);
-                  }}
-                  className="min-w-0 flex-1 rounded border border-border-focus bg-bg-elevated px-1.5 py-0.5 text-xs text-text-primary outline-none"
-                  aria-label={t("common:rename")}
-                />
-                <button
-                  type="button"
-                  onClick={confirmRename}
-                  className="rounded p-0.5 text-status-success hover:bg-surface-hover"
-                  aria-label={t("common:confirm")}
-                >
-                  <Check className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="rounded p-0.5 text-text-tertiary hover:bg-surface-hover"
-                  aria-label={t("common:cancel")}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ) : (
-              <span
-                className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary"
-                title={title}
+                <Check className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="rounded p-0.5 text-text-tertiary hover:bg-surface-hover"
+                aria-label={t("common:cancel")}
               >
-                {title}
-              </span>
-            )}
-            <span className="shrink-0 text-[11px] tabular-nums text-text-tertiary">
-              {formatRelativeTime(session.updatedAt, strings)}
+                <X className="h-3 w-3" />
+              </button>
             </span>
+          ) : (
+            <span className="min-w-0 truncate text-[13.5px] font-medium text-text-primary" title={title}>
+              {unread && !active && (
+                <span
+                  className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle"
+                  title={t("home:sidebar.unread")}
+                  data-testid="unread-dot"
+                />
+              )}
+              <span data-testid="session-title">{title}</span>
+              {session.pinned && <Pin className="ml-1 inline h-3 w-3 text-accent" aria-label={t("sidebar:pin")} />}
+            </span>
+          )}
+          <button
+            ref={menuAnchorRef}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen((v) => !v);
+            }}
+            className="h-5 w-5 shrink-0 rounded text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            aria-label={t("home:sidebar.rowMenu")}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            data-testid={`session-row-menu-${session.sessionId}`}
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" />
+          </button>
+        </span>
+        <span className="whitespace-nowrap pt-[3px] text-xs text-text-tertiary tabular-nums" title={t("home:sidebar.updated", { time: formatAbsoluteTime(session.updatedAt) })}>
+          {formatRelativeTime(session.updatedAt, strings)}
+        </span>
+        <span
+          className="col-span-2 col-start-2 min-w-0 text-xs leading-[1.5] text-text-tertiary"
+          title={`${t("home:sidebar.project")}: ${session.projectPath}`}
+        >
+          {defaultSpaceDate ? <Sparkles className="mr-0.5 inline h-3 w-3" /> : <Folder className="mr-0.5 inline h-3 w-3" />}
+          <span className={cx(!isolated && "text-text-secondary", "align-middle")}>{projectName}</span>
+          {branch ? (
+            <>
+              {sep}
+              <GitBranch className="mr-0.5 inline h-3 w-3" />
+              <span className="align-middle" data-testid="session-branch">
+                {branch}
+              </span>
+            </>
+          ) : defaultSpaceDate ? (
+            <>
+              {sep}
+              <span className="align-middle">{defaultSpaceDate[2]}-{defaultSpaceDate[3]}</span>
+            </>
+          ) : null}
+          {session.delegateParentSessionId && !session.sessionId.startsWith("sess_sub_") && (
+            <span className="ml-1.5 inline-flex shrink-0 align-middle rounded bg-surface-dim px-1 text-[10px] text-text-tertiary">
+              {session.sessionId.startsWith("sess_coord_") ? t("home:sidebar.delegate") : t("home:sidebar.fork")}
+            </span>
+          )}
+          {hasSubagents && (
             <button
-              ref={menuAnchorRef}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setMenuOpen((v) => !v);
+                actions.onToggleSubagents?.(session);
               }}
-              className="-mr-1 h-5 w-5 shrink-0 rounded text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-              aria-label={t("home:sidebar.rowMenu")}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              data-testid={`session-row-menu-${session.sessionId}`}
+              className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-[11px] text-text-tertiary hover:text-text-primary"
+              aria-expanded={subagentsExpanded}
+              aria-label={t("home:sidebar.subtasksCount", { count: subagents?.length ?? 0 })}
+              title={t("home:sidebar.subtasksCount", { count: subagents?.length ?? 0 })}
+              data-testid={`session-subagents-toggle-${session.sessionId}`}
             >
-              <MoreHorizontal className="h-3.5 w-3.5" />
+              {subagentsExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              <Bot className="h-3 w-3" />
+              {subagents?.length}
             </button>
+          )}
+        </span>
+        <span
+          className="col-span-2 col-start-2 flex min-w-0 items-center gap-[3px] whitespace-nowrap text-xs leading-[1.5] text-text-tertiary"
+          title={`${t("home:space.label")}: ${session.projectPath}`}
+        >
+          {/* 目录那段可以省略，机器名永远露着 */}
+          <span className="min-w-0 truncate font-mono" data-testid="session-dir">
+            {shortDirOf(session.projectPath, projectName)}
           </span>
-          <span className="mt-0.5 flex items-center gap-1 text-[11px] text-text-tertiary">
-            <span className={cx("truncate", !isolated && "text-text-secondary")}>{label}</span>
-            {branch && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="inline-flex min-w-0 items-center gap-0.5">
-                  <GitBranch className="h-2.5 w-2.5 shrink-0" />
-                  <span className="truncate" data-testid="session-branch">
-                    {branch}
-                  </span>
-                </span>
-              </>
-            )}
-            {isolated && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-accent/10 px-1 text-[10px] text-accent">
-                <Boxes className="h-2.5 w-2.5" />
+          {sep}
+          {isolated && (
+            <>
+              <span className="inline-flex shrink-0 items-center text-status-info">
+                <Boxes className="mr-0.5 inline h-3 w-3" />
                 {t("home:sidebar.isolated")}
               </span>
-            )}
-            {session.delegateParentSessionId && !session.sessionId.startsWith("sess_sub_") && (
-              <span className="shrink-0 rounded bg-surface-dim px-1 text-[10px] text-text-tertiary">
-                {session.sessionId.startsWith("sess_coord_")
-                  ? t("home:sidebar.delegate")
-                  : t("home:sidebar.fork")}
-              </span>
-            )}
-            <span className="hidden truncate sm:inline" title={session.projectPath}>
-              {shortenPath(session.projectPath)}
-            </span>
-            <span className="ml-auto inline-flex shrink-0 items-center gap-0.5">
-              {hasSubagents && (
-                <span className="inline-flex items-center gap-0.5 rounded px-1 text-[10px] text-text-tertiary">
-                  <Bot className="h-2.5 w-2.5" />
-                  {subagents?.length}
-                </span>
-              )}
-              {remote ? (
-                <Server className="h-2.5 w-2.5 text-accent" />
-              ) : (
-                <Laptop className="h-2.5 w-2.5" />
-              )}
-              <span data-testid="session-machine" data-remote={remote ? "true" : "false"}>
-                {machineLabel}
-              </span>
-              {session.pinned && <Pin className="h-2.5 w-2.5 shrink-0 text-accent" />}
-            </span>
+              {sep}
+            </>
+          )}
+          <span className={cx("inline-flex shrink-0 items-center", remote && "text-runtime-ssh")} data-testid="session-machine" data-remote={remote ? "true" : "false"}>
+            {remote ? <Server className="mr-0.5 inline h-3 w-3" /> : <Laptop className="mr-0.5 inline h-3 w-3" />}
+            {machineLabel}
           </span>
         </span>
         {/* 悬停详情：窄屏不显示（第二行已经常显）。放在行里面，这样悬停下面的子任务行不会误弹父会话的卡 */}
@@ -357,25 +393,6 @@ export const SessionRow = memo(function SessionRow({
         </div>
       </div>
 
-      {hasSubagents && actions.onToggleSubagents && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            actions.onToggleSubagents?.(session);
-          }}
-          className="ml-[22px] mt-0.5 inline-flex items-center gap-0.5 text-[10px] text-text-tertiary hover:text-text-primary"
-          aria-expanded={subagentsExpanded}
-          data-testid={`session-subagents-toggle-${session.sessionId}`}
-        >
-          {subagentsExpanded ? (
-            <ChevronDown className="h-3 w-3" />
-          ) : (
-            <ChevronRight className="h-3 w-3" />
-          )}
-          {t("home:sidebar.subtasksCount", { count: subagents?.length ?? 0 })}
-        </button>
-      )}
       {hasSubagents && subagentsExpanded && (
         <div className="mt-0.5" data-testid={`session-subagents-${session.sessionId}`}>
           {subagentsLoading && subagents?.length === 0 && null}

@@ -26,6 +26,7 @@
   "settings": "设置",
   "addProject": "添加项目",
   "sessionHeader.new": "新会话",
+  "openSessionList": "打开会话列表",
   "sessionHeader.untitled": "新会话",
   "sessionHeader.renameHint": "点一下改名",
   "sessionHeader.spaceHint": "——换空间要新开会话",

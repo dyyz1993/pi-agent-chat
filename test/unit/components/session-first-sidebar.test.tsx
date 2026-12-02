@@ -310,7 +310,8 @@ describe("SessionFirstSidebar", () => {
 
   it("search narrows rows and keeps a parent whose subtask matched", () => {
     renderSidebar();
-    fireEvent.click(screen.getByTestId("session-search-toggle"));
+    // 搜索框常驻（原型 v7），没有开关了
+    expect(screen.queryByTestId("session-search-toggle")).toBeNull();
     const input = screen.getByTestId("session-search");
     fireEvent.change(input, { target: { value: "first message of b" } });
     expect(
@@ -339,7 +340,9 @@ describe("SessionFirstSidebar", () => {
     };
     renderSidebar();
     const toggle = screen.getByTestId("session-subagents-toggle-a");
-    expect(toggle).toHaveTextContent("home:sidebar.subtasksCount");
+    // 原型的行里只画一个数字 + 机器人图标，文字说明在 aria-label / title 上
+    expect(toggle).toHaveTextContent("1");
+    expect(toggle.getAttribute("aria-label")).toContain("home:sidebar.subtasksCount");
     fireEvent.click(toggle);
     expect(subagentState.loadSubsessions).toHaveBeenCalledWith("/tmp/a.jsonl");
     const sub = screen.getByTestId("subagent-item-sub-1");
@@ -414,10 +417,15 @@ describe("SessionFirstSidebar", () => {
     expect(screen.getByText("home:sidebar.empty")).toBeInTheDocument();
   });
 
-  it("bottomSlot renders inside the sidebar (chat view's tier/model controls)", () => {
-    renderSidebar({ bottomSlot: <div data-testid="bottom-slot-probe" /> });
+  it("has the prototype's chrome: brand + ＋新会话, an always-on search box, segmented tabs and a one-line footer (no bottom controls)", () => {
+    renderSidebar({ onOpenSettings: vi.fn() });
     const sidebar = screen.getByTestId("session-sidebar");
-    expect(within(sidebar).getByTestId("bottom-slot-probe")).toBeInTheDocument();
+    expect(within(sidebar).getByTestId("new-session-button").textContent).toContain("home:sidebar.newChat");
+    expect(within(sidebar).getByTestId("session-search")).toBeTruthy();
+    expect(screen.queryByTestId("session-search-toggle")).toBeNull();
+    expect(within(sidebar).getByTestId("sidebar-segment-recent").getAttribute("aria-selected")).toBe("true");
+    expect(within(sidebar).getByTestId("sidebar-machines").getAttribute("data-online")).toBe("1");
+    expect(within(sidebar).getByTestId("settings-open-btn").textContent).toContain("home:sidebar.settings");
   });
 });
 

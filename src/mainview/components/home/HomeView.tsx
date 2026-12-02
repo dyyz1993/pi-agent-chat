@@ -12,10 +12,13 @@ import {
   Brain,
   Folder,
   FolderOpen,
+  Gauge,
   Laptop,
   Loader2,
   Server,
   Shield,
+  ArrowUp,
+  Plug,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -38,6 +41,9 @@ import { findSessionProjectPath, useSessionStore } from "../../stores/use-sessio
 import { useTierStore } from "../../stores/use-tier-store";
 import { InputBar } from "../chat/InputBar";
 import { HomeChip } from "./HomeChip";
+import { cx } from "../../lib/classes";
+import { useRemoteProjectsStore } from "../../stores/use-remote-projects-store";
+import { formatRelativeTime, relativeTimeStringsFromT } from "../../lib/relative-time";
 import { projectLabel, sessionRowTitle } from "../session-first/SessionRow";
 
 const SPACE_INHERIT = "inherit";
@@ -130,6 +136,8 @@ interface HomeViewProps {
   onOpenProjectPicker: () => void;
   /** 打开 SSH 机器向导（连接 / 浏览远端目录 / 资源同步）；选好后 App 把机器和空间写回首页参数 */
   onOpenSshDialog?: () => void;
+  /** 首页底部的「档位」「MCP」项目胶囊：打开设置并落到某一页（原型 data-sec） */
+  onOpenSettingsTab?: (tab: "models" | "resources") => void;
 }
 
 export function HomeView({
@@ -138,6 +146,7 @@ export function HomeView({
   onOpenSession,
   onOpenProjectPicker,
   onOpenSshDialog,
+  onOpenSettingsTab,
 }: HomeViewProps) {
   const { t } = useTranslation("home");
   const { t: tChat } = useTranslation("chat");
@@ -414,134 +423,165 @@ export function HomeView({
       (params.space.kind === "inherit" && Boolean(contextSessionId)));
   const canSend = inputText.trim().length > 0 && !starting && !needsRemotePick;
   const recentThree = recent.slice(0, 3);
+  // 输入框里那行提示（原型 .ctx-hint）：沿用当前会话 / 落在默认 / 落在项目
+  const [resolvedDefaultSpace, setResolvedDefaultSpace] = useState<string | null>(null);
+  useEffect(() => {
+    if (params.space.kind !== "inherit" || contextSessionId) return;
+    let cancelled = false;
+    apiClient
+      .call("project.getDefaultSpaceDir", {})
+      .then((res) => {
+        if (!cancelled) setResolvedDefaultSpace((res.resolved as string) ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [params.space.kind, contextSessionId]);
+  const remoteHosts = useRemoteProjectsStore((st) => st.byLocalPath);
+  const machineOfRecent = (session: SessionMeta) => remoteHosts[session.projectPath]?.host ?? null;
+  const statusLabelOf = (session: SessionMeta) => {
+    const st = statuses[session.sessionId] ?? session.status;
+    if (st === "streaming" || st === "compacting") return t("status.running");
+    if (st === "permission") return t("status.pending");
+    if (st === "retrying") return t("status.retrying");
+    return t("status.idle");
+  };
 
   return (
     <div className="flex h-full flex-col overflow-y-auto" data-testid="home-view">
-      <div className="m-auto flex w-full max-w-2xl flex-col px-4 py-6 sm:px-6">
-        <h1 className="text-xl font-semibold tracking-normal text-text-primary sm:text-2xl">
-          {t("title")}
-        </h1>
-        <p className="mt-1 text-sm text-text-secondary">{t("subtitle")}</p>
+      {/* 原型 v7 .home：居中一列；输入框是一张卡片，胶囊在卡片里；下面「接着上次」+「或者选个项目再聊」 */}
+      {/* 原型 .composer max-width 760：容器 800 = 760 + 两侧 20 内边距 */}
+      <div className="m-auto flex w-full max-w-[800px] flex-col items-center gap-[18px] px-5 pb-6 pt-14 max-sm:pt-10">
+        <h1 className="m-0 text-[22px] font-semibold tracking-tight text-text-primary">{t("title")}</h1>
+        <p className="-mt-3 text-center text-[13px] text-text-secondary">{t("subtitle")}</p>
 
-        <div className="mt-5 flex items-end gap-1.5 max-[768px]:gap-1">
-          <div className="relative flex-1 overflow-visible rounded-xl border border-border-primary bg-bg-elevated/95 transition-colors focus-within:border-border-focus focus-within:shadow-sm">
-            <InputBar
-              onSend={() => void handleSend()}
-              sessionId=""
-              disabled={starting}
-              sendDisabled={!canSend}
-              placeholder={t("placeholder")}
-              historyEnabled={false}
+        <div
+          className="w-full rounded-[18px] border border-border-primary bg-bg-elevated px-3 pb-2 pt-2.5 shadow-md transition-colors focus-within:border-border-focus"
+          data-testid="home-composer"
+        >
+          <InputBar
+            onSend={() => void handleSend()}
+            sessionId=""
+            disabled={starting}
+            sendDisabled={!canSend}
+            placeholder={t("placeholder")}
+            historyEnabled={false}
+            embedded
+          />
+          <div className="flex flex-wrap items-center gap-2 px-0.5 pt-1.5" data-testid="home-chips">
+            <HomeChip
+              icon={machineIsSsh ? <Server className="h-3.5 w-3.5 shrink-0" /> : <Laptop className="h-3.5 w-3.5 shrink-0" />}
+              label={params.machine.kind === "ssh" ? params.machine.name : t("machine.local")}
+              title={params.machine.kind === "ssh" ? params.machine.host : t("machine.localHint")}
+              options={machineOptions}
+              value={machineToChipValue(params.machine)}
+              menuTitle={t("machine.label")}
+              onSelect={pickMachine}
+              testId="home-chip-machine"
             />
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleSend()}
-            disabled={!canSend}
-            aria-label={starting ? t("starting") : tChat("send")}
-            title={starting ? t("starting") : tChat("send")}
-            data-testid="home-send"
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors max-[768px]:h-10 max-[768px]:w-10 ${
-              canSend
-                ? "bg-accent text-white hover:bg-accent-hover shadow-sm shadow-accent/20"
-                : "bg-surface-dim text-text-tertiary cursor-not-allowed"
-            }`}
-          >
-            {starting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-          </button>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="home-chips">
-          <HomeChip
-            icon={
-              machineIsSsh ? (
-                <Server className="h-3 w-3 shrink-0" />
+            <HomeChip
+              icon={<Sparkles className="h-3.5 w-3.5 shrink-0" />}
+              label={spaceLabel}
+              title={t("space.label")}
+              options={spaceOptions}
+              value={spaceToChipValue(params.space)}
+              menuTitle={t("space.label")}
+              onSelect={pickSpace}
+              testId="home-chip-space"
+            />
+            <HomeChip
+              icon={<Boxes className="h-3.5 w-3.5 shrink-0" />}
+              label={params.isolated ? t("isolated.on") : t("isolated.off")}
+              title={isolationAvailable ? t("isolated.hint") : t("isolated.unavailable")}
+              onClick={isolationAvailable ? () => setParams({ isolated: !params.isolated }) : undefined}
+              testId="home-chip-isolated"
+            />
+            <HomeChip
+              icon={<Bot className="h-3.5 w-3.5 shrink-0" />}
+              label={agentLabel}
+              title={t("agent.label")}
+              options={agentOptions}
+              value={params.agent ?? ""}
+              menuTitle={t("agent.label")}
+              onSelect={(value) => setParams({ agent: value || null })}
+              testId="home-chip-agent"
+            />
+            <HomeChip
+              icon={<Gauge className="h-3.5 w-3.5 shrink-0" />}
+              label={tierLabel}
+              title={t("tier.label")}
+              options={tierOptions}
+              value={params.tier ?? TIER_INHERIT}
+              menuTitle={t("tier.label")}
+              onSelect={(value) => setParams({ tier: value === TIER_INHERIT ? null : (value as HomeTier) })}
+              testId="home-chip-tier"
+            />
+            <HomeChip
+              icon={<Zap className="h-3.5 w-3.5 shrink-0" />}
+              label={modelLabel}
+              title={t("model.label")}
+              options={models.length > 0 ? modelOptions : undefined}
+              value={params.model ?? MODEL_INHERIT}
+              menuTitle={t("model.label")}
+              onSelect={(value) => setParams({ model: value === MODEL_INHERIT ? null : value })}
+              testId="home-chip-model"
+            />
+            <HomeChip
+              icon={<Brain className="h-3.5 w-3.5 shrink-0" />}
+              label={moreLabel}
+              title={`${t("more.permission")} · ${t("more.thinking")}`}
+              options={moreOptions}
+              value={moreValue}
+              onSelect={(value) => {
+                const parsed = parseMoreValue(value);
+                if (value === `${PERM_PREFIX}inherit`) setParams({ permission: null });
+                else if (value === `${THINK_PREFIX}inherit`) setParams({ thinking: null });
+                else if (parsed.permission) setParams({ permission: parsed.permission });
+                else if (parsed.thinking) setParams({ thinking: parsed.thinking });
+              }}
+              testId="home-chip-more"
+            />
+            <span className="min-w-[140px] flex-1 text-sm tracking-[.01em] text-text-tertiary" data-testid="home-hint">
+              {contextSessionId ? (
+                <>
+                  {t("space.inherit")}
+                  <br />
+                  <span className="text-xs">{t("space.inheritHint")}</span>
+                </>
+              ) : params.space.kind === "project" ? (
+                <>
+                  {t("hintProjectPrefix")}
+                  <b className="font-medium text-text-secondary">{params.space.name}</b>
+                </>
               ) : (
-                <Laptop className="h-3 w-3 shrink-0" />
-              )
-            }
-            label={params.machine.kind === "ssh" ? params.machine.name : t("machine.local")}
-            title={params.machine.kind === "ssh" ? params.machine.host : t("machine.localHint")}
-            options={machineOptions}
-            value={machineToChipValue(params.machine)}
-            menuTitle={t("machine.label")}
-            onSelect={pickMachine}
-            testId="home-chip-machine"
-          />
-          <HomeChip
-            icon={<Sparkles className="h-3 w-3 shrink-0" />}
-            label={spaceLabel}
-            title={t("space.label")}
-            options={spaceOptions}
-            value={spaceToChipValue(params.space)}
-            menuTitle={t("space.label")}
-            onSelect={pickSpace}
-            testId="home-chip-space"
-          />
-          <HomeChip
-            icon={<Boxes className="h-3 w-3 shrink-0" />}
-            label={params.isolated ? t("isolated.on") : t("isolated.off")}
-            title={isolationAvailable ? t("isolated.hint") : t("isolated.unavailable")}
-            onClick={
-              isolationAvailable ? () => setParams({ isolated: !params.isolated }) : undefined
-            }
-            testId="home-chip-isolated"
-          />
-          <HomeChip
-            icon={<Bot className="h-3 w-3 shrink-0" />}
-            label={agentLabel}
-            title={t("agent.label")}
-            options={agentOptions}
-            value={params.agent ?? ""}
-            menuTitle={t("agent.label")}
-            onSelect={(value) => setParams({ agent: value || null })}
-            testId="home-chip-agent"
-          />
-          <HomeChip
-            icon={<Zap className="h-3 w-3 shrink-0" />}
-            label={tierLabel}
-            title={t("tier.label")}
-            options={tierOptions}
-            value={params.tier ?? TIER_INHERIT}
-            menuTitle={t("tier.label")}
-            onSelect={(value) =>
-              setParams({ tier: value === TIER_INHERIT ? null : (value as HomeTier) })
-            }
-            testId="home-chip-tier"
-          />
-          <HomeChip
-            icon={<Zap className="h-3 w-3 shrink-0" />}
-            label={modelLabel}
-            title={t("model.label")}
-            options={models.length > 0 ? modelOptions : undefined}
-            value={params.model ?? MODEL_INHERIT}
-            menuTitle={t("model.label")}
-            onSelect={(value) => setParams({ model: value === MODEL_INHERIT ? null : value })}
-            testId="home-chip-model"
-          />
-          <HomeChip
-            icon={<Brain className="h-3 w-3 shrink-0" />}
-            label={moreLabel}
-            title={`${t("more.permission")} · ${t("more.thinking")}`}
-            options={moreOptions}
-            value={moreValue}
-            onSelect={(value) => {
-              const parsed = parseMoreValue(value);
-              if (value === `${PERM_PREFIX}inherit`) setParams({ permission: null });
-              else if (value === `${THINK_PREFIX}inherit`) setParams({ thinking: null });
-              else if (parsed.permission) setParams({ permission: parsed.permission });
-              else if (parsed.thinking) setParams({ thinking: parsed.thinking });
-            }}
-            testId="home-chip-more"
-          />
+                <>
+                  {t("hintDefaultPrefix")}
+                  <b className="font-medium text-text-secondary">{t("space.default")}</b>
+                  {resolvedDefaultSpace ? `(${resolvedDefaultSpace})` : ""}
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleSend()}
+              disabled={!canSend}
+              aria-label={starting ? t("starting") : tChat("send")}
+              title={starting ? t("starting") : tChat("send")}
+              data-testid="home-send"
+              className={`ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors max-sm:h-11 max-sm:w-11 ${
+                canSend
+                  ? "bg-accent-strong text-white hover:bg-accent-hover"
+                  : "bg-bg-tertiary text-text-tertiary cursor-default"
+              }`}
+            >
+              {starting ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <ArrowUp className="h-[18px] w-[18px]" />}
+            </button>
+          </div>
         </div>
 
         {needsRemotePick && (
-          <div className="mt-2 text-xs text-status-warning" data-testid="home-pick-remote-hint">
+          <div className="w-full text-xs text-status-warning" data-testid="home-pick-remote-hint">
             {t("machine.pickProject")}
           </div>
         )}
@@ -549,7 +589,7 @@ export function HomeView({
         {error && (
           <div
             role="alert"
-            className="mt-3 flex items-start gap-2 rounded-lg border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="flex w-full items-start gap-2 rounded-lg border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
             data-testid="home-start-error"
           >
             <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -557,48 +597,55 @@ export function HomeView({
           </div>
         )}
         {starting && (
-          <div className="mt-3 text-xs text-text-tertiary" data-testid="home-starting">
+          <div className="w-full text-xs text-text-tertiary" data-testid="home-starting">
             {t("starting")}
           </div>
         )}
 
-        {recentThree.length > 0 && (
-          <div className="mt-8" data-testid="home-recent">
-            <div className="mb-2 text-xs font-medium text-text-secondary">{t("continueTitle")}</div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {recentThree.map((session) => (
-                <button
-                  key={session.sessionId}
-                  type="button"
-                  onClick={() => onOpenSession(session)}
-                  className="group flex min-h-[44px] flex-col items-start rounded-lg border border-border-secondary bg-bg-elevated/60 px-3 py-2 text-left transition-colors hover:border-border-focus hover:bg-surface-hover/40"
-                  data-testid={`home-recent-${session.sessionId}`}
-                >
-                  <span className="line-clamp-2 w-full text-xs font-medium text-text-primary">
-                    {sessionRowTitle(session, t("sidebar.emptySession"))}
-                  </span>
-                  <span className="mt-1 flex w-full flex-wrap items-center gap-1 text-[11px] text-text-tertiary">
-                    <span className="truncate">
-                      {projectLabel(session.projectPath, (date) => t("tab.defaultSpace", { date }))}
-                    </span>
-                    <span>
-                      ·{" "}
-                      {statuses[session.sessionId] === "streaming"
-                        ? t("status.running")
-                        : t("status.idle")}
-                    </span>
-                  </span>
-                </button>
-              ))}
+        <div className="flex w-full flex-col gap-2.5" data-testid="home-cards">
+          {recentThree.length > 0 && (
+            <div data-testid="home-recent" className="contents">
+              <div className="text-xs font-medium tracking-[.01em] text-text-tertiary">{t("continueTitle")}</div>
+              <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+                {recentThree.map((session) => {
+                  const host = machineOfRecent(session);
+                  const isDefault = /\/pi-space\/\d{4}-\d{2}-\d{2}\/?$/.test(session.projectPath);
+                  return (
+                    <button
+                      key={session.sessionId}
+                      type="button"
+                      onClick={() => onOpenSession(session)}
+                      className="flex min-h-[64px] flex-col gap-1.5 rounded-xl border border-border-primary bg-bg-elevated px-3 py-2.5 text-left transition-colors hover:border-accent max-sm:min-h-11"
+                      data-testid={`home-recent-${session.sessionId}`}
+                    >
+                      <span className="truncate font-medium text-text-primary">
+                        {sessionRowTitle(session, t("sidebar.emptySession"))}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs text-text-tertiary">
+                        <span className={cx("inline-flex h-[22px] max-w-[140px] items-center rounded-full border border-border-primary bg-bg-primary px-[7px] text-xs text-text-secondary", isDefault && "border-dashed")}>
+                          {isDefault ? <Sparkles className="mr-1 h-3 w-3" /> : <Folder className="mr-1 h-3 w-3" />}
+                          <span className="truncate">
+                            {projectLabel(session.projectPath, (date) => t("tab.defaultSpace", { date }))}
+                          </span>
+                        </span>
+                        <span className={cx("inline-flex h-[22px] items-center gap-1 rounded-full border border-border-primary bg-bg-primary px-[7px] text-xs text-text-secondary", host && "text-runtime-ssh border-runtime-ssh/40")}>
+                          {host ? <Server className="h-3 w-3" /> : <Laptop className="h-3 w-3" />}
+                          {host ?? t("sidebar.local")}
+                        </span>
+                        <span>
+                          {statusLabelOf(session)} · {formatRelativeTime(session.updatedAt, relativeTimeStringsFromT(t))}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
-
-        <div className="mt-6" data-testid="home-projects">
-          <div className="mb-2 text-xs font-medium text-text-secondary">
+          )}
+          <div className={cx("text-xs font-medium tracking-[.01em] text-text-tertiary", recentThree.length > 0 && "mt-1")} data-testid="home-projects">
             {t("pickProjectTitle")}
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {projects
               .filter((project) => !project.remote)
               .slice(0, 6)
@@ -606,27 +653,43 @@ export function HomeView({
                 <button
                   key={project.path}
                   type="button"
-                  onClick={() =>
-                    setParams({
-                      space: { kind: "project", path: project.path, name: project.name },
-                    })
-                  }
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border-primary bg-bg-elevated px-2.5 text-xs text-text-secondary transition-colors hover:border-border-focus hover:text-text-primary sm:min-h-0 sm:h-7"
+                  onClick={() => setParams({ space: { kind: "project", path: project.path, name: project.name } })}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-primary bg-bg-elevated px-3 text-[13px] tracking-[.01em] text-text-primary transition-colors hover:border-accent max-sm:min-h-11"
                   title={project.path}
                   data-testid={`home-project-${project.path}`}
                 >
-                  <Folder className="h-3 w-3 shrink-0" />
+                  <Folder className="h-4 w-4 shrink-0" />
                   <span className="truncate">{project.name}</span>
                 </button>
               ))}
             <button
               type="button"
               onClick={onOpenProjectPicker}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-dashed border-border-primary bg-transparent px-2.5 text-xs text-text-secondary transition-colors hover:border-border-focus hover:text-text-primary sm:min-h-0 sm:h-7"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-primary bg-bg-elevated px-3 text-[13px] tracking-[.01em] text-text-primary transition-colors hover:border-accent max-sm:min-h-11"
               data-testid="home-open-project-picker"
             >
-              <FolderOpen className="h-3 w-3 shrink-0" />
+              <FolderOpen className="h-4 w-4 shrink-0" />
               <span>{t("otherProjects")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSettingsTab?.("models")}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-primary bg-bg-elevated px-3 text-[13px] tracking-[.01em] text-text-primary transition-colors hover:border-accent max-sm:min-h-11"
+              data-testid="home-open-tier-settings"
+              title={t("tier.label")}
+            >
+              <Zap className="h-4 w-4 shrink-0" />
+              <span>{t("tier.label")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSettingsTab?.("resources")}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-primary bg-bg-elevated px-3 text-[13px] tracking-[.01em] text-text-primary transition-colors hover:border-accent max-sm:min-h-11"
+              data-testid="home-open-mcp-settings"
+              title="MCP"
+            >
+              <Plug className="h-4 w-4 shrink-0" />
+              <span>MCP</span>
             </button>
           </div>
         </div>

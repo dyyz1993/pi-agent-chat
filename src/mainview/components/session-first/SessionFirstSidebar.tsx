@@ -4,10 +4,13 @@
  * 四段：最近（按时间）/ 分组（按项目）/ 筛选（运行中 · 待处理 · 置顶 · 未读 · 今天 · 子任务）/ 自动化。
  * 每行见 SessionRow；父会话下挂子任务行（SubagentRow），DelegationBadge 的「定位高亮」在这里消费 revealTarget。
  * 列表 = 服务端最近 ∪ 已打开项目的完整列表（mergeSessionLists），所以老侧栏"本项目一个会话都不丢"保住了。
- * 宽度 244px（用户定：别太宽），手机上是抽屉；聊天视图可以在底部挂档位 / 模型等控制（bottomSlot）。
+ * 宽度 244px（用户定：别太宽），手机上是抽屉。
+ * 外观照原型 v7 的 renderSidebar（第 4 期 K1）：品牌头（π pi · 收起 · ＋ 新会话）/ 搜索框常驻 / 分段切换
+ * （最近 · 分组 · 筛选 · 自动化）/ 底部一行（机器在线状态 · 设置）。老的底部控制那坨不在侧栏里了——
+ * 智能体 / 模型 / 档位 / 权限 / 思考在会话头的胶囊上，主题在设置里。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Folder, PanelLeft, PanelLeftClose, Plus, Search, Settings, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Plus, Search, Settings, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { SessionMeta } from "../../../shared/modules/project";
 import { useNotificationStore } from "../../stores/use-notification-store";
@@ -28,9 +31,11 @@ import {
 import { useBranchLabels } from "../../hooks/useBranchLabels";
 import { isSessionDeleted } from "../../hooks/useRecentSessions";
 import { cx } from "../../lib/classes";
-import { PanelPinButton } from "../primitives/PanelPinButton";
 import { AutomationsSegment } from "./AutomationsSegment";
 import { SessionRow, projectLabel } from "./SessionRow";
+import { useLoopStore } from "../../stores/use-loop-store";
+import { useRemoteProjectsStore } from "../../stores/use-remote-projects-store";
+import { useStatusStore } from "../../stores/use-status-store";
 
 export const SIDEBAR_WIDTH = 244;
 
@@ -52,8 +57,9 @@ const FILTERS: Array<{ id: SidebarFilter; key: string }> = [
 ];
 
 const SEGMENT_CLASS = cx(
-  "flex-1 inline-flex items-center justify-center rounded-md text-xs text-text-secondary",
-  "h-7 max-sm:h-11 transition-colors cursor-pointer",
+  // 原型 .seg button：分段切换里的一个格子
+  "flex-1 inline-flex min-h-8 items-center justify-center gap-1 rounded-md text-[13.5px] tracking-[.02em] whitespace-nowrap text-text-secondary",
+  "max-sm:min-h-11 transition-colors cursor-pointer",
   "hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
 );
 
@@ -65,8 +71,6 @@ interface SessionFirstSidebarProps {
   sessions: SessionMeta[];
   loading: boolean;
   truncated: boolean;
-  /** 聊天视图：底部挂档位 / 模型等控制 */
-  bottomSlot?: ReactNode;
   /** 首页：打开设置 */
   onOpenSettings?: () => void;
   /** 聊天视图：自动化段「新建」跳到状态面板的 Loop 段 */
@@ -80,15 +84,14 @@ export function SessionFirstSidebar({
   sessions,
   loading,
   truncated,
-  bottomSlot,
   onOpenSettings,
   onCreateAutomation,
 }: SessionFirstSidebarProps) {
   const { t } = useTranslation("home");
   const [segment, setSegment] = useState<SidebarSegment>("recent");
   const [filter, setFilter] = useState<SidebarFilter>("all");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [groupBy, setGroupBy] = useState<"project" | "machine">("project");
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [flashSubsessionId, setFlashSubsessionId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -100,10 +103,8 @@ export function SessionFirstSidebar({
   const revealTarget = useSubagentStore((s) => s.revealTarget);
   const unread = useUnreadStore((s) => s.unread);
   const hideSession = useLayoutStore((s) => s.hideSession);
-  const sessionPanel = useLayoutStore((s) => s.sessionPanel);
   const openHome = useHomeStore((s) => s.openHome);
   const push = useNotificationStore((s) => s.push);
-  const isPinned = sessionPanel === "pinned";
 
   const defaultSpaceLabel = useCallback((date: string) => t("tab.defaultSpace", { date }), [t]);
   const labelFor = useCallback(
@@ -133,14 +134,28 @@ export function SessionFirstSidebar({
       }),
     [all, segment, filter, search, statuses, isUnread],
   );
-  const groups = useMemo(
-    () => (segment === "groups" ? groupSessionsByProject(visible, labelFor) : []),
-    [visible, segment, labelFor],
-  );
+  // 分组：按项目（labelFor 给名字）或按机器（SSH 机器名，其余「本机」）——原型「分组」页签右上角那个小分段
+  const remoteByLocalPath = useRemoteProjectsStore((s) => s.byLocalPath);
+  const localMachine = t("sidebar.local");
+  const groups = useMemo(() => {
+    if (segment !== "groups") return [];
+    if (groupBy === "project") return groupSessionsByProject(visible, labelFor);
+    const machineOf = (session: SessionMeta) => remoteByLocalPath[session.projectPath]?.host ?? localMachine;
+    const map = new Map<string, SessionMeta[]>();
+    for (const session of visible) {
+      const key = machineOf(session);
+      const list = map.get(key);
+      if (list) list.push(session);
+      else map.set(key, [session]);
+    }
+    return [...map.entries()].map(([label, sessions]) => ({
+      projectPath: label,
+      label,
+      sessions,
+    }));
+  }, [visible, segment, groupBy, labelFor, remoteByLocalPath, localMachine]);
   const branches = useBranchLabels(visible.map((s) => s.projectPath));
 
-  const mainCount = useMemo(() => all.filter((s) => !isSubagentSession(s)).length, [all]);
-  const projectCount = useMemo(() => new Set(all.map((s) => s.projectPath)).size, [all]);
 
   const openRecent = useCallback(
     (session: SessionMeta) => {
@@ -200,9 +215,29 @@ export function SessionFirstSidebar({
     };
   }, [revealTarget, all]);
 
-  useEffect(() => {
-    if (searchOpen) searchRef.current?.focus();
-  }, [searchOpen]);
+  // 自动化页签上的蓝点：有任务正在跑
+  const liveAutomations = useLoopStore((s) =>
+    Object.values(s.statusBySession).reduce(
+      (n, loops) => n + (Array.isArray(loops) ? loops.filter((l) => l.isRunning).length : 0),
+      0,
+    ),
+  );
+  // 底部那行「N 台在线 · M 台离线」：本机永远在线；SSH 机器按它上面的会话有没有连着的算
+  const remoteRuntimeBySession = useStatusStore((s) => s.remoteRuntimeBySession);
+  const machineStatus = useMemo(() => {
+    const hosts = new Map<string, boolean>();
+    for (const remote of Object.values(remoteByLocalPath)) {
+      if (!remote) continue;
+      if (!hosts.has(remote.host)) hosts.set(remote.host, false);
+    }
+    for (const session of all) {
+      const host = remoteByLocalPath[session.projectPath]?.host;
+      if (!host) continue;
+      if (remoteRuntimeBySession[session.sessionId]?.status === "connected") hosts.set(host, true);
+    }
+    const online = [...hosts.values()].filter(Boolean).length;
+    return { online: online + 1, offline: hosts.size - online };
+  }, [all, remoteByLocalPath, remoteRuntimeBySession]);
 
   // 自动化段用哪个会话跑 channel：当前会话，没有就最近的一个非子任务会话
   const carrierSessionId =
@@ -239,187 +274,158 @@ export function SessionFirstSidebar({
       onClick={(e) => e.stopPropagation()}
       data-testid="session-sidebar"
     >
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border-primary shrink-0">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-xs font-semibold tracking-wide text-text-primary">
-            {t("sidebar.sessions")}
+      {/* 品牌头：π pi · 收起成图标栏 · ＋ 新会话（原型 .sb-head / .brand / .btn-new） */}
+      <div className="flex shrink-0 items-center gap-2 px-2.5 pb-1.5 pt-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-0.5 text-sm font-semibold text-text-primary">
+          <span className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-[7px] bg-accent-strong text-xs font-bold text-white">
+            π
           </span>
-          <span className="shrink-0 rounded-full bg-surface-dim px-1.5 py-0.5 font-mono text-[10px] text-text-tertiary">
-            {mainCount}
-          </span>
-          <span className="hidden truncate text-[10px] text-text-tertiary sm:inline">
-            {t("sidebar.projectCount", { count: projectCount })}
-          </span>
+          pi
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            data-testid="new-session-button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openHome({ contextSessionId: useSessionStore.getState().activeSessionId });
-            }}
-            className="rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary"
-            title={t("sidebar.newChat")}
-            aria-label={t("sidebar.newChat")}
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            data-testid="session-search-toggle"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSearchOpen((v) => !v);
-              if (searchOpen) setSearch("");
-            }}
-            className={cx(
-              "rounded-md p-1.5 transition-colors hover:bg-surface-hover",
-              searchOpen ? "text-text-primary" : "text-text-tertiary hover:text-text-primary",
-            )}
-            title={t("sidebar.search")}
-            aria-label={t("sidebar.search")}
-            aria-expanded={searchOpen}
-          >
-            <Search className="h-3.5 w-3.5" />
-          </button>
-          {onOpenSettings && (
-            <button
-              type="button"
-              data-testid="settings-open-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenSettings();
-              }}
-              className="rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary"
-              aria-label={t("sidebar.settings")}
-              title={t("sidebar.settings")}
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <PanelPinButton isPinned={isPinned} onToggle={useLayoutStore.getState().toggleSession} />
-          {overlay ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                hideSession();
-              }}
-              className="rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary"
-              title={t("sidebar.closePanel")}
-              aria-label={t("sidebar.closePanel")}
-            >
-              <PanelLeft className="h-3.5 w-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                useLayoutStore.getState().toggleSessionCollapse();
-              }}
-              className="rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary max-sm:hidden"
-              title={t("sidebar.collapseSidebar")}
-              aria-label={t("sidebar.collapseSidebar")}
-              data-testid="sidebar-collapse"
-            >
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            useLayoutStore.getState().toggleSessionCollapse();
+          }}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-tertiary hover:text-text-primary max-sm:hidden"
+          title={t("sidebar.collapseSidebar")}
+          aria-label={t("sidebar.collapseSidebar")}
+          data-testid="sidebar-collapse"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          data-testid="new-session-button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openHome({ contextSessionId: useSessionStore.getState().activeSessionId });
+          }}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent-strong px-3 text-[13.5px] font-medium tracking-[.02em] text-white shadow-sm transition-colors hover:bg-accent-hover max-sm:min-h-11"
+          title={t("sidebar.newChat")}
+        >
+          <Plus className="h-4 w-4" />
+          {t("sidebar.newChat")}
+        </button>
       </div>
 
-      <div className="shrink-0 px-2 pb-1 pt-2">
-        <div
-          role="tablist"
-          aria-label={t("sidebar.segments")}
-          className="flex gap-0.5 rounded-lg bg-surface-dim p-0.5"
-        >
-          {SEGMENTS.map((item) => {
-            const selected = segment === item.id;
+      {/* 搜索框常驻（原型 .sb-search / .search-box） */}
+      <div className="shrink-0 px-2.5 pb-2 pt-1">
+        <label className="flex min-h-9 items-center gap-2 rounded-lg border border-border-primary bg-bg-primary px-2.5 text-text-tertiary max-sm:min-h-11">
+          <Search className="h-4 w-4 shrink-0" />
+          <input
+            ref={searchRef}
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSearch("");
+            }}
+            placeholder={t("sidebar.searchPlaceholder")}
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-text-primary outline-none placeholder:text-text-secondary"
+            aria-label={t("sidebar.search")}
+            data-testid="session-search"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-tertiary hover:text-text-primary"
+              aria-label={t("sidebar.clearSearch")}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </label>
+      </div>
+
+      {/* 分段切换（原型 .seg） */}
+      <div
+        role="tablist"
+        aria-label={t("sidebar.segments")}
+        className="mx-2.5 mb-1.5 flex shrink-0 rounded-lg border border-border-primary bg-bg-primary p-[3px]"
+      >
+        {SEGMENTS.map((item) => {
+          const selected = segment === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              className={cx(
+                SEGMENT_CLASS,
+                selected && "bg-bg-elevated font-medium text-text-primary shadow-sm",
+              )}
+              onClick={() => setSegment(item.id)}
+              data-testid={`sidebar-segment-${item.id}`}
+            >
+              {t(`sidebar.${item.key.split(".")[1]}`)}
+              {item.id === "automations" && liveAutomations > 0 && (
+                <span
+                  className="inline-block h-1.5 w-1.5 rounded-full bg-status-info"
+                  title={`${liveAutomations} ${t("sidebar.liveAutomations")}`}
+                  data-testid="sidebar-automations-live"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {segment === "groups" && (
+        <div className="flex shrink-0 justify-end px-2.5 pb-1" data-testid="sidebar-group-by">
+          <div className="flex w-[150px] rounded-lg border border-border-primary bg-bg-primary p-[3px]">
+            {(["project", "machine"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={groupBy === mode}
+                className={cx(
+                  "flex-1 rounded-md py-1 text-xs text-text-secondary hover:text-text-primary",
+                  groupBy === mode && "bg-bg-elevated text-text-primary shadow-sm",
+                )}
+                onClick={() => setGroupBy(mode)}
+                data-testid={`sidebar-group-by-${mode}`}
+              >
+                {mode === "project" ? t("sidebar.groupByProject") : t("sidebar.groupByMachine")}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {segment === "filters" && (
+        <div className="flex shrink-0 flex-wrap gap-1 px-2.5 pb-1" data-testid="sidebar-filter-chips">
+          {FILTERS.map((item) => {
+            const selected = filter === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={selected}
+                aria-pressed={selected}
                 className={cx(
-                  SEGMENT_CLASS,
+                  "rounded-full border px-2 py-0.5 text-xs transition-colors cursor-pointer max-sm:min-h-[44px] max-sm:px-3",
                   selected
-                    ? "bg-bg-elevated text-text-primary shadow-sm shadow-black/5"
-                    : "text-text-tertiary",
+                    ? "border-accent/60 bg-accent-muted text-accent-text"
+                    : "border-border-primary text-text-secondary hover:border-border-focus hover:text-text-primary",
                 )}
-                onClick={() => setSegment(item.id)}
-                data-testid={`sidebar-segment-${item.id}`}
+                onClick={() => setFilter(item.id)}
+                data-testid={`sidebar-filter-${item.id}`}
               >
-                {t(item.key)}
+                {t(`sidebar.${item.key.split(".")[1]}`)}
               </button>
             );
           })}
         </div>
-        {searchOpen && (
-          <div className="relative mt-1.5">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-text-tertiary" />
-            <input
-              ref={searchRef}
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setSearch("");
-                  setSearchOpen(false);
-                }
-              }}
-              placeholder={t("sidebar.searchPlaceholder")}
-              className="h-8 w-full rounded-md border border-border-primary bg-bg-elevated pl-7 pr-7 text-xs text-text-primary outline-none placeholder:text-text-tertiary focus:border-border-focus max-sm:h-11"
-              data-testid="session-search"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-tertiary hover:text-text-primary"
-                aria-label={t("sidebar.clearSearch")}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        )}
-        {segment === "filters" && (
-          <div className="mt-1.5 flex flex-wrap gap-1" data-testid="sidebar-filter-chips">
-            {FILTERS.map((item) => {
-              const selected = filter === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={selected}
-                  className={cx(
-                    "rounded-full border px-2 py-0.5 text-[11px] transition-colors cursor-pointer max-sm:min-h-[44px] max-sm:px-3",
-                    selected
-                      ? "border-accent/60 bg-accent/10 text-accent"
-                      : "border-border-primary text-text-secondary hover:border-border-focus hover:text-text-primary",
-                  )}
-                  onClick={() => setFilter(item.id)}
-                  data-testid={`sidebar-filter-${item.id}`}
-                >
-                  {t(item.key)}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      )}
 
       {segment === "automations" ? (
         <div className="flex-1 overflow-y-auto">
           <AutomationsSegment carrierSessionId={carrierSessionId} onCreate={onCreateAutomation} />
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-1.5 pb-2" data-testid="session-list">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-2" data-testid="session-list">
           {loading && all.length === 0 ? (
             <div className="px-2 py-3 text-xs text-text-tertiary">{t("sidebar.loading")}</div>
           ) : all.length === 0 ? (
@@ -430,20 +436,23 @@ export function SessionFirstSidebar({
             groups.map((group) => (
               <div key={group.projectPath} className="mb-1" data-testid="sidebar-session-group">
                 <div
-                  className="flex items-center gap-1 px-1.5 py-1 text-[11px] font-medium text-text-secondary"
+                  className="flex items-center gap-1.5 px-2 pb-1 pt-2 text-xs font-medium text-text-tertiary"
                   title={group.projectPath}
                 >
-                  <Folder className="h-3 w-3 shrink-0 text-text-tertiary" />
-                  <span className="truncate">{group.label}</span>
-                  {branches[group.projectPath] && (
-                    <span className="inline-flex min-w-0 items-center gap-0.5 font-normal text-text-tertiary">
-                      <span aria-hidden>·</span>
-                      <span className="truncate">{branches[group.projectPath]}</span>
-                    </span>
+                  {groupBy === "machine" ? (
+                    <span className={cx(group.projectPath !== localMachine && "text-runtime-ssh")}>{group.label}</span>
+                  ) : (
+                    <>
+                      <span className="truncate">{group.label}</span>
+                      {branches[group.projectPath] && (
+                        <span className="inline-flex min-w-0 items-center gap-0.5 font-normal text-text-tertiary">
+                          <span aria-hidden>·</span>
+                          <span className="truncate">{branches[group.projectPath]}</span>
+                        </span>
+                      )}
+                    </>
                   )}
-                  <span className="ml-auto text-[10px] text-text-tertiary">
-                    {group.sessions.length}
-                  </span>
+                  <span className="ml-auto font-normal">{group.sessions.length}</span>
                 </div>
                 {group.sessions.map(renderRow)}
               </div>
@@ -452,12 +461,54 @@ export function SessionFirstSidebar({
             visible.map(renderRow)
           )}
           {truncated && all.length > 0 && (
-            <div className="px-2 pt-2 text-[11px] text-text-tertiary">{t("sidebar.more")}</div>
+            <div className="px-2 pt-2 text-xs text-text-tertiary">{t("sidebar.more")}</div>
           )}
         </div>
       )}
 
-      {bottomSlot}
+      {/* 底部一行（原型 .sb-foot）：机器在线状态 · 设置 */}
+      <div className="flex shrink-0 items-center gap-1 border-t border-border-primary px-2 py-1.5 text-xs text-text-tertiary">
+        <span
+          className="flex min-w-0 flex-1 items-center gap-1.5 truncate pl-1"
+          title={t("sidebar.machinesTitle")}
+          data-testid="sidebar-machines"
+          data-online={machineStatus.online}
+          data-offline={machineStatus.offline}
+        >
+          <span className={cx("h-2 w-2 shrink-0 rounded-full", machineStatus.offline > 0 ? "bg-text-tertiary" : "bg-status-success")} />
+          {t("sidebar.machinesStatus", { online: machineStatus.online, offline: machineStatus.offline })}
+        </span>
+        {overlay && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              hideSession();
+            }}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-bg-tertiary hover:text-text-primary max-sm:min-h-11 max-sm:min-w-11"
+            title={t("sidebar.closePanel")}
+            aria-label={t("sidebar.closePanel")}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+        {onOpenSettings && (
+          <button
+            type="button"
+            data-testid="settings-open-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenSettings();
+            }}
+            className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-text-secondary transition-colors hover:bg-bg-tertiary hover:text-text-primary max-sm:min-h-11"
+            aria-label={t("sidebar.settings")}
+            title={t("sidebar.settings")}
+          >
+            <Settings className="h-4 w-4" />
+            {t("sidebar.settings")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

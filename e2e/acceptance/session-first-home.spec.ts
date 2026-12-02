@@ -178,7 +178,10 @@ const chatInput = (page: Page) => page.locator('[data-testid="chat-input"]');
 
 async function sendFromHome(page: Page, text: string): Promise<void> {
   await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
+  // 等胶囊行画出来再打字：首页刚挂上、参数还在初始化时打进去的字会被冲掉（2026-12-02 实测，场景 6）
+  await expect(page.locator('[data-testid="home-chips"]')).toBeVisible({ timeout: 30_000 });
   await chatInput(page).fill(text);
+  await expect(chatInput(page)).toHaveValue(text);
   await page.locator('[data-testid="home-send"]').click();
 }
 
@@ -254,7 +257,7 @@ test.describe("session-first home · 打开就能聊", () => {
     await expect(page.getByText("hello from the home box").first()).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
     await screenshot(page, "home-02-after-first-send.png");
 
     // 地址栏 = 这个会话
@@ -326,7 +329,7 @@ test.describe("session-first home · 打开就能聊", () => {
     await row.click();
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
     await expect(tabBar(page).getByText("project-b")).toBeVisible();
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 60_000 });
     expect(await page.evaluate(() => window.location.hash)).toBe(`#/s/${seeded.sessionId}`);
   });
 
@@ -338,7 +341,7 @@ test.describe("session-first home · 打开就能聊", () => {
 
     await page.goto(`${appUrl}/?token=${encodeURIComponent(TOKEN)}#/s/${seeded.sessionId}`);
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 60_000 });
 
     await page.locator('[data-testid="new-session-button"]').first().click();
     await expect(homeView(page)).toBeVisible({ timeout: 30_000 });
@@ -357,7 +360,7 @@ test.describe("session-first home · 打开就能聊", () => {
     const before = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
     await sendFromHome(page, "goes to the default space");
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
     const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
     const fresh = after.sessions.find(
       (s) => !before.sessions.some((b) => b.sessionId === s.sessionId),
@@ -385,7 +388,7 @@ test.describe("session-first home · 打开就能聊", () => {
     const before = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
     await sendFromHome(page, "chat inside project d");
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
     const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
     const fresh = after.sessions.find(
       (s) => !before.sessions.some((b) => b.sessionId === s.sessionId),
@@ -429,7 +432,7 @@ test.describe("session-first home · 打开就能聊", () => {
 
     await sendFromHome(page, "hello from a phone");
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
   });
 
   // ───────── 第 1 期 PR-B：聊天视图的左栏也是这个侧栏 ─────────
@@ -474,13 +477,24 @@ test.describe("session-first home · 打开就能聊", () => {
     expect(ok, `${label}: chat view (tab bar) should appear`).toBe(true);
   }
 
-  /** 一定要在聊天视图里（重试时 server 可能是全新的、只有首页）：在首页就先从输入框发一句进会话。 */
+  /** 一定要在聊天视图里（重试时 server 可能是全新的、只有首页）：在首页就先从输入框发一句进会话。
+   *  先等页面真的画出来（首页或聊天视图二选一）再判断——goto 一回来就 isVisible 只会拿到 false，
+   *  然后跳过发送、干等一个永远不会出现的聊天视图（2026-12-02 场景 6）。 */
   async function ensureChatView(page: Page, label: string): Promise<void> {
-    if (
-      await homeView(page)
-        .isVisible()
-        .catch(() => false)
-    ) {
+    const landed = await Promise.race([
+      homeView(page)
+        .waitFor({ timeout: 60_000 })
+        .then(() => "home" as const),
+      tabBar(page)
+        .waitFor({ timeout: 60_000 })
+        .then(() => "chat" as const),
+    ]).catch(async () => {
+      await dumpPageState(page, label);
+      await dumpBoundaryError(page, label);
+      return "none" as const;
+    });
+    expect(landed, `${label}: neither home nor chat view appeared`).not.toBe("none");
+    if (landed === "home") {
       await sendFromHome(page, `hello from ${label}`);
     }
     await enterChatView(page, label);
@@ -503,8 +517,9 @@ test.describe("session-first home · 打开就能聊", () => {
     for (const seg of ["recent", "groups", "filters", "automations"]) {
       await expect(page.locator(`[data-testid="sidebar-segment-${seg}"]`)).toBeVisible();
     }
-    // 底部的档位 / 模型控制还挂在聊天视图的侧栏里
-    await expect(sidebar.getByText(/Fast|快速|Pro|Max/).first()).toBeVisible({ timeout: 15_000 });
+    // 档位 / 模型控制在会话头的胶囊上（第 4 期 K1 照原型：侧栏底部不再挂那坨控件）
+    await expect(page.getByTestId("session-chip-model")).toBeVisible({ timeout: 15_000 });
+    await expect(sidebar.getByText(/Fast|快速|Pro|Max/).first()).toHaveCount(0);
 
     // 折叠 → 56px 图标栏
     await page.locator('[data-testid="sidebar-collapse"]').click();
@@ -512,6 +527,8 @@ test.describe("session-first home · 打开就能聊", () => {
     await expect(rail).toBeVisible();
     await expect(sidebar).toHaveCount(0);
     const circles = rail.locator('[data-testid^="rail-session-"]');
+    // 列表来自服务端扫描，刚建的会话要等一下才出现
+    await expect(circles.first()).toBeVisible({ timeout: 15_000 });
     expect(await circles.count()).toBeGreaterThan(0);
     await screenshot(page, "home-06-rail.png");
 
@@ -526,7 +543,7 @@ test.describe("session-first home · 打开就能聊", () => {
     await expect(rail).toHaveCount(0);
   });
 
-  test("7 · 搜索：放大镜 → 输入 → 只剩匹配的行；Esc 清掉", async ({ page }) => {
+  test("7 · 搜索：常驻搜索框 → 输入 → 只剩匹配的行；Esc 清掉", async ({ page }) => {
     test.setTimeout(180_000);
     const target = await startSessionViaRpc(
       path.join(api.tmpDir, "project-search"),
@@ -537,7 +554,6 @@ test.describe("session-first home · 打开就能聊", () => {
     const row = page.locator(`[data-testid="recent-session-${target.sessionId}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
 
-    await page.locator('[data-testid="session-search-toggle"]').click();
     const input = page.locator('[data-testid="session-search"]');
     await input.fill("searchme-7f3a");
     await expect(row).toBeVisible();
@@ -548,8 +564,9 @@ test.describe("session-first home · 打开就能聊", () => {
     await expect(page.locator('[data-testid="session-list"]')).toContainText(
       /没有符合|No sessions match/,
     );
+    // 搜索框常驻（原型 v7，K1）：Esc 只清空、不收起
     await input.press("Escape");
-    await expect(input).toHaveCount(0);
+    await expect(input).toHaveValue("");
     await expect(row).toBeVisible({ timeout: 10_000 });
   });
 
@@ -671,11 +688,19 @@ test.describe("session-first home · 打开就能聊", () => {
     const before = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
     await sendFromHome(page, "isolated please");
     await expect(tabBar(page)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
-    const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
-    const fresh = after.sessions.find(
-      (s) => !before.sessions.some((b) => b.sessionId === s.sessionId),
-    );
+    await expect(page.locator('[data-msg-card-id]').getByText(HELLO_TEXT).first()).toBeVisible({ timeout: 90_000 });
+    // 刚建的会话要等扫描扫到（2026-12-02：聊天视图已经出来了，扫描结果里还没有）
+    let fresh: SessionMetaLike | null = null;
+    await expect
+      .poll(
+        async () => {
+          const after = await rpcCall<{ sessions: SessionMetaLike[] }>("project.scanRecentSessions", {});
+          fresh = after.sessions.find((s) => !before.sessions.some((b) => b.sessionId === s.sessionId)) ?? null;
+          return fresh;
+        },
+        { timeout: 20_000 },
+      )
+      .not.toBeNull();
     // 会话在 server 进程的 ~/.pi/worktrees/<仓库>-<分支>/ 里（测试 server 的 HOME 是隔离的临时目录）
     expect(fresh?.projectPath).toMatch(/\/home\/\.pi\/worktrees\/repo-isolated-chat-\d{8}-\d{6}$/);
     expect(existsSync(fresh?.projectPath ?? "")).toBe(true);
