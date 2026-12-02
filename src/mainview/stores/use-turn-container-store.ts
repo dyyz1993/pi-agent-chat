@@ -15,13 +15,21 @@ interface RevealRequest {
   nonce: number;
 }
 
+/** 「过程」一次展开几条中间步骤（用户 2026-12-02：「不要一次性把所有工具全部展开，每次展开一定的数量，不然会太多」） */
+export const PROCESS_PAGE_SIZE = 10;
+
 interface TurnContainerState {
   expandedProcessBySession: Record<string, Set<string>>;
+  /** 每轮已经展开到几条中间步骤（key = sessionId + turnId）；没记过 = PROCESS_PAGE_SIZE */
+  stepLimitByKey: Record<string, number>;
   olderTurnsOpenBySession: Record<string, boolean>;
   revealRequest: RevealRequest | null;
   revealListeners: Set<(request: RevealRequest) => void>;
 
   isProcessExpanded: (sessionId: string, turnId: string) => boolean;
+  stepLimit: (sessionId: string, turnId: string) => number;
+  /** 再展开一页（PROCESS_PAGE_SIZE 条） */
+  moreSteps: (sessionId: string, turnId: string) => void;
   setProcessExpanded: (sessionId: string, turnId: string, expanded: boolean) => void;
   toggleProcess: (sessionId: string, turnId: string) => void;
   isOlderTurnsOpen: (sessionId: string) => boolean;
@@ -34,6 +42,7 @@ interface TurnContainerState {
 
 export const useTurnContainerStore = create<TurnContainerState>((set, get) => ({
   expandedProcessBySession: {},
+  stepLimitByKey: {},
   olderTurnsOpenBySession: {},
   revealRequest: null,
   revealListeners: new Set(),
@@ -50,6 +59,11 @@ export const useTurnContainerStore = create<TurnContainerState>((set, get) => ({
     }),
   toggleProcess: (sessionId, turnId) =>
     get().setProcessExpanded(sessionId, turnId, !get().isProcessExpanded(sessionId, turnId)),
+  stepLimit: (sessionId, turnId) => get().stepLimitByKey[`${sessionId}\u0000${turnId}`] ?? PROCESS_PAGE_SIZE,
+  moreSteps: (sessionId, turnId) => {
+    const key = `${sessionId}\u0000${turnId}`;
+    set((s) => ({ stepLimitByKey: { ...s.stepLimitByKey, [key]: (s.stepLimitByKey[key] ?? PROCESS_PAGE_SIZE) + PROCESS_PAGE_SIZE } }));
+  },
   isOlderTurnsOpen: (sessionId) => get().olderTurnsOpenBySession[sessionId] === true,
   setOlderTurnsOpen: (sessionId, open) =>
     set((s) => ({ olderTurnsOpenBySession: { ...s.olderTurnsOpenBySession, [sessionId]: open } })),

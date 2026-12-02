@@ -86,3 +86,56 @@ describe("decideTurnRow", () => {
     expect(decideTurnRow({ info: latest, turn: g3.turns[2], turnCount: 3, processExpanded: false, olderTurnsOpen: false, status: done })?.hideRow).toBe(false);
   });
 });
+
+describe("decideTurnRow · 过程分页（用户 2026-12-02：不要一次性把所有工具全部展开）", () => {
+  const done = { kind: "done" } as const;
+  // 一轮：用户 + 12 条中间步骤 + 最终
+  const u = msg("user", [text("go")]);
+  const mids = Array.from({ length: 12 }, (_, i) => msg("assistant", [tool(`t${i}`)]));
+  const fin = msg("assistant", [text("done")]);
+  const g = assignTurns([u, ...mids, fin]);
+  const turn = g.turns[0];
+  const infoOf = (m: ChatMessage) => g.byMessage.get(m.id)!;
+  const decide = (m: ChatMessage, stepIndex: number | undefined, stepLimit?: number) =>
+    decideTurnRow({
+      info: infoOf(m),
+      turn,
+      turnCount: 1,
+      processExpanded: true,
+      olderTurnsOpen: false,
+      status: done,
+      stepIndex,
+      stepLimit,
+    });
+
+  it("without a limit every step shows and the final row does not offer more", () => {
+    expect(decide(mids[11], 11).hideRow).toBe(false);
+    expect(decide(fin, undefined).hiddenSteps).toBe(0);
+  });
+
+  it("with a limit of 10: steps 0..9 show, 10 and 11 hide, the final row says 2 are hidden", () => {
+    expect(decide(mids[0], 0, 10)).toMatchObject({ hideRow: false, header: { processExpanded: true } });
+    expect(decide(mids[9], 9, 10).hideRow).toBe(false);
+    expect(decide(mids[10], 10, 10).hideRow).toBe(true);
+    expect(decide(mids[11], 11, 10).hideRow).toBe(true);
+    expect(decide(fin, undefined, 10).hiddenSteps).toBe(2);
+  });
+
+  it("a step carrying an interaction card (待审批 / 待选择) ignores the limit", () => {
+    const ask = msg("assistant", [{ type: "uiInteraction", title: "Confirm", method: "askUserQuestion" } as ContentBlock]);
+    const g2 = assignTurns([u, ...mids.slice(0, 10), ask, fin]);
+    const turn2 = g2.turns[0];
+    const d = decideTurnRow({
+      info: g2.byMessage.get(ask.id)!,
+      turn: turn2,
+      turnCount: 1,
+      processExpanded: true,
+      olderTurnsOpen: false,
+      status: done,
+      stepIndex: 10,
+      stepLimit: 10,
+    });
+    expect(g2.byMessage.get(ask.id)!.forceVisible).toBe(true);
+    expect(d?.hideRow).toBe(false);
+  });
+});

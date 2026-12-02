@@ -124,7 +124,7 @@ export const ToolRow = memo(function ToolRow({
         aria-expanded={opensInPanel ? undefined : open}
         title={opensInPanel ? t("toolRow.openInPanel") : undefined}
         onClick={opensInPanel ? () => void openFileInPanel(summary.path!) : toggle}
-        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-[13px]"
+        className="flex min-h-[26px] min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-[13px] leading-none"
       >
         {/* 动词固定宽度，目标和它对齐 */}
         <span className="w-[3.25rem] shrink-0 text-text-tertiary">{t(`toolRow.verb.${summary.kind}`)}</span>
@@ -155,7 +155,7 @@ export const ToolRow = memo(function ToolRow({
       )}
       </div>
       {open && (
-        <div className="tool-row-detail pb-1.5 pl-2 pr-1">
+        <div className="tool-row-detail pb-1 pl-2 pr-1">
           {/* 命令类：先一行「$ 命令」（用户参照图的样子），下面是输出；卡里那个折叠的 Input 段用 CSS 藏掉 */}
           {summary.command && (
             <pre className="mx-1 mb-1 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-code px-3 py-2 font-mono text-xs leading-relaxed text-text-secondary">
@@ -189,7 +189,7 @@ export const ThinkingRow = memo(function ThinkingRow({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="group/row flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors hover:bg-bg-tertiary"
+        className="group/row flex min-h-[26px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-none transition-colors hover:bg-bg-tertiary"
       >
         <span className="w-[3.25rem] shrink-0 text-text-tertiary">{t("toolRow.verb.think")}</span>
         <span className="min-w-0 flex-1 truncate text-text-tertiary">{preview}</span>
@@ -197,7 +197,7 @@ export const ThinkingRow = memo(function ThinkingRow({
           className={cx("h-3 w-3 shrink-0 text-text-tertiary opacity-0 transition-transform transition-opacity group-hover/row:opacity-100", open && "rotate-90 opacity-100")}
         />
       </button>
-      {open && <div className="tool-row-detail pb-1.5 pl-2 pr-1">{detail}</div>}
+      {open && <div className="tool-row-detail pb-1 pl-2 pr-1">{detail}</div>}
     </div>
   );
 });
