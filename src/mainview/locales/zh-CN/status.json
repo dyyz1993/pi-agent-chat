@@ -175,5 +175,20 @@
   "agentBuild": "Build",
   "agentExplore": "Explore",
   "agentPlan": "Plan",
-  "agentListEmpty": "暂无可用 Agent，可稍后重开"
+  "agentListEmpty": "暂无可用 Agent，可稍后重开",
+  "summary": {
+    "model": "模型",
+    "tier": "档位 {{tier}}",
+    "noTier": "未设档位",
+    "noModel": "未选择",
+    "extensions": "扩展",
+    "count": "{{count}} 个",
+    "mcpConnected": "{{count}} 个已连接",
+    "mcpNone": "没有连接的 server",
+    "mcpNoServers": "未配置",
+    "machine": "机器",
+    "isolatedWorktree": "隔离 worktree",
+    "projectDir": "项目目录",
+    "noProject": "没有项目"
+  }
 }
