@@ -26,8 +26,8 @@ async function openHome(page: Page): Promise<void> {
   await expect(page.getByTestId("settings-panel")).toBeVisible();
 }
 
-async function gotoTab(page: Page, group: string, tab: string): Promise<void> {
-  await page.getByTestId(`settings-group-${group}`).click();
+/** K7 起设置是单级导航：直接点 settings-tab-<页>（旧 id project / retry 由面板自己映射到现在所在的页） */
+async function gotoTab(page: Page, tab: string): Promise<void> {
   await page.getByTestId(`settings-tab-${tab}`).click();
   await expect(page.getByTestId(`settings-tab-${tab}`)).toHaveAttribute("aria-current", "page");
 }
@@ -52,7 +52,7 @@ test.describe("设置面 · 机器 / 默认空间 / 资源入口 / 外部 Agent"
   test("machines: add → persisted → test (refused) → edit → delete with confirmation", async ({ page }) => {
     test.setTimeout(120_000);
     await openHome(page);
-    await gotoTab(page, "workspace", "machines");
+    await gotoTab(page, "machines");
     await expect(page.getByTestId("settings-machines")).toBeVisible();
     await expect(page.getByTestId("settings-machines")).toContainText(/No machines yet|还没有添加机器/);
 
@@ -115,7 +115,7 @@ test.describe("设置面 · 机器 / 默认空间 / 资源入口 / 外部 Agent"
   test("default space root: typed path is saved and reported back", async ({ page }) => {
     test.setTimeout(90_000);
     await openHome(page);
-    await gotoTab(page, "workspace", "project");
+    await gotoTab(page, "space");
     await expect(page.getByTestId("settings-default-space-configured")).toContainText(/Not set|未设置/, { timeout: 15_000 });
 
     const root = path.join(stack.api.tmpDir, "space-root");
@@ -130,21 +130,21 @@ test.describe("设置面 · 机器 / 默认空间 / 资源入口 / 外部 Agent"
     expect(got.resolved.startsWith(root)).toBe(true);
   });
 
-  test("resources entries: panel jumps need a session layout; tab jumps work; token stays a placeholder", async ({ page }) => {
+  test("config layers, plugins entry, preview domains, external agents, and tiers (single-level nav)", async ({ page }) => {
     test.setTimeout(90_000);
     await openHome(page);
-    await gotoTab(page, "workspace", "resources");
-    await expect(page.getByTestId("settings-resources-layers")).toBeVisible();
-    // 首页没有会话布局：面板入口禁用并说明原因
-    const layersBtn = page.getByTestId("settings-resources-open-layers");
-    await expect(layersBtn).toBeDisabled();
-    await expect(layersBtn).toContainText(/Open a session first|先进一个会话/);
+    // K7 单级导航：配置层级有表、插件面板入口在首页禁用并说明原因
+    await gotoTab(page, "config");
+    await expect(page.getByTestId("settings-config-layers")).toBeVisible();
+    await gotoTab(page, "resources");
+    const pluginsBtn = page.getByTestId("settings-resources-open-plugins");
+    await expect(pluginsBtn).toBeDisabled();
+    await expect(pluginsBtn).toContainText(/Open a session first|先进一个会话/);
 
-    // 跳「网络」
-    await page.getByTestId("settings-resources-open-preview").click();
-    await expect(page.getByTestId("settings-tab-network")).toHaveAttribute("aria-current", "page");
-    // 跳「外部 Agent」
-    await gotoTab(page, "connection", "external");
+    // 预览域名 + 外部 Agent
+    await gotoTab(page, "network");
+    await expect(page.getByTestId("settings-preview")).toBeVisible();
+    await gotoTab(page, "external");
     await expect(page.getByTestId("settings-external")).toBeVisible();
     await expect(page.getByTestId("settings-external-mcp")).toContainText("<AUTH_TOKEN>");
     await expect(page.getByTestId("settings-external-mcp")).toContainText("cli/mcp-server.mjs");
@@ -154,10 +154,10 @@ test.describe("设置面 · 机器 / 默认空间 / 资源入口 / 外部 Agent"
     await expect(page.getByTestId("settings-external")).not.toContainText(TOKEN);
     await shot(page, "settings-2-external-agents.png");
 
-    // 档位标签是文案（以前显示的是 tierFast 这种 key）
-    await gotoTab(page, "agent", "models");
-    await expect(page.getByTestId("settings-panel")).toContainText(/Fast|快/);
-    await expect(page.getByTestId("settings-panel")).not.toContainText("tierFast");
+    // 档位单独一页（原型「档位 Fast / Pro / Max」），标签是文案不是 i18n key
+    await gotoTab(page, "tiers");
+    await expect(page.getByTestId("settings-tiers")).toContainText(/Fast|快/);
+    await expect(page.getByTestId("settings-tiers")).not.toContainText("tierFast");
   });
 
   test("in a session: settings opens the plugins panel as a workspace tab", async ({ page }) => {
@@ -179,7 +179,7 @@ test.describe("设置面 · 机器 / 默认空间 / 资源入口 / 外部 Agent"
 
     await page.getByTestId("settings-open-btn").click();
     await expect(page.getByTestId("settings-panel")).toBeVisible();
-    await gotoTab(page, "workspace", "resources");
+    await gotoTab(page, "resources");
     const pluginsBtn = page.getByTestId("settings-resources-open-plugins");
     await expect(pluginsBtn).toBeEnabled({ timeout: 15_000 });
     await pluginsBtn.click();
