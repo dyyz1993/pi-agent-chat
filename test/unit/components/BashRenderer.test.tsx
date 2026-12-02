@@ -214,12 +214,12 @@ describe("BashExecutionCard state rendering", () => {
     expect(wrapper.className).toContain("border-status-error");
   });
 
-  it("completed state — secondary border, no action buttons", () => {
+  it("completed state — primary border (prototype .trow), no action buttons", () => {
     const block = makeBlock({ status: "done" });
     const { container } = render(<BashExecutionCard block={block} />);
 
     const wrapper = container.firstElementChild as HTMLElement;
-    expect(wrapper.className).toContain("border-border-secondary");
+    expect(wrapper.className).toContain("border-border-primary");
     expect(wrapper.textContent).not.toContain("common:cancel");
     expect(wrapper.textContent).not.toContain("bash.viewOutput");
   });

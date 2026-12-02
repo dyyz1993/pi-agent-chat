@@ -1601,7 +1601,8 @@ export function ChatPanel() {
 
   return (
     <div
-      className="flex-1 min-h-0 flex flex-col overflow-hidden relative bg-bg-elevated"
+      // 原型 .stage：消息区的底是 bg-primary（气泡卡 bg-elevated 才有层次）；下面的输入区 .dock 是 bg-secondary
+      className="flex-1 min-h-0 flex flex-col overflow-hidden relative bg-bg-primary"
       style={agentBorderColor ? { borderLeft: `2px solid ${agentBorderColor.border}` } : undefined}
     >
       <MermaidFullscreen />
