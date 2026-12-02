@@ -115,6 +115,13 @@ test.describe("原型对照截图 · 面板", () => {
         await expect(sp.getByTestId("status-summary-extensions")).toContainText(/\d/);
         await expect(sp.getByTestId("status-summary-machine")).toContainText("本机");
       }
+      if (panel === "plugins") {
+        // K10 照原型：独立扩展卡片 + 开关，不再借用资源面板；不按路径猜「项目级」
+        const pp = page.getByTestId("workspace-panel-plugins");
+        await expect(pp.getByTestId("plugins-panel")).toBeVisible();
+        await expect(pp.locator('[data-testid^="plugin-card-"]').first()).toBeVisible({ timeout: 30_000 });
+        await expect(pp).not.toContainText("项目级");
+      }
       await shot(page, `app-4-panel-${panel}.png`, `[data-testid="workspace-panel-${panel}"]`);
     }
     // 侧栏「分组」段（和原型的分组视图配对）

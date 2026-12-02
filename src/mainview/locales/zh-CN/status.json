@@ -190,5 +190,17 @@
     "isolatedWorktree": "隔离 worktree",
     "projectDir": "项目目录",
     "noProject": "没有项目"
+  },
+  "pluginPanel": {
+    "needsSession": "先进一个会话才能看到它加载的插件。",
+    "empty": "这个会话没有加载任何插件。",
+    "tools": "{{count}} 个工具",
+    "commands": "{{count}} 个命令",
+    "channels": "{{count}} 个通道",
+    "events": "{{count}} 个事件",
+    "hasPanel": "带 {{count}} 个面板",
+    "loaded": "已加载",
+    "disabled": "已停用",
+    "note": "带面板的插件会直接在卡片里显示面板（沙箱 iframe）；要加面板位，扩展声明 ui.panels 即可（见 extensions/_compat/README.md）。"
   }
 }

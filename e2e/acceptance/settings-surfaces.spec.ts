@@ -186,8 +186,8 @@ test.describe("设置面 · 机器 / 默认空间 / 资源入口 / 外部 Agent"
     await expect(page.getByTestId("settings-panel")).toHaveCount(0);
     await expect(page.getByTestId("workspace-tab-plugins")).toBeVisible();
     await expect(page.getByTestId("workspace-panel-plugins")).toBeVisible();
-    // 面板里有真实加载到的条目（扩展 / 上下文文件 / agent……），不是一直 Loading
-    await expect(page.locator('[data-testid^="resource-item-"]').first()).toBeVisible({ timeout: 60_000 });
+    // 第 4 期 K10：「插件」是独立面板（扩展卡片 + 开关），不再借用「资源」面板
+    await expect(page.locator('[data-testid^="plugin-card-"]').first()).toBeVisible({ timeout: 60_000 });
     await shot(page, "settings-3-plugins-panel.png");
   });
 });

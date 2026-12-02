@@ -15,6 +15,7 @@ import {
 } from "../chat/UIPendingCenter";
 import { PANEL_TO_TAB, PanelContent, WORKSPACE_PANEL_ICONS } from "../right-sidebar/PanelContent";
 import { PluginPanelFrame } from "./PluginPanelFrame";
+import { PluginsPanel } from "../plugins/PluginsPanel";
 import { panelPresentation } from "./panel-presentation";
 import { useEffectiveSessionId } from "../../hooks/use-effective-session-id";
 import { useChangeReviewStore } from "../../stores/use-change-review-store";
@@ -84,10 +85,12 @@ export const WorkspacePanel = memo(function WorkspacePanel({ panel }: { panel: A
           </div>
         ) : panel === "files" ? (
           <FilesPanel />
+        ) : panel === "plugins" ? (
+          /* 第 4 期 K10：「插件」是独立面板（扩展卡 + 开关 + 面板位）；「资源」一览从「＋ › 更多 › 资源」进 */
+          <PluginsPanel activeSessionId={activeSessionId} />
         ) : (
           <div className="h-full overflow-y-auto">
-            {/* 「插件」暂时复用「资源」面板（扩展 / Agents / Skills / MCP 一览）；独立面板第 3 期做 */}
-            <PanelContent tab={panel === "plugins" ? "resources" : (PANEL_TO_TAB[panel] ?? "status")} />
+            <PanelContent tab={PANEL_TO_TAB[panel] ?? "status"} />
           </div>
         )}
       </div>

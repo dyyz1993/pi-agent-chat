@@ -190,5 +190,17 @@
     "isolatedWorktree": "isolated worktree",
     "projectDir": "project dir",
     "noProject": "no project"
+  },
+  "pluginPanel": {
+    "needsSession": "Open a session to see the plugins it loaded.",
+    "empty": "This session loaded no plugins.",
+    "tools": "{{count}} tools",
+    "commands": "{{count}} commands",
+    "channels": "{{count}} channels",
+    "events": "{{count}} events",
+    "hasPanel": "{{count}} panel(s)",
+    "loaded": "loaded",
+    "disabled": "disabled",
+    "note": "Plugins with panels show them right in their card (sandboxed iframe); a plugin claims a panel slot by declaring ui.panels (see extensions/_compat/README.md)."
   }
 }
