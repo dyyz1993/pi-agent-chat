@@ -6,7 +6,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MANYTOOLS_DONE } from "../../test/helpers/mock-model";
 import { startAcceptanceStack, type AcceptanceStack } from "./stack";
 
 const TOKEN = "acceptance-e2e-token-parity1";
