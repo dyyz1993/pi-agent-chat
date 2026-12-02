@@ -397,7 +397,9 @@ export const BashExecutionCard = memo(function BashExecutionCard({
             </div>
           </details>
 
+          {/* data-bash-output：工具一行式点开后，这一段的「Output」折叠头藏掉，输出直接画成一块代码面 */}
           <details
+            data-bash-output=""
             open={uiBlock?.status === "pending" ? true : outputOpen}
             onToggle={(e) => setOutputOpen(e.currentTarget.open)}
             className="group"

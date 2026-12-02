@@ -368,6 +368,19 @@ button {
 .tool-row-detail [data-bash-input] {
   display: none;
 }
+/* 点开后的详情平铺（用户 2026-12-02：不要太多框框）：里面的卡不描边、不铺底；bash 的输出直接是一块代码面 */
+.tool-row-detail > [data-block-id] {
+  border-color: transparent;
+  background: transparent;
+}
+.tool-row-detail [data-bash-output] > summary {
+  display: none;
+}
+.tool-row-detail [data-bash-output] > div {
+  margin: 0 4px;
+  border-radius: 8px;
+  background: var(--surface-code);
+}
 
 html[data-theme="dark"] {
   --color-bg-primary: #0b111a;

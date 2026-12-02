@@ -15,6 +15,7 @@ import { Bot, ChevronRight, File, FilePen, Globe, Image as ImageIcon, Loader2, S
 import { useTranslation } from "react-i18next";
 import type { ToolRowIcon, ToolRowStatus, ToolRowSummary } from "../../../lib/tool-row";
 import { formatDuration } from "../primitives/formatDuration";
+import { openFileInPanel } from "../../../lib/open-file-in-panel";
 import { cx } from "../../../lib/classes";
 
 const ICONS: Record<ToolRowIcon, typeof File> = {
@@ -97,13 +98,33 @@ export const ToolRow = memo(function ToolRow({
   const { t } = useTranslation("chat");
   const [open, setOpen] = useState(false);
   const Icon = ICONS[summary.icon];
+  // 文件类：点这一行 = 在右侧「文件」面板里打开（联动面板）；行尾的箭头才是展开详情。其它行：点 = 展开
+  const opensInPanel = Boolean(summary.path);
+  const toggle = () => setOpen((v) => !v);
+  const chevron = (
+    <ChevronRight
+      className={cx(
+        "h-3 w-3 shrink-0 text-text-tertiary transition-transform transition-opacity group-hover/row:opacity-100",
+        open ? "rotate-90 opacity-100" : "opacity-0",
+      )}
+    />
+  );
   return (
-    <div data-block-id={blockId} data-testid={`tool-row-${blockId}`} data-status={summary.status} data-kind={summary.kind}>
+    <div
+      data-block-id={blockId}
+      data-testid={`tool-row-${blockId}`}
+      data-status={summary.status}
+      data-kind={summary.kind}
+      data-opens-in-panel={opensInPanel ? "true" : undefined}
+      className="group/row rounded-md transition-colors hover:bg-bg-tertiary"
+    >
+      <div className="flex items-center">
       <button
         type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="group/row flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors hover:bg-bg-tertiary"
+        aria-expanded={opensInPanel ? undefined : open}
+        title={opensInPanel ? t("toolRow.openInPanel") : undefined}
+        onClick={opensInPanel ? () => void openFileInPanel(summary.path!) : toggle}
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-[13px]"
       >
         {/* 动词固定宽度，目标和它对齐 */}
         <span className="w-[3.25rem] shrink-0 text-text-tertiary">{t(`toolRow.verb.${summary.kind}`)}</span>
@@ -119,10 +140,20 @@ export const ToolRow = memo(function ToolRow({
           </span>
         )}
         <StatusTail status={summary.status} durationMs={summary.durationMs} />
-        <ChevronRight
-          className={cx("h-3 w-3 shrink-0 text-text-tertiary opacity-0 transition-transform transition-opacity group-hover/row:opacity-100", open && "rotate-90 opacity-100")}
-        />
+        {opensInPanel ? <span className="w-3 shrink-0" /> : chevron}
       </button>
+      {opensInPanel && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={t("toolRow.expand")}
+          onClick={toggle}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
+        >
+          {chevron}
+        </button>
+      )}
+      </div>
       {open && (
         <div className="tool-row-detail pb-1.5 pl-2 pr-1">
           {/* 命令类：先一行「$ 命令」（用户参照图的样子），下面是输出；卡里那个折叠的 Input 段用 CSS 藏掉 */}

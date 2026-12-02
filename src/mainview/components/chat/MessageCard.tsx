@@ -335,7 +335,8 @@ export const MessageCard = memo(function MessageCard({
             {t("messageCard.you")}
           </span>
         )}
-        <div className="relative min-w-0 flex-1 rounded-xl bg-accent-muted px-3 py-[9px]">
+        {/* 平铺：头像 + 文字，不套气泡框（用户 2026-12-02） */}
+        <div className="relative min-w-0 flex-1 py-[5px]">
           {/* 悬停才有（手机常显）：折叠 · 回滚 / 分叉 · 时间；复制键在 MessageBubble 里（最右） */}
           <div className="absolute -top-0.5 right-8 z-10 flex items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover/msgcard:opacity-100">
             {collapseButton}
@@ -360,14 +361,13 @@ export const MessageCard = memo(function MessageCard({
 
   // ===== 轮里的助手卡（原型 .abody）：最终回答 = 描边气泡卡；「过程」里的步骤 = 不套气泡（工具卡自己带描边）=====
   if (chrome === "body" && !isEntry) {
-    const isBubble = turnPart !== "step";
     return (
       <div
         data-msg-card-id={message.id}
         data-chrome="body"
         data-turn-part={turnPart ?? undefined}
         className={`group/msgcard relative w-full min-w-0 transition-colors ${
-          isBubble ? "rounded-xl border border-border-primary bg-bg-elevated py-1.5" : "py-0.5"
+          "py-1.5"
         } ${
           isSelected ? "bg-status-error/[0.06]" : ""
         }`}

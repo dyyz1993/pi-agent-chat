@@ -23,6 +23,8 @@ export interface ToolRowSummary {
   durationMs?: number;
   /** exec 类：完整的命令（点开后先画一行 `$ 命令`，再画输出） */
   command?: string;
+  /** 文件类（read / edit / write）：工具参数里的原始路径——点这一行 = 在右侧「文件」面板里打开 */
+  path?: string;
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|ico)$/i;
@@ -167,6 +169,10 @@ export function summarizeToolBlock(block: ContentBlock): ToolRowSummary | null {
       ? endedAt - startedAt
       : undefined;
   const command = kind === "exec" ? stringArg(parsedArgs, ["command", "cmd", "script", "code"]) : "";
+  const path =
+    kind === "read" || kind === "edit" || kind === "write"
+      ? stringArg(parsedArgs, ["path", "file_path", "filePath", "filename", "file", "uri"])
+      : "";
   return {
     kind,
     target: pickTarget(kind, toolName, parsedArgs),
@@ -174,6 +180,7 @@ export function summarizeToolBlock(block: ContentBlock): ToolRowSummary | null {
     status,
     durationMs,
     ...(command ? { command } : {}),
+    ...(path ? { path } : {}),
   };
 }
 
