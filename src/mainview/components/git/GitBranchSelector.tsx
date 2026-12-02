@@ -1,4 +1,5 @@
 import { useEffect, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { GitBranch as BranchIcon, Check } from "lucide-react";
 import { useGitStore, type GitBranch } from "../../stores/use-git-store";
 import { useExplorerStore } from "../../stores/use-explorer-store";
@@ -12,6 +13,7 @@ interface GitBranchSelectorProps {
 }
 
 export function GitBranchSelector({ onClose }: GitBranchSelectorProps) {
+  const { t } = useTranslation("git");
   const branches = useGitStore((s) => s.branches);
   const loadingBranches = useGitStore((s) => s.loadingBranches);
   const loadingAction = useGitStore((s) => s.loadingAction);
@@ -61,21 +63,21 @@ export function GitBranchSelector({ onClose }: GitBranchSelectorProps) {
       role="menu"
     >
       {loadingBranches ? (
-        <div className="text-text-tertiary text-xs text-center py-4">Loading branches...</div>
+        <div className="text-text-tertiary text-xs text-center py-4">{t("loadingBranches")}</div>
       ) : (
         <>
           {localBranches.length > 0 && (
             <>
-              <div className="px-3 py-1 text-xs uppercase tracking-wide text-text-tertiary font-semibold">
-                Local
+              <div className="px-3 py-1 text-xs text-text-tertiary">
+                {t("local")}
               </div>
               {localBranches.map(renderBranch)}
             </>
           )}
           {remoteBranches.length > 0 && (
             <>
-              <div className="px-3 py-1 mt-1 text-xs uppercase tracking-wide text-text-tertiary font-semibold border-t border-border-secondary pt-1">
-                Remote
+              <div className="px-3 py-1 mt-1 text-xs text-text-tertiary border-t border-border-secondary pt-1">
+                {t("remote")}
               </div>
               {remoteBranches.map(renderBranch)}
             </>

@@ -38,5 +38,12 @@
   "minutesAgo": "{{count}}m ago",
   "hoursAgo": "{{count}}h ago",
   "daysAgo": "{{count}}d ago",
-  "main": "main"
+  "main": "main",
+  "changesTitle": "Changes ({{count}})",
+  "recentCommits": "Recent commits",
+  "aheadBehind": "ahead of origin {{ahead}} · behind {{behind}}",
+  "notGitRepo": "Not a Git repository",
+  "notGitRepoHint": "Initialize a Git repository to enable version control.",
+  "nothingStaged": "Nothing staged yet: press + at the end of a file row to stage it first.",
+  "closeCommitInput": "Hide"
 }

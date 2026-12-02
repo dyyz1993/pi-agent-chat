@@ -40,12 +40,25 @@ test.describe("原型对照截图 · 面板", () => {
     mkdirSync(path.join(projectPath, "src"), { recursive: true });
     writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n");
     writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 42;\n");
-    // Git 面板要有东西看：初始化仓库、提交一次、再改一个文件
+    // Git 面板要有东西看（照原型 v7 的样子：3 次提交 + 改动 / 新增 / 暂存各一些）：初始化仓库、提交三次、再改文件
     const git = (...args: string[]) => execFileSync("git", args, { cwd: projectPath, stdio: "pipe" });
+    const gc = (...args: string[]) =>
+      git("-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com", ...args);
     git("init", "-q", "-b", "main");
-    git("-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com", "add", ".");
-    git("-c", "user.name=acceptance", "-c", "user.email=acceptance@example.com", "commit", "-q", "-m", "init: panels project");
+    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n");
+    gc("add", ".");
+    gc("commit", "-q", "-m", "init: panels project");
+    writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 42;\n");
+    gc("add", ".");
+    gc("commit", "-q", "-m", "feat: session-first home prototype v3");
+    writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n");
+    gc("add", ".");
+    gc("commit", "-q", "-m", "docs(ui): session-first home prototype v4");
+    // 工作区：改 2 个（一个暂存）、新增 1 个未跟踪——文件行要显示状态字母 + 等宽完整路径
     writeFileSync(path.join(projectPath, "README.md"), "# panels project\n\n第二个文件在 src/ 里。\n\n改过一行。\n");
+    writeFileSync(path.join(projectPath, "src", "main.ts"), "export const answer = 43;\n");
+    gc("add", "src/main.ts");
+    writeFileSync(path.join(projectPath, "src", "run.ts"), "export const run = true;\n");
   });
 
   test.afterAll(async () => {
@@ -81,6 +94,19 @@ test.describe("原型对照截图 · 面板", () => {
 
     for (const panel of PANELS) {
       await addPanel(page, panel);
+      if (panel === "git") {
+        // K8 照原型：头部有「提交」「推送」文字键 + 领先/落后；文件行 = 状态字母 + 等宽完整路径；提交列表默认展开
+        const gp = page.getByTestId("workspace-panel-git");
+        await expect(gp.getByTestId("git-commit-button")).toContainText("提交");
+        await expect(gp.getByTestId("git-push-button")).toContainText("推送");
+        await expect(gp.getByTestId("git-ahead-behind")).toContainText("领先");
+        await expect(gp.getByTestId("git-file-row").first()).toContainText(/^[MADRC?]/);
+        await expect(gp.getByTestId("git-file-row").filter({ hasText: "README.md" }).first()).toBeVisible();
+        await expect(gp.getByTestId("git-commits-toggle")).toHaveAttribute("aria-expanded", "true");
+        await expect(gp.getByTestId("git-commit-row")).toHaveCount(3);
+        await expect(gp.getByTestId("git-commit-hash").first()).toHaveText(/^\w{7}$/);
+        await expect(gp).not.toContainText("Staged Changes");
+      }
       await shot(page, `app-4-panel-${panel}.png`, `[data-testid="workspace-panel-${panel}"]`);
     }
     // 侧栏「分组」段（和原型的分组视图配对）
