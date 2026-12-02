@@ -12,7 +12,8 @@ import { startAcceptanceStack, type AcceptanceStack } from "./stack";
 const TOKEN = "acceptance-e2e-token-panels1";
 let stack: AcceptanceStack;
 
-const PANELS = ["files", "review", "bash", "git", "status", "automations", "plugins"] as const;
+// 没有 bash 了（第 4 期 K6）：工具调用是「过程」里的一行行
+const PANELS = ["files", "review", "git", "status", "automations", "plugins"] as const;
 
 async function shot(page: Page, name: string, selector?: string): Promise<void> {
   const dir = process.env.PI_ACCEPTANCE_EVIDENCE_DIR;
