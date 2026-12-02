@@ -43,6 +43,7 @@ import { apiClient } from "../../lib/api-client";
 import type { RemoteProjectRef } from "../../../shared/modules/project";
 import type { RemoteSshStatus } from "../../../shared/modules/agent";
 import { useEffectiveSessionId } from "../../hooks/use-effective-session-id";
+import { StatusSummary } from "./StatusSummary";
 
 const PRIORITY_STYLES: Record<TodoPriority, { dot: string; label: string }> = {
   high: { dot: "bg-status-error", label: "H" },
@@ -350,6 +351,9 @@ export function StatusPanel() {
             />
           </button>
         </div>
+        {/* 第 4 期 K9：照原型先给 4 行摘要（模型 / 扩展 / MCP / 机器），细节分区照旧在下面 */}
+        <StatusSummary sessionId={activeSessionId} />
+        <div className="mx-auto w-full max-w-[760px] border-b border-border-primary" />
         {SECTIONS.map(({ id, label, icon: Icon }) => {
           const collapsed = collapsedSections.has(id);
           return (

@@ -107,6 +107,14 @@ test.describe("原型对照截图 · 面板", () => {
         await expect(gp.getByTestId("git-commit-hash").first()).toHaveText(/^\w{7}$/);
         await expect(gp).not.toContainText("Staged Changes");
       }
+      if (panel === "status") {
+        // K9 照原型：顶部先给 4 行摘要（模型 / 扩展 / MCP / 机器），细节分区照旧在下面
+        const sp = page.getByTestId("workspace-panel-status");
+        await expect(sp.getByTestId("status-summary")).toBeVisible();
+        await expect(sp.getByTestId("status-summary-model")).toContainText("mock");
+        await expect(sp.getByTestId("status-summary-extensions")).toContainText(/\d/);
+        await expect(sp.getByTestId("status-summary-machine")).toContainText("本机");
+      }
       await shot(page, `app-4-panel-${panel}.png`, `[data-testid="workspace-panel-${panel}"]`);
     }
     // 侧栏「分组」段（和原型的分组视图配对）

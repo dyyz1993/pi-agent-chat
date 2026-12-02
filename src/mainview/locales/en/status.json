@@ -175,5 +175,20 @@
   "agentBuild": "Build",
   "agentExplore": "Explore",
   "agentPlan": "Plan",
-  "agentListEmpty": "No agents available — try again shortly"
+  "agentListEmpty": "No agents available — try again shortly",
+  "summary": {
+    "model": "Model",
+    "tier": "tier {{tier}}",
+    "noTier": "no tier",
+    "noModel": "none selected",
+    "extensions": "Extensions",
+    "count": "{{count}}",
+    "mcpConnected": "{{count}} connected",
+    "mcpNone": "none connected",
+    "mcpNoServers": "not configured",
+    "machine": "Machine",
+    "isolatedWorktree": "isolated worktree",
+    "projectDir": "project dir",
+    "noProject": "no project"
+  }
 }
