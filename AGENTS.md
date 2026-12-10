@@ -542,6 +542,27 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
 - **行为**：扩展的 `session_delegate` 失败时不抛、回 `{sessionId:"error-…", error}`，RPC 把它翻成抛错（不把失败伪装成结果）；桥回包的 `invokeId` 剥掉再返回；父会话的 agent 没起时 `callChannel` 会经 `ensureManagedClient` 把它拉起来，委派照常成功；委派子会话 id 形如 `sess_coord_*`；工具的 `worktree` 没暴露（它在 CLI 进程的 `execute` 里建，channel handler 不经过那段）。其余五个声明（`delegate_stop / remove / clear_stopped / fork / sync`）仍只有声明没 handler——别当它们能用。死方法 `agent.replayHoldEvents` 已删。
 - **测试**：`test/unit/server/coordinator-rpc.test.ts`（转发 / 回包整理）、`test/integration/server/coordinator-rpc.test.ts`（隔离真 server：创建 → `coordinator.session_created` → list / status / send、agent 未起时自动拉起、TOKEN_USERS 403）。改委派 RPC 的参数或回包形状时同步这两处和 `docs/architecture/pi-expert.md`（全局 pi-expert 从它安装）。
 
+### 需求流水线（`extensions/requirements`，2026-12-10 新增，实验阶段）
+
+用户 12-10 口述的节奏：三个需求入口 → 一个智能体协调判断排期进看板 → **总控 = 一个定时任务**（拉取与规划 → 梳理与转化 → 写文档移交并创建执行 Agent → 快速小模型验收，由它判断要不要打扰用户）→ 发布 → 闭环机器人（机器人不需要太强）。落地方式（详见 `extensions/requirements/README.md`）：
+
+- **一条需求 = 一份 Markdown 文档（事实源）**：`<PROJECT_USER_STATE_DIR>/requirements/REQ-<n>.md`（`store.ts`），头部一行一个字段、值是 JSON（机器读），正文是渲染（人读）。原始反馈一字不改；机器人每一步、用户每个决定（原话）都进「全部记录」。同目录 `inbox.jsonl` = 三个入口的原始反馈。按 git 根目录识别项目（`_compat/storage.ts` 的 `resolveProjectIdentity` + `encodeProjectPath`），同一仓库的 worktree 共用一份。
+- **确定性的事交给代码，判断交给模型**（`pipeline.ts` 的 `advance()`）：代码做拉取（时段 + 并行 / 会话 / 空间额度）、认领执行 / 验收会话（读总控会话里 coordinator 记的 `coordinator_delegate` 条目，按任务里的 `REQ-n` 对号；用过的会话记在 `sessions` 里，不会被认领两次）、读回报（子会话的 `<delegate-reply>`；子会话没回报时 app 的兜底回执也走这条通道 → 催它补，三次就卡住）、套用验收结论、`git merge --no-ff` 回主分支并回收 worktree、套用用户决定、超时兜底；模型做梳理（`requirement_sort`）、移交文档（`requirement_handover`）、验收判断（回报一个 JSON）、发版说明。**派活和发返工要求也在代码里**：`requirement_dispatch` / `requirement_rework` 经 coordinator 扩展的进程内入口（`globalThis.__piAgentChat.delegateTask` / `sendToSession`，`extensions/coordinator/types.ts` 的 `CoordinatorInProcessApi`；和 `session_delegate` 工具是同一段代码 `dispatchTask()`）把任务派出去，总控只要报需求编号——实测小模型自己调 `session_delegate` 会改写任务、把智能体名字写成不存在的；`replyMode: auto` → 子会话回报会把空闲的总控叫醒。coordinator 的进程内入口不在时退回到让模型自己调。
+- **分流**：验收通过且小模型判 `needs_user` → `verify`（待定 · 等你验收）；不需要用户 → 直接合并、挂「已完成」；验收没过 → 返工（同一个执行会话，`maxRework` 次）；合并冲突 → 交回执行 Agent 在它的隔离空间里把主分支并进来再合（主检出不干净 / 没停在主分支时不合，标成卡住并在每次到点时自动重试）；用户点头 / 打回 / 取消走 `decide()`（原话进文档，`appliedAt` 保证只套用一次）。
+- **按项目选择启用**：项目里有 `.pi/requirements.json` 才注册工具（`isRequirementsEnabled`），普通项目的会话里不多出这 12 个工具。配置：`mainBranch` / `limits` / `maxRework` / `agents` / `models`（`bot`、`executor`）/ `timeouts` / `autoMerge`。
+- **机器人定义**在 `extensions/requirements/agents/`（需求录入机器人 / 总控 / 执行者 / 验收机器人 / 发版机器人），**靠 `tools` 白名单限制能力**（总控没有 read / bash，也没有 `session_delegate`，只梳理、写移交文档、报编号）；装进项目的 `.pi/agents/` 才能用（实验脚本代劳）。小模型靠 `agent.setModel` / `session_delegate` 的 `model` 参数指定——智能体文件里的 `model` / `tier` 字段目前不生效。
+- **定时**：loop-scheduler 只能往当前会话发提示词、不能按任务绑智能体（见「会话优先首页」的没做），所以实验里由 `scripts/requirements/run.ts` 代替定时任务发那句话。
+- **顺手修的底层 bug**：`src/shared/agent/coordinator-delegate-operations.ts` 的 `ensureAsyncDelegateReplyTools` 把 `switchAgent` 返回的**智能体白名单**当成子会话**当前激活的全集**——给没有白名单的智能体（比如 `pi-worktree-dev`）派活时，子会话的工具被收窄到只剩 `session_delegate_send`（2026-12-01 `switchAgent` 落地后就是这样；实测子会话里 `bash` 报 "Tool bash not found"）。现在空白名单 = 不限制，什么都不补。
+- **测试**：`test/unit/extensions/requirements/`（文档读写、存储、推进逻辑：并行额度 / 拉取时段、返工、合并冲突、回报读不懂、没回报、用户打回 / 取消、发版）、`test/integration/coordinator/delegate-operations.test.ts`（多了"没有白名单时不改子会话工具"）、`test/integration/extensions/requirements/requirements-pipeline-live.test.ts`（零 token 全流程：隔离真 server + 真 CLI + 剧本假模型 `test/helpers/requirements-fake-model.ts`，约 45 秒）。实验脚本和真模型跑法见 `scripts/requirements/README.md`。**先用剧本假模型把接线跑通，再上真模型**：这次它免费抓出三个问题（角色识别、梳理后不写移交文档会从待办里消失、上面的工具收窄 bug），而且把真模型的行为（派完活就结束等回报）写回剧本之后，"认领时间"那个问题在零 token 测试里也能复现。真模型另外抓出的六个问题见下面「实测」。
+- **没做**：界面和 RPC（看板只有工具 / 脚本能看）、社媒 / 需求收集 / 宣发机器人、GitHub / 邮箱 / 反馈表单的真实接入、经 ACP 接入的执行者、凭证只给机器人「可以用」、需求收集的 MCP、定时任务绑智能体。
+- **实测（2026-12-10，xyz-mac 隔离环境，机器人 = 网关 `glm-5.3-flash`、执行 Agent = `glm-5.4`，证据在 `~/.agents/projects/pi-agent-chat/evidence/2026-12-10-requirements-pipeline/`）**：
+  - **零 token 全流程**：约 50 秒、9~11 个会话、0 次工具失败、0 次问用户；剧本里 REQ-3 的执行 Agent 第一次只回报不提交，验收机器人看了分支判不通过，返工要求把它叫醒、真做之后再验收通过——返工这一段在测试里也真的走到了。
+  - **主场景（6 条反馈）**：录入 2 分钟 → 3 条需求（GitHub 的「+1」并进免运费那条、X 上的吐槽并进价格格式那条、一个提问丢掉）；总控梳理时自己定了「满 99 含 99」并把理由写进文档；两条并行执行、第三条等额度空出来再拉；**3 条全部发版 `v1.0.0`**，每个分支上是执行 Agent 的真实提交（测试从 8 个加到 16 / 21 个），`--no-ff` 合回 main，隔离空间全回收。用时 **42 分钟**、11 个会话、158 次模型请求、输入 71 万 token（缓存读 275 万）+ 输出 16.8 万、179 次工具调用（2 次失败都是"没先读就改"，自己纠正了）；**中途向用户要批准 0 次，用户只做了 3 次"验收通过"**。慢的原因：网关忙时 glm-5.4 一轮要想 4~5 分钟（thinkingLevel=off 也照样输出 thinking），最慢的一条执行了 26 分钟。
+  - **偷懒的执行者**（一行不改却回报"做完了、测试全过"）：小模型验收**两次都识破**——"所称的提交、文件、测试均不存在，req/1-1 与 main 指向同一 init 提交，运费逻辑完全未改"；返工一次还是假的 → 卡住等你处理，**什么都没合并**。6.7 分钟、45 次请求。
+  - **合并冲突**（执行期间主分支被改了同一处）：验收通过 → 你点头 → 合并有冲突 → 主分支自动恢复原样 → 返工要求叫醒执行 Agent → 它把 main 并进自己的分支解决冲突 → 再验收（还发现移交文档里的"10 元"已被主分支改成 8 元）→ 你再点头 → 合并 → 发版 `v0.1.0`。14.4 分钟、81 次请求、你点了 2 次。
+  - **真模型才暴露、已修的问题**（各有回归测试）：① 派完活就结束等回报的总控，被回报叫醒时才认领会话——认领时间要以派发为准；② 小模型自己调 `session_delegate` 会改写任务、把名字写成 `executor` → 派活收进代码；③ 给空闲的子会话发消息只入队、叫不醒它（steer / followUp 的语义）→ 新增 `mode: "prompt"`，`requirement_rework` 用它；④ 回报恰好落在总控忙碌的那几秒会被排队、事后不把它叫醒（主场景里一条验收结论因此等了 25 分钟）→ 实验脚本改成按点叫总控（产品里的定时任务就是这个兜底）；⑤ 小模型会猜 `mode: "auto"`（已当成"不覆盖"）；⑥ 执行 Agent 结束却没回报 → 用 app 的兜底回执催它。
+  - **小模型的判断质量**：录入并重复并得对、会标"需要确认"；总控梳理会把默认决定和理由写进移交文档；验收每条标准都附自己重跑的证据（隔离空间里跑 `node -e` / `npm test` / DOM 桩），还会指出执行方如实说明的局限（"仓库里没有独立结账页"）。
+
 ### MCP 服务端（`cli/mcp-server.mjs`，2026-11-30 新增，P1）
 
 `node cli/mcp-server.mjs`（= `bun run mcp`）把 app 当成外部 Agent（Claude Code / Codex / Cursor…）的工具：stdio 上的 MCP JSON-RPC，16 个工具（`cli/lib/mcp-tools.mjs`：会话 `sessions_list / session_create / messages / status`，对话 `send / steer / abort / compact / models / set_model / resume`，审批 `respond_ui / review_pending / review_approve / review_reject / snapshot_rollback`），每个都是 app server WS RPC 的薄封装（和网页 / CLI 同一套 RPC）。协议用 `@modelcontextprotocol/sdk` 的低层 `Server` + `StdioServerTransport`（唯一新增的 npm 依赖，devDependencies，钉在锁文件里本来就有的 1.29.0——它原本是别的包的间接依赖；别升，升了会连带重排 zod / ajv 的提升位置）。配置写在外部 Agent 自己的 MCP 配置里：
@@ -681,6 +702,7 @@ Session 文件（`<sessionPath>`）是 JSONL 格式，每行一个 JSON 条目�
   trust.json              # 用户是否信任该项目，可被父目录决策继承；app 的决定经 --approve / --no-approve 传给上游 CLI（上游只读它自己的 <agentDir>/trust.json）
   path-permissions.json   # legacy path permission fallback，仅本机私有
   metadata.json           # 后续项目私有元数据预留
+  requirements/           # 需求流水线的事实源（extensions/requirements）：REQ-<n>.md 一条需求一份文档 + inbox.jsonl 三个入口的原始反馈
 ```
 
 边界规则：
@@ -886,6 +908,7 @@ branch   = permission-runtime
 | 用户上传/调试临时文件  | gateway upload/debug temp dir                                                                                                                                      | gateway                                                           | 只作为传输或调试缓存。必须受 path guard 限制。                                                                                                        |
 | 会话迁移备份           | `<SESSIONS_ROOT>.pre-upstream-backup-<时间戳>/<原相对路径>`（或 `--backup-dir` 指定目录）                                                                          | `scripts/migrate-sessions.mjs`                                    | 一次性迁移工具的原文件完整备份，保持相对路径；写入前校验字节数 + sha256 一致，绝不覆盖已有备份。dry-run 不创建。确认无误后整目录可删。                |
 | 会话迁移侧车文件       | `<SESSION_ROOT>/<sessionId>.migration.json`（与会话文件同目录）                                                                                                    | `scripts/migrate-sessions.mjs`（读取：app 后续"回到原位置/fork"） | 记录被移除的 fork `leaf_pointer`（leafId=用户当时停留位置）与被移走的 `delegate_info` 原文；JSON，不含消息正文。已存在时绝不覆盖。                    |
+| 需求流水线（实验）     | `<PROJECT_USER_STATE_DIR>/requirements/REQ-<n>.md`、`…/requirements/inbox.jsonl`（写入前的临时文件 `REQ-<n>.md.<pid>.tmp`，改名即删）；只读 `<PROJECT_SHARED_DIR>/requirements.json` | `extensions/requirements/store.ts`（`storeDirFor()`）           | 每条需求一份 Markdown 文档 = 事实源（原始反馈、移交文档、执行回报、验收结论、用户的决定）；inbox 是三个入口进来的原始反馈。属于用户数据，不自动清理（体量很小）；按 git 根目录识别项目，同一仓库的 worktree 共用。 |
 
 写入规则：
 

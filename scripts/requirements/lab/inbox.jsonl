@@ -1,0 +1,6 @@
+{"source":"GitHub issue","who":"@chen-dev · issue #12","at":"2 小时前","text":"购物车满 99 元应该免运费。现在买了 150 块钱的东西还要收 10 块运费，不合理。","trace":"https://github.com/example/shop/issues/12"}
+{"source":"GitHub issue","who":"@newbie-mia · issue #13","at":"昨天","text":"求助：这个项目在本地怎么跑起来？我按 README 执行 npm test 报错了，能不能写清楚一点？","trace":"https://github.com/example/shop/issues/13"}
+{"source":"反馈表单","who":"Android 用户 · 内测反馈 #204","at":"昨天","text":"结账的时候价格显示成 1234.5 元，希望是 ¥1,234.50 这种，带千分位和两位小数。","trace":"https://forms.example.com/entries/204"}
+{"source":"手动输入","who":"开发者","at":"今天 09:10","text":"subtotal 遇到价格不是数字的条目会算出 NaN（比如后台漏了价格）。补一个测试，并让这种条目按 0 计。"}
+{"source":"GitHub issue","who":"@shop-fan · issue #14","at":"3 天前","text":"+1，满 99 就该包邮，别的店都是这样。","trace":"https://github.com/example/shop/issues/14"}
+{"source":"X（推特）","who":"@shop_user","at":"5 小时前","text":"@shop 你们的价格连千分位都没有，看着太粗糙了","trace":"https://x.com/shop_user/status/1"}

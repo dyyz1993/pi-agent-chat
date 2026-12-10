@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #1c2733;
+  background: #fbfaf7;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+#products li {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #e6e1d7;
+  list-style: none;
+}
+
+#cart {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #e6e1d7;
+  border-radius: 12px;
+  background: #fff;
+}
+
+button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #1f3a5f;
+  color: #fff;
+  font: inherit;
+}
