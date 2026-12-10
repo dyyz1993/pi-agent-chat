@@ -97,7 +97,7 @@ export function createCoordinatorOperations(callChannel: CoordinatorCallChannel)
       sessionId: string;
       targetSessionId: string;
       message: string;
-      mode?: "followUp" | "steer";
+      mode?: "followUp" | "steer" | "prompt" | "auto";
     }): Promise<DelegateSendResult> {
       const reply = normalizeCoordinatorReply<Record<string, unknown>>(
         await call(params.sessionId, COORDINATOR_METHODS.DELEGATE_SEND, {

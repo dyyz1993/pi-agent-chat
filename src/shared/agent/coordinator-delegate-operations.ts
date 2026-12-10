@@ -307,7 +307,9 @@ async function ensureAsyncDelegateReplyTools(options: {
   setActiveTools?: (sessionId: string, toolNames: string[]) => Promise<unknown>;
 }): Promise<void> {
   const activeTools = extractActiveToolNames(options.switchResult);
-  if (!activeTools) return;
+  // switchAgent 返回的 tools 是这个智能体的白名单，不是子会话当前激活的全集：空 = 不限制、什么工具都在，
+  // 什么都不用补。以前把空数组当成"只激活了这些"，派出去的执行 Agent 就只剩 session_delegate_send。
+  if (!activeTools || activeTools.length === 0) return;
 
   const missingTools = ASYNC_DELEGATE_REQUIRED_TOOLS.filter((tool) => !activeTools.includes(tool));
   if (missingTools.length === 0) return;
@@ -619,8 +621,10 @@ export async function handleCoordinatorDelegateSendOperation<
   });
 
   const configuredMode = options.delegateReplyMode?.get(options.sourceSessionId) ?? "interrupt";
+  // "auto" = 不覆盖，按创建委派时的 replyMode（小模型会照着别的参数猜这个值，2026-12-10 真模型实跑）
+  const requestedMode = options.msg.mode === "auto" ? undefined : options.msg.mode;
   const deliveryMode =
-    options.msg.mode ??
+    requestedMode ??
     (configuredMode === "interrupt"
       ? "steer"
       : configuredMode === "followUp"
@@ -629,6 +633,12 @@ export async function handleCoordinatorDelegateSendOperation<
 
   if (deliveryMode === "steer") {
     options.steer(targetSessionId, wrappedMessage);
+  } else if (deliveryMode === "prompt") {
+    // 在跑就插话，空闲就开一轮。steer / followUp 只是入队，叫不醒空闲的会话（上游要等下一次 prompt）——
+    // "委派方给已经做完的子会话派返工"必须用这个（2026-12-10 需求流水线真模型实跑：返工要求发出去了，
+    // 执行 Agent 永远不会开始改）
+    if (target.info.status === "streaming") options.steer(targetSessionId, wrappedMessage);
+    else options.send(targetSessionId, wrappedMessage);
   } else if (deliveryMode === "followUp" || target.info.status === "streaming") {
     options.followUp(targetSessionId, wrappedMessage);
   } else {

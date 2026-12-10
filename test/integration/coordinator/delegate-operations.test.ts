@@ -323,6 +323,40 @@ describe("coordinator delegate operations", () => {
     expect(setActiveTools).not.toHaveBeenCalled();
   });
 
+  it("leaves the tools of an async delegate alone when its agent has no tool whitelist", async () => {
+    // switchAgent 返回的 tools 是智能体的白名单：空 = 不限制。把它当成"子会话当前激活的全集"的话，
+    // 派出去的执行 Agent 就只剩 session_delegate_send 一个工具（2026-12-10 跑需求流水线时实测：bash / read 全没了）。
+    const dir = mkdtempSync(join(tmpdir(), "pi-delegate-no-whitelist-"));
+    const parentSessionPath = join(dir, "parent.jsonl");
+    writeFileSync(parentSessionPath, '{"type":"session"}\n', "utf-8");
+    const setActiveTools = vi.fn().mockResolvedValue(undefined);
+
+    await expect(
+      handleCoordinatorDelegateOperation({
+        parentSessionId: "parent",
+        msg: {
+          __call: "session_delegate",
+          task: "implement REQ-1 and report back",
+          title: "REQ-1",
+          agent: "worker",
+        },
+        getActiveManaged: () => makeManaged("idle", parentSessionPath),
+        start: vi.fn().mockResolvedValue({ status: "started" }),
+        switchAgent: vi.fn().mockResolvedValue({ agentName: "worker", tools: [] }),
+        setActiveTools,
+        setSessionName: vi.fn().mockResolvedValue(undefined),
+        send: vi.fn(),
+        broadcastEvent: vi.fn().mockResolvedValue(undefined),
+        parentChildMap: new Map(),
+        delegateCreatedAt: new Map(),
+        delegateReplyCount: new Map(),
+        sessionIdFactory: () => "child-agent",
+      }),
+    ).resolves.toEqual({ sessionId: "child-agent", status: "started" });
+
+    expect(setActiveTools).not.toHaveBeenCalled();
+  });
+
   it("sets coordinator delegate model before sending the task", async () => {
     const dir = mkdtempSync(join(tmpdir(), "pi-delegate-model-"));
     const parentSessionPath = join(dir, "parent.jsonl");
@@ -826,6 +860,112 @@ describe("coordinator delegate operations", () => {
         '<delegate-reply from="parent" sessionId="parent" targetSessionId="child" title="child" sequence="1"',
       ),
     );
+  });
+
+  it("starts a new turn on an idle delegate when a message is delivered as a prompt", async () => {
+    // steer / followUp 只是入队，叫不醒空闲的子会话（上游要等下一次 prompt）：
+    // 委派方给已经做完的子会话派返工时，得能直接给它开一轮（2026-12-10 需求流水线真模型实跑抓到）
+    const clients = new Map([["child", makeManaged("idle", "/tmp/child.jsonl")]]);
+    const send = vi.fn();
+    const steer = vi.fn();
+    const followUp = vi.fn();
+
+    await expect(
+      handleCoordinatorDelegateSendOperation({
+        sourceSessionId: "parent",
+        msg: {
+          __call: "session_delegate_send",
+          targetSessionId: "child",
+          message: "请返工：验收标准没过",
+          mode: "prompt",
+        },
+        clients,
+        sessionPaths: new Map(),
+        sessionProjectPaths: new Map(),
+        delegateReplyCount: new Map(),
+        delegateCreatedAt: new Map([["child", 1000]]),
+        parentChildMap: new Map([["parent", new Set(["child"])]]),
+        start: vi.fn(),
+        send,
+        steer,
+        followUp,
+        now: () => 3000,
+      }),
+    ).resolves.toEqual({ delivered: true, targetStatus: "active" });
+
+    expect(send).toHaveBeenCalledWith("child", expect.stringContaining("请返工：验收标准没过"));
+    expect(steer).not.toHaveBeenCalled();
+    expect(followUp).not.toHaveBeenCalled();
+  });
+
+  it("steers a streaming delegate when a message is delivered as a prompt", async () => {
+    // steer / followUp 只是入队，叫不醒空闲的子会话（上游要等下一次 prompt）：
+    // 委派方给已经做完的子会话派返工时，得能直接给它开一轮（2026-12-10 需求流水线真模型实跑抓到）
+    const clients = new Map([["child", makeManaged("streaming", "/tmp/child.jsonl")]]);
+    const send = vi.fn();
+    const steer = vi.fn();
+    const followUp = vi.fn();
+
+    await expect(
+      handleCoordinatorDelegateSendOperation({
+        sourceSessionId: "parent",
+        msg: {
+          __call: "session_delegate_send",
+          targetSessionId: "child",
+          message: "请返工：验收标准没过",
+          mode: "prompt",
+        },
+        clients,
+        sessionPaths: new Map(),
+        sessionProjectPaths: new Map(),
+        delegateReplyCount: new Map(),
+        delegateCreatedAt: new Map([["child", 1000]]),
+        parentChildMap: new Map([["parent", new Set(["child"])]]),
+        start: vi.fn(),
+        send,
+        steer,
+        followUp,
+        now: () => 3000,
+      }),
+    ).resolves.toEqual({ delivered: true, targetStatus: "active" });
+
+    expect(steer).toHaveBeenCalledWith("child", expect.stringContaining("请返工：验收标准没过"));
+    expect(send).not.toHaveBeenCalled();
+    expect(followUp).not.toHaveBeenCalled();
+  });
+
+  it("treats mode auto as no override instead of failing the call", async () => {
+    // 小模型会照着别的参数猜出 mode:"auto"（2026-12-10 需求流水线真模型实跑）：当成"不覆盖"，别让这次回报白费
+    const clients = new Map([["child", makeManaged("idle", "/tmp/child.jsonl")]]);
+    const send = vi.fn();
+    const steer = vi.fn();
+    const followUp = vi.fn();
+
+    await expect(
+      handleCoordinatorDelegateSendOperation({
+        sourceSessionId: "parent",
+        msg: {
+          __call: "session_delegate_send",
+          targetSessionId: "child",
+          message: "验收结论",
+          mode: "auto",
+        },
+        clients,
+        sessionPaths: new Map(),
+        sessionProjectPaths: new Map(),
+        delegateReplyCount: new Map(),
+        delegateCreatedAt: new Map([["child", 1000]]),
+        parentChildMap: new Map([["parent", new Set(["child"])]]),
+        start: vi.fn(),
+        send,
+        steer,
+        followUp,
+        now: () => 3000,
+      }),
+    ).resolves.toEqual({ delivered: true, targetStatus: "active" });
+
+    expect(steer).toHaveBeenCalledWith("child", expect.stringContaining("验收结论"));
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("preserves auto reply mode by queuing follow-up when the target is streaming", async () => {

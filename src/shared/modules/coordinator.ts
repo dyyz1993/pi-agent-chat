@@ -89,7 +89,7 @@ export interface CoordinatorMethods {
       sessionId: string;
       targetSessionId: string;
       message: string;
-      mode?: "followUp" | "steer";
+      mode?: "followUp" | "steer" | "prompt" | "auto";
     };
     result: DelegateSendResult;
   };
@@ -160,7 +160,7 @@ export type CoordinatorMethodCall =
       __call: "session_delegate_send";
       targetSessionId: string;
       message: string;
-      mode?: "followUp" | "steer";
+      mode?: "followUp" | "steer" | "prompt" | "auto";
       invokeId?: string;
     }
   | { __call: "session_delegate_status"; sessionId: string; invokeId?: string }
@@ -242,7 +242,7 @@ export interface CoordinatorMethods {
   session_delegate_send(params: {
     targetSessionId: string;
     message: string;
-    mode?: "followUp" | "steer";
+    mode?: "followUp" | "steer" | "prompt" | "auto";
     invokeId?: string;
   }): Promise<DelegateSendResult>;
   session_delegate_status(params: {

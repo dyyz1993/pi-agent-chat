@@ -6,6 +6,7 @@ import type {
   DelegatedTask,
   DelegateCreateResult,
   DelegateReplyMode,
+  DelegateSendMode,
   DelegateStatusExt,
   DelegateStatusDetail,
   SessionStatus,
@@ -26,7 +27,7 @@ export interface ProcessManagerApi {
     _fromSessionId: string,
     toSessionId: string,
     message: string,
-    mode?: "followUp" | "steer",
+    mode?: DelegateSendMode,
   ): Promise<{
     delivered: boolean;
     targetStatus: "active" | "started" | "not_found";

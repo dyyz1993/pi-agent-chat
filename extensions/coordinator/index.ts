@@ -1,7 +1,14 @@
 import { type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { createCompatApi, createTypedChannel } from "../_compat/index.ts";
-import { COORDINATOR_CHANNEL_NAME, type CoordinatorChannelContract } from "./types.ts";
+import {
+  COORDINATOR_CHANNEL_NAME,
+  type CoordinatorChannelContract,
+  type CoordinatorInProcessApi,
+  type DelegateSendMode,
+  type DelegateTaskOutcome,
+  type DelegateTaskParams,
+} from "./types.ts";
 import { createCoordinatorHandler, TaskStore } from "./handler.ts";
 import { createServerProxy } from "./server-proxy.ts";
 import { createIsolatedWorktree } from "./worktree-isolation.ts";
@@ -101,10 +108,18 @@ const DelegateSendParams = Type.Object({
   targetSessionId: Type.String({ description: "Session ID to send the message to" }),
   message: Type.String({ description: "Message content to send" }),
   mode: Type.Optional(
-    Type.Union([Type.Literal("steer"), Type.Literal("followUp")], {
-      description:
-        "Override delivery for this message. Omit to use the replyMode chosen when the delegate was created.",
-    }),
+    Type.Union(
+      [
+        Type.Literal("steer"),
+        Type.Literal("followUp"),
+        Type.Literal("prompt"),
+        Type.Literal("auto"),
+      ],
+      {
+        description:
+          "Override delivery for this message. Omit to use the replyMode chosen when the delegate was created. steer/followUp only queue the message (an idle target will not wake up); prompt steers a running target and starts a new turn on an idle one.",
+      },
+    ),
   ),
 });
 
@@ -174,6 +189,104 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
     return params.agent ?? params.agentName;
   }
 
+  function delegateOutcomeText(outcome: Extract<DelegateTaskOutcome, { ok: true }>): string {
+    return `Delegated task to session ${outcome.sessionId} (status: ${outcome.status}, cwd: ${outcome.projectPath}, agent: ${outcome.agent ?? "default"}, model: ${outcome.model ?? "default"}, replyMode: ${outcome.replyMode}). This is asynchronous: do not poll for completion; the delegated session is instructed to call session_delegate_send back to this parent session when it has progress or a final result.`;
+  }
+
+  /**
+   * 派活。`session_delegate` 工具和进程内入口（`globalThis.__piAgentChat.delegateTask`）走的是这一段。
+   * 进程内入口给别的扩展用：需求流水线的总控在代码里派活，不靠模型转抄参数
+   * （实测小模型会改写任务、把智能体名字写成不存在的）。
+   */
+  async function dispatchTask(
+    params: DelegateTaskParams,
+    context: { sessionId: string; cwd: string },
+  ): Promise<DelegateTaskOutcome> {
+    try {
+      let projectPath = params.projectPath || context.cwd;
+
+      if (params.worktree) {
+        projectPath = createIsolatedWorktree(
+          projectPath,
+          params.worktree.branch,
+          params.worktree.sourceBranch,
+        );
+        api.appendEntry("coordinator_worktree_created", {
+          branch: params.worktree.branch,
+          worktreePath: projectPath,
+        });
+      }
+
+      const requestedAgent = getRequestedAgent(params);
+      const result = await serverProxy.delegate(
+        params.task,
+        projectPath,
+        params.replyMode,
+        requestedAgent,
+        params.model,
+        params.timeoutMs,
+      );
+
+      if (!result.sessionId) {
+        console.debug("[coordinator] delegate failed: no sessionId returned");
+        api.appendEntry("coordinator_delegate_failed", { task: params.task, projectPath });
+        return { ok: false, error: "no sessionId returned", threw: false };
+      }
+
+      api.appendEntry("coordinator_delegate", {
+        sessionId: result.sessionId,
+        status: result.status,
+        task: params.task,
+        title: params.title,
+        agent: requestedAgent,
+        model: params.model,
+        projectPath,
+        replyMode: params.replyMode ?? "interrupt",
+        timeoutMs: params.timeoutMs,
+        dispatchedBy: context.sessionId,
+      });
+      return {
+        ok: true,
+        sessionId: result.sessionId,
+        status: result.status,
+        projectPath,
+        agent: requestedAgent,
+        model: params.model,
+        replyMode: params.replyMode ?? "interrupt",
+      };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err), threw: true };
+    }
+  }
+
+  /** 给某个会话发消息（和 `session_delegate_send` 工具同一条路），委派方是当前会话。 */
+  async function sendToSession(
+    targetSessionId: string,
+    message: string,
+    mode?: DelegateSendMode,
+  ): Promise<{ delivered: boolean; targetStatus?: string }> {
+    const sid = currentSessionId;
+    const result = await serverProxy.delegate_send(sid, targetSessionId, message, mode);
+    api.appendEntry(result.delivered ? "coordinator_send" : "coordinator_send_failed", {
+      fromSessionId: sid,
+      toSessionId: targetSessionId,
+      ...(result.delivered ? { status: result.targetStatus } : {}),
+    });
+    return result;
+  }
+
+  // 每个 jiti 副本都会装一遍：幂等（只是把函数换成自己这份），别的扩展拿到的一定是同一份注册表里的。
+  const globalApi = globalThis as typeof globalThis & { __piAgentChat?: Record<string, unknown> };
+  globalApi.__piAgentChat = {
+    ...(globalApi.__piAgentChat ?? {}),
+    delegateTask: (params: DelegateTaskParams, context?: { sessionId?: string; cwd?: string }) =>
+      dispatchTask(params, {
+        sessionId: context?.sessionId ?? currentSessionId,
+        cwd: context?.cwd ?? process.cwd(),
+      }),
+    sendToSession,
+  } satisfies CoordinatorInProcessApi;
+
   api.on("context", (event, _ctx) => {
     if (!store) return;
     const prompt = store.buildPrompt();
@@ -202,80 +315,28 @@ export default function coordinatorExtension(pi: ExtensionAPI) {
     ].join(" "),
     parameters: DelegateParams,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      try {
-        const sid = currentSessionId || ctx.sessionManager.getSessionId();
-        let projectPath = params.projectPath || ctx.cwd;
-
-        if (params.worktree) {
-          projectPath = createIsolatedWorktree(
-            projectPath,
-            params.worktree.branch,
-            params.worktree.sourceBranch,
-          );
-          api.appendEntry("coordinator_worktree_created", {
-            branch: params.worktree.branch,
-            worktreePath: projectPath,
-          });
-        }
-
-        const requestedAgent = getRequestedAgent(params);
-        const result = await serverProxy.delegate(
-          params.task,
-          projectPath,
-          params.replyMode,
-          requestedAgent,
-          params.model,
-          params.timeoutMs,
-        );
-
-        if (!result.sessionId) {
-          console.debug("[coordinator] delegate failed: no sessionId returned");
-          api.appendEntry("coordinator_delegate_failed", { task: params.task, projectPath });
-          return {
-            content: [
-              { type: "text" as const, text: `Failed to delegate task: no sessionId returned.` },
-            ],
-            details: { error: "no sessionId" },
-          };
-        }
-
-        api.appendEntry("coordinator_delegate", {
-          sessionId: result.sessionId,
-          status: result.status,
-          task: params.task,
-          title: params.title,
-          agent: requestedAgent,
-          model: params.model,
-          projectPath,
-          replyMode: params.replyMode ?? "interrupt",
-          timeoutMs: params.timeoutMs,
-          dispatchedBy: sid,
-        });
+      const outcome = await dispatchTask(params, {
+        sessionId: currentSessionId || ctx.sessionManager.getSessionId(),
+        cwd: ctx.cwd,
+      });
+      if (outcome.ok) {
         return {
-          content: [
-            {
-              type: "text" as const,
-              text: `Delegated task to session ${result.sessionId} (status: ${result.status}, cwd: ${projectPath}, agent: ${requestedAgent ?? "default"}, model: ${params.model ?? "default"}, replyMode: ${params.replyMode ?? "interrupt"}). This is asynchronous: do not poll for completion; the delegated session is instructed to call session_delegate_send back to this parent when it has progress or a final result.`,
-            },
-          ],
-          details: {
-            ...result,
-            dispatchedBy: sid,
-            projectPath,
-            agent: requestedAgent,
-            model: params.model,
-            replyMode: params.replyMode ?? "interrupt",
-            timeoutMs: params.timeoutMs,
-          },
-        };
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        return {
-          content: [{ type: "text" as const, text: `Error: ${errorMsg}` }],
-          details: { error: errorMsg },
-          isError: true,
+          content: [{ type: "text" as const, text: delegateOutcomeText(outcome) }],
+          details: { ...outcome, dispatchedBy: currentSessionId },
         };
       }
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: outcome.threw
+              ? `Error: ${outcome.error}`
+              : `Failed to delegate task: ${outcome.error}`,
+          },
+        ],
+        details: { error: outcome.error === "no sessionId" ? "no sessionId" : outcome.error },
+        isError: outcome.threw,
+      };
     },
   });
 

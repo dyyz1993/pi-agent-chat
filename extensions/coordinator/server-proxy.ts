@@ -1,4 +1,9 @@
-import type { DelegateReplyMode, DelegateStatusDetail, SessionStatus } from "./types.ts";
+import type {
+  DelegateReplyMode,
+  DelegateSendMode,
+  DelegateStatusDetail,
+  SessionStatus,
+} from "./types.ts";
 import type { ProcessManagerApi } from "./handler.ts";
 
 export function createServerProxy(client: {
@@ -30,7 +35,7 @@ export function createServerProxy(client: {
       });
     },
 
-    async delegate_send(_fromSessionId, toSessionId, message, mode?: "followUp" | "steer") {
+    async delegate_send(_fromSessionId, toSessionId, message, mode?: DelegateSendMode) {
       return client.call("session_delegate_send", {
         targetSessionId: toSessionId,
         message,

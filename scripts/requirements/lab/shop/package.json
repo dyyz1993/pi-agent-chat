@@ -1,0 +1,9 @@
+{
+  "name": "shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "商店前台（需求流水线实验用的小项目）",
+  "scripts": {
+    "test": "node --test"
+  }
+}
