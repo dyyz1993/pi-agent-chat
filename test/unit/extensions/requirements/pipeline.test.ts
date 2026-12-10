@@ -41,18 +41,17 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+// CI 机器上没有全局 git 身份：凡是会落提交的 git 命令都要带上（漏带时 git 报 128，看着像别的问题）
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.com",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.com",
+};
+
 function git(cwd: string, args: string[]): string {
-  const proc = spawnSync("git", args, {
-    cwd,
-    encoding: "utf-8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "Test",
-      GIT_AUTHOR_EMAIL: "test@example.com",
-      GIT_COMMITTER_NAME: "Test",
-      GIT_COMMITTER_EMAIL: "test@example.com",
-    },
-  });
+  const proc = spawnSync("git", args, { cwd, encoding: "utf-8", env: GIT_ENV });
   if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout);
   return proc.stdout.trim();
 }
@@ -616,7 +615,13 @@ describe("requirements pipeline", () => {
 
     await h.call("requirement_rework", { id: "REQ-1" });
     const worktree = r.exec!.worktree!;
-    expect(spawnSync("git", ["merge", "main"], { cwd: worktree }).status).toBe(1);
+    // 这里要的是"冲突"（退出码 1）；带上 git 身份，并把 git 的话放进断言信息——CI 机器上环境不同时要能看出它为什么没冲突
+    const attempt = spawnSync("git", ["merge", "main"], {
+      cwd: worktree,
+      encoding: "utf-8",
+      env: GIT_ENV,
+    });
+    expect(attempt.status, `git merge main 说：${attempt.stderr}${attempt.stdout}`).toBe(1);
     writeFileSync(join(worktree, "app.js"), "console.log(9) // user + feature\n");
     git(worktree, ["add", "."]);
     git(worktree, ["commit", "-q", "-m", "resolve"]);
