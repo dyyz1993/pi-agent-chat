@@ -3,7 +3,9 @@
  * 实际逻辑在 lib/driver.ts（集成测试也用它）。
  *
  * 用法（PI_CHAT_TOKEN 只从环境变量来，不打印、不落盘）：
- *   bun scripts/requirements/run.ts --lab <目录> --url ws://127.0.0.1:<端口> [--evidence <目录>] [--scenario main|lazy|conflict] [--max-ticks 14]
+ *   bun scripts/requirements/run.ts --lab <目录> --url ws://127.0.0.1:<端口> [--evidence <目录>] [--scenario main|lazy|conflict] [--max-ticks 14] [--stop-before-release]
+ *   --stop-before-release  跑到发版前就停（不叫发版机器人）：拿真项目试跑、又不想真发版时用。
+ *   <目录>/shop 是实验环境里的项目：默认是示例商店，lab-setup.ts 带 --project 时是那个项目的副本。
  */
 
 import { join } from "node:path";
@@ -47,6 +49,7 @@ const result = await drive({
   maxTicks: arg("max-ticks") ? Number(arg("max-ticks")) : undefined,
   quietMs: arg("quiet-ms") ? Number(arg("quiet-ms")) : undefined,
   tickEveryMs: arg("tick-every-ms") ? Number(arg("tick-every-ms")) : undefined,
+  stopBeforeRelease: process.argv.includes("--stop-before-release"),
   log: (line) => console.log(line),
 });
 
