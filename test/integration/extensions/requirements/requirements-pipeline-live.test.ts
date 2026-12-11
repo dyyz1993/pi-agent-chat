@@ -175,34 +175,44 @@ describe("requirements pipeline, end to end with a scripted model", () => {
     seedProject(project);
     const decisionsBefore = fake!.decisions.length;
     const evidence = join(root, "evidence-hold");
-    const result = await drive({
-      project,
-      agentDir: server!.agentDir,
-      url: `ws://localhost:${server!.port}`,
-      token: authToken,
-      evidence,
-      quietMs: 5000,
-      tickTimeoutMs: 300_000,
-      maxTicks: 8,
-      stopBeforeRelease: true,
-    });
+    // CI 上这台机器很忙，子会话冷启动会超过「安静」的判定：多给几轮巡检和几秒安静
+    let result;
+    try {
+      result = await drive({
+        project,
+        agentDir: server!.agentDir,
+        url: `ws://localhost:${server!.port}`,
+        token: authToken,
+        evidence,
+        quietMs: 8000,
+        tickTimeoutMs: 300_000,
+        maxTicks: 12,
+        stopBeforeRelease: true,
+        log: (line) => console.log("[drive-hold]", line),
+      });
+    } catch (error) {
+      console.error(readFileSync(join(evidence, "timeline.jsonl"), "utf-8"));
+      throw error;
+    }
 
     // 做完的需求合进了主干，但没发版：没有 tag，发版机器人一次都没被叫到
-    expect(result.requirements).toHaveLength(3);
+    expect(result.requirements.map((r) => `${r.id}:${r.status}`).join(" ")).toBe(
+      "REQ-1:done REQ-2:done REQ-3:done",
+    );
     for (const r of result.requirements) {
-      expect(r.status).not.toBe("released");
       expect(r.release).toBeNull();
       expect(r.merge).toBeTruthy();
     }
     expect(git(project, ["tag"])).toBe("");
     expect(fake!.decisions.slice(decisionsBefore).some((d) => d.role === "release")).toBe(false);
 
-    // 时间线把「停下来等人」的地方标出来了：三条需求各停过一次等验收
+    // 时间线把「停下来等人」的地方标出来了：三条需求各停过一次等验收，同一条不重复记
     const timeline = readFileSync(join(evidence, "timeline.jsonl"), "utf-8")
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as { kind: string; text: string });
-    expect(timeline.filter((row) => row.kind === "要你出手").length).toBeGreaterThanOrEqual(3);
+    expect(timeline.filter((row) => row.kind === "要你出手")).toHaveLength(3);
+    expect(timeline.filter((row) => row.kind === "用户决定")).toHaveLength(3);
     expect(timeline.some((row) => row.kind === "步骤" && row.text.includes("停在发版前"))).toBe(
       true,
     );

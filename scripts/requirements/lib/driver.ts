@@ -389,9 +389,18 @@ export async function drive(options: DriveOptions): Promise<DriveResult> {
     snapshot("1-录入之后");
 
     try {
-      for (let i = 1; i <= maxTicks; i++) {
+      let i = 0;
+      while (i < maxTicks) {
+        // 总控还在忙（比如上一次叫醒后要合并几条）：先等它做完，不占巡检次数。
+        // 机器慢的时候「安静」会被误判，不等的话几轮巡检很快就被耗掉，合并还没做完就被停掉了。
+        if (sessions.get(coordinatorId)?.streaming) {
+          note("等待", "总控还在忙，等它把这一轮做完");
+          await waitQuiet();
+          continue;
+        }
         const before = counts();
         if (!before.queued && !before.running && !before.verify) break;
+        i += 1;
         const summary =
           Object.entries(before)
             .map(([k, v]) => `${k} ${v}`)
@@ -400,8 +409,11 @@ export async function drive(options: DriveOptions): Promise<DriveResult> {
         await tick(coordinator, TICK_COORDINATOR);
         snapshot(`2-${String(i).padStart(2, "0")}-总控第${i}次巡检之后`);
 
-        // 代替用户：待定的需求逐条看（实验里一律通过，原话记进文档）。先把「流水线停在这里等人」记下来
-        const waiting = store.active().filter((r) => r.status === "verify");
+        // 代替用户：待定的需求逐条看（实验里一律通过，原话记进文档）。先把「流水线停在这里等人」记下来。
+        // 已经答过、总控还没来得及照办的不重复答
+        const waiting = store
+          .active()
+          .filter((r) => r.status === "verify" && !(r.decision && !r.decision.appliedAt));
         for (const r of waiting) {
           note(
             "要你出手",
