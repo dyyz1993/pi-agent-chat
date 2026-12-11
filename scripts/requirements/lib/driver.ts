@@ -36,6 +36,8 @@ export interface DriveOptions {
   token: string;
   evidence: string;
   scenario?: "main" | "lazy" | "conflict";
+  /** 跑到发版前就停：不叫发版机器人（拿真项目试跑、又不想真发版时用）。做完的需求停在「已合并、待发版」。 */
+  stopBeforeRelease?: boolean;
   maxTicks?: number;
   /** 多久没有动静算这一轮结束了（真实模型要留够冷启动的时间）。 */
   quietMs?: number;
@@ -376,7 +378,10 @@ export async function drive(options: DriveOptions): Promise<DriveResult> {
       mode: "always-allow",
     });
     const intake = await open(config.agents.intake, config.agents.intake);
-    const release = await open(config.agents.release, config.agents.release);
+    // 停在发版前就不用起发版机器人
+    const release = options.stopBeforeRelease
+      ? ""
+      : await open(config.agents.release, config.agents.release);
     snapshot("0-开始前");
 
     note("步骤", "① 需求入口：定时任务叫醒需求录入机器人");
@@ -395,9 +400,13 @@ export async function drive(options: DriveOptions): Promise<DriveResult> {
         await tick(coordinator, TICK_COORDINATOR);
         snapshot(`2-${String(i).padStart(2, "0")}-总控第${i}次巡检之后`);
 
-        // 代替用户：待定的需求逐条看（实验里一律通过，原话记进文档）
+        // 代替用户：待定的需求逐条看（实验里一律通过，原话记进文档）。先把「流水线停在这里等人」记下来
         const waiting = store.active().filter((r) => r.status === "verify");
         for (const r of waiting) {
+          note(
+            "要你出手",
+            `${r.id} ${r.title}：验收机器人查过了（${r.acceptance?.pass ? "通过" : "没通过"}），停在这里等你验收。${r.acceptance?.summary ?? ""}`,
+          );
           decide(store, r.id, { what: "accept", note: userNote });
           note("用户决定", `${r.id} ${r.title}：验收通过，同意合并（「${userNote}」）`);
         }
@@ -408,9 +417,14 @@ export async function drive(options: DriveOptions): Promise<DriveResult> {
         }
       }
     } finally {
-      note("步骤", "③ 发版巡检");
-      await tick(release, "【定时任务】发版巡检：检查已完成的任务，该发版就发版，然后汇报。");
-      snapshot("9-发版之后");
+      if (options.stopBeforeRelease) {
+        note("步骤", "③ 发版巡检：这一轮停在发版前，没叫发版机器人");
+        snapshot("9-停在发版前");
+      } else {
+        note("步骤", "③ 发版巡检");
+        await tick(release, "【定时任务】发版巡检：检查已完成的任务，该发版就发版，然后汇报。");
+        snapshot("9-发版之后");
+      }
       for (const sessionId of sessions.keys()) {
         await connection.call("agent.stop", { sessionId }).catch(() => undefined);
       }

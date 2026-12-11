@@ -50,9 +50,8 @@ function git(cwd: string, args: string[]): string {
   return proc.stdout.trim();
 }
 
-beforeAll(async () => {
-  root = mkdtempSync(join(tmpdir(), "pi-requirements-live-"));
-  const project = join(root, "shop");
+// 示例商店 + 机器人定义 + 流水线配置，提交成一个新仓库，再把收件箱塞满（要先设好 PI_CODING_AGENT_DIR）
+function seedProject(project: string): void {
   cpSync(join(labSrc, "shop"), project, { recursive: true });
   git(project, ["init", "-q", "-b", "main"]);
   git(project, ["config", "user.name", "shop-dev"]);
@@ -73,18 +72,23 @@ beforeAll(async () => {
   );
   git(project, ["add", "-A"]);
   git(project, ["commit", "-q", "-m", "init"]);
-
-  fake = await startRequirementsFakeModel();
-  server = await startTestServer({ authToken });
-  pointAgentDirAtMock(server.agentDir, fake.baseUrl);
-
-  process.env.PI_CODING_AGENT_DIR = server.agentDir;
   const store = new RequirementStore(storeDirFor(project), project, loadConfig(project));
   const inbox = readFileSync(join(labSrc, "inbox.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
   expect(store.collect(inbox)).toHaveLength(6);
+}
+
+beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), "pi-requirements-live-"));
+
+  fake = await startRequirementsFakeModel();
+  server = await startTestServer({ authToken });
+  pointAgentDirAtMock(server.agentDir, fake.baseUrl);
+
+  process.env.PI_CODING_AGENT_DIR = server.agentDir;
+  seedProject(join(root, "shop"));
 }, 120_000);
 
 afterAll(async () => {
@@ -164,5 +168,43 @@ describe("requirements pipeline, end to end with a scripted model", () => {
     expect(doc).toContain("## 移交文档");
     expect(doc).toContain("## 你的决定");
     expect(doc).not.toMatch(/undefined|NaN|\[object/);
+  }, 600_000);
+
+  it("stops before the release when asked to, and marks every place the pipeline waited for the user", async () => {
+    const project = join(root, "shop-hold");
+    seedProject(project);
+    const decisionsBefore = fake!.decisions.length;
+    const evidence = join(root, "evidence-hold");
+    const result = await drive({
+      project,
+      agentDir: server!.agentDir,
+      url: `ws://localhost:${server!.port}`,
+      token: authToken,
+      evidence,
+      quietMs: 5000,
+      tickTimeoutMs: 300_000,
+      maxTicks: 8,
+      stopBeforeRelease: true,
+    });
+
+    // 做完的需求合进了主干，但没发版：没有 tag，发版机器人一次都没被叫到
+    expect(result.requirements).toHaveLength(3);
+    for (const r of result.requirements) {
+      expect(r.status).not.toBe("released");
+      expect(r.release).toBeNull();
+      expect(r.merge).toBeTruthy();
+    }
+    expect(git(project, ["tag"])).toBe("");
+    expect(fake!.decisions.slice(decisionsBefore).some((d) => d.role === "release")).toBe(false);
+
+    // 时间线把「停下来等人」的地方标出来了：三条需求各停过一次等验收
+    const timeline = readFileSync(join(evidence, "timeline.jsonl"), "utf-8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { kind: string; text: string });
+    expect(timeline.filter((row) => row.kind === "要你出手").length).toBeGreaterThanOrEqual(3);
+    expect(timeline.some((row) => row.kind === "步骤" && row.text.includes("停在发版前"))).toBe(
+      true,
+    );
   }, 600_000);
 });
